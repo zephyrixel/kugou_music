@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/add_to_playlist_button.dart';
 import 'package:kgmusic/core/widgets/song_favorite_button.dart';
@@ -44,6 +45,8 @@ class SongTileActions extends ConsumerWidget {
             case _SongAction.remove:
               try {
                 await onRemove?.call();
+              } on PlaylistWriteUnconfirmed catch (error) {
+                if (context.mounted) showAppError(context, error.message);
               } catch (_) {
                 if (context.mounted) showAppError(context, '未能移除歌曲，请稍后重试');
               }

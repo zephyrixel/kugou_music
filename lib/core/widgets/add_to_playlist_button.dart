@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/playlist_tile.dart';
@@ -43,6 +44,8 @@ Future<void> showAddToPlaylist(
     if (selected == null || !context.mounted) return;
     await ref.read(libraryRepositoryProvider).addSong(selected, song);
     if (context.mounted) showAppMessage(context, '已添加到歌单');
+  } on PlaylistWriteUnconfirmed catch (error) {
+    if (context.mounted) showAppError(context, error.message);
   } catch (_) {
     if (context.mounted) showAppError(context, '未能添加到歌单，请稍后重试');
   }

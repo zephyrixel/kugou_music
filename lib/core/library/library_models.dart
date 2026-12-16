@@ -35,3 +35,13 @@ class LibraryPlaylistWindow {
         (playlist.count == 0 || contiguousTracks < playlist.count),
   );
 }
+
+/// The edit may have reached the server. Refresh to reconcile; don't replay it.
+class PlaylistWriteUnconfirmed implements Exception {
+  const PlaylistWriteUnconfirmed();
+
+  String get message => '云端未确认本次修改，请刷新对应歌单核对后再操作';
+
+  @override
+  String toString() => message;
+}

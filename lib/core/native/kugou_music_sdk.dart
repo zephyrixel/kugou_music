@@ -39,11 +39,12 @@ class KugouMusicSdk implements MusicSdk, LyricsSdk {
   final void Function()? onSessionPersistenceFailure;
   bool _closed = false;
   final Set<Future<void>> _inFlight = {};
+  Future<void>? _logoutOperation;
 
   Future<void> close() async {
     _closed = true;
     accountSession.invalidate();
-    await Future.wait(_inFlight.toList());
+    await Future.wait([..._inFlight, ?_logoutOperation]);
   }
 
   final DeviceProfileSource _deviceProfiles;
@@ -113,7 +114,24 @@ class KugouMusicSdk implements MusicSdk, LyricsSdk {
       _guard(() async => _auth(await bridge.registerDevice()));
 
   @override
-  Future<void> logout() async {
+  Future<void> logout() {
+    if (_logoutOperation case final current?) return current;
+    if (_closed) return Future.error(const StaleSessionException());
+    accountSession.invalidate();
+
+    // The Rust session mutex knows no Dart generation. Drain work already
+    // admitted under the old login before clearing the native session.
+    final admitted = _inFlight.toList(growable: false);
+    late final Future<void> operation;
+    operation = _finishLogout(admitted).whenComplete(() {
+      if (identical(_logoutOperation, operation)) _logoutOperation = null;
+    });
+    _logoutOperation = operation;
+    return operation;
+  }
+
+  Future<void> _finishLogout(List<Future<void>> admitted) async {
+    await Future.wait(admitted);
     try {
       await bridge.logout();
     } finally {
@@ -582,7 +600,9 @@ class KugouMusicSdk implements MusicSdk, LyricsSdk {
     Future<T> Function() action, {
     bool criticalSessionWrite = false,
   }) {
-    if (_closed) return Future.error(const StaleSessionException());
+    if (_closed || _logoutOperation != null) {
+      return Future.error(const StaleSessionException());
+    }
     final result = _execute(action, criticalSessionWrite: criticalSessionWrite);
     late final Future<void> settled;
     settled = result
@@ -624,6 +644,10 @@ class KugouMusicSdk implements MusicSdk, LyricsSdk {
         expired: error.kind == bridge.BridgeErrorKind.authenticationExpired,
         authenticationRequired:
             error.kind == bridge.BridgeErrorKind.authenticationRequired,
+        responseUnconfirmed:
+            error.kind == bridge.BridgeErrorKind.transport ||
+            error.kind == bridge.BridgeErrorKind.internal ||
+            (error.kind == bridge.BridgeErrorKind.upstream && error.retryable),
         code: error.code,
       );
       if (exception.expired || exception.authenticationRequired) {

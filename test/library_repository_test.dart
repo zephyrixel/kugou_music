@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/database/app_database.dart';
+import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/library/library_remote.dart';
 import 'package:kgmusic/core/library/library_repository.dart';
 import 'package:kgmusic/core/library/library_store.dart';
@@ -293,6 +294,50 @@ void main() {
       expect((await store.playlist('remote:4'))?.tracksLoaded, isFalse);
     },
   );
+
+  for (final accepted in [true, false]) {
+    test(
+      'an unconfirmed add reconciles without replay (accepted: $accepted)',
+      () async {
+        const localId = 'remote:4';
+        sdk.playlists = [_customPlaylist.copyWith(count: 0)];
+        await library.activate(99);
+        await library.refreshPlaylistSnapshot(localId);
+        sdk.addOutcomeUnknown = true;
+
+        await expectLater(
+          library.addSong(localId, localSong),
+          throwsA(isA<PlaylistWriteUnconfirmed>()),
+        );
+        expect(
+          (await store.watchPlaylistTracks(localId).first).single.id,
+          localSong.id,
+        );
+        await expectLater(
+          library.addSong(localId, localSong),
+          throwsA(isA<PlaylistWriteUnconfirmed>()),
+        );
+        expect(sdk.calls, ['add:4:${localSong.id}']);
+
+        sdk.addOutcomeUnknown = false;
+        sdk.tracksByListId[4] = accepted ? const [localSong] : const [];
+        final reconciled = await library.loadPlaylistPage(
+          localId,
+          page: 1,
+          forceRefresh: true,
+        );
+        expect(
+          reconciled.songs.map((song) => song.id),
+          accepted ? [localSong.id] : [],
+        );
+        expect((await store.playlist(localId))?.tracksLoaded, isTrue);
+        expect(sdk.calls, ['add:4:${localSong.id}']);
+
+        await library.addSong(localId, localSong);
+        expect(sdk.calls, hasLength(accepted ? 1 : 2));
+      },
+    );
+  }
 
   test('first activation replaces local state with cloud baseline', () async {
     sdk.playlists = const [_favoritePlaylist];
@@ -1117,6 +1162,7 @@ class _FakeMusicSdk implements LibrarySdk {
   final cloudPageOverrides = <int, PlaylistPage>{};
   final List<HistoryUpload> historyUploads = [];
   bool addShouldFail = false;
+  bool addOutcomeUnknown = false;
   Completer<void>? addGate;
   Completer<void>? addStarted;
   Completer<void>? historyGate;
@@ -1285,6 +1331,12 @@ class _FakeMusicSdk implements LibrarySdk {
     }
     if (addShouldFail) throw StateError('add failed');
     calls.add('add:$listId:${song.id}');
+    if (addOutcomeUnknown) {
+      throw const MusicSdkException(
+        'connection lost',
+        responseUnconfirmed: true,
+      );
+    }
     return const PlaylistTracksMutation(fileIds: [900]);
   }
 

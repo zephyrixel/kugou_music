@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/library/library_remote.dart';
 import 'package:kgmusic/core/library/library_store.dart';
 import 'package:kgmusic/core/models/song.dart';
@@ -34,7 +35,16 @@ class PlaylistTrackLoader {
     return page;
   }
 
+  void requireConfirmedWrite(String id) {
+    if (_scopes[id]?.needsReconciliation == true) {
+      throw const PlaylistWriteUnconfirmed();
+    }
+  }
+
+  void markWriteUnconfirmed(String id) => _scope(id).needsReconciliation = true;
+
   Future<void> duringWrite(String id, Future<void> Function() write) async {
+    requireConfirmedWrite(id);
     final scope = _scope(id);
     scope.activeWrites++;
     scope.invalidate();
@@ -56,7 +66,16 @@ class PlaylistTrackLoader {
     final scope = _scope(localId);
     if (!isCurrent()) throw const StaleSessionException();
     if (scope.isWriting) throw _pageSuperseded;
-    if (forceRefresh) {
+    if (scope.needsReconciliation) {
+      // Reconcile by read only. Partial pages cannot confirm a missing track.
+      if (!await refreshAll(localId, isCurrent: isCurrent) || !isCurrent()) {
+        throw _pageSuperseded;
+      }
+      if (scope.isWriting || !identical(_scopes[localId], scope)) {
+        throw _pageSuperseded;
+      }
+      forceRefresh = false;
+    } else if (forceRefresh) {
       scope.invalidate();
     } else if (scope.snapshot case final snapshot?) {
       await snapshot;
@@ -198,9 +217,14 @@ class PlaylistTrackLoader {
     final revision = scope.revision;
     bool canCommit() => isCurrent() && scope.revision == revision;
     late final Future<bool> tracked;
-    tracked = _loadSnapshot(localId, canCommit: canCommit).whenComplete(() {
-      if (identical(scope.snapshot, tracked)) scope.snapshot = null;
-    });
+    tracked = _loadSnapshot(localId, canCommit: canCommit)
+        .then((committed) {
+          if (committed && canCommit()) scope.needsReconciliation = false;
+          return committed && canCommit();
+        })
+        .whenComplete(() {
+          if (identical(scope.snapshot, tracked)) scope.snapshot = null;
+        });
     scope.snapshot = tracked;
     return tracked;
   }
@@ -297,6 +321,7 @@ const _pageSuperseded = MusicSdkException('歌单已变化，请重试加载', r
 class _TrackLoadScope {
   int revision = 0;
   int activeWrites = 0;
+  bool needsReconciliation = false;
   bool get isWriting => activeWrites != 0;
   Future<bool>? snapshot;
   final pages = <(int, int), Future<SearchPage>>{};

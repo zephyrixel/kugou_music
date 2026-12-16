@@ -4,12 +4,16 @@ class MusicSdkException implements Exception {
     this.retryable = false,
     this.expired = false,
     this.authenticationRequired = false,
+    this.responseUnconfirmed = false,
     this.code,
   });
   final String message;
   final bool retryable;
   final bool expired;
   final bool authenticationRequired;
+
+  /// No definitive server response; a dispatched mutation may have happened.
+  final bool responseUnconfirmed;
   final int? code;
 
   @override

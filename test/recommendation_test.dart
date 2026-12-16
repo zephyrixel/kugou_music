@@ -4,8 +4,10 @@ import 'dart:collection';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kgmusic/core/auth/account_session.dart';
 import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/library/library_store.dart';
+import 'package:kgmusic/core/models/account.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/recommendation.dart';
 import 'package:kgmusic/core/models/song.dart';
@@ -180,6 +182,40 @@ void main() {
     expect(sdk.favoriteClicks, [songA]);
     expect(sdk.historyReports, isEmpty);
   });
+
+  test(
+    'an old favorite feedback cannot be sent after same-user login',
+    () async {
+      const account = AuthSnapshot(
+        authenticated: true,
+        fingerprintRegistered: true,
+        userId: 7,
+      );
+      final session = AccountSession()..update(account);
+      final sdk = _FakeMusicSdk();
+      final errors = AppErrorBus();
+      final value = RecommendationReporter(
+        sdk,
+        profileStore,
+        errors,
+        accountSession: session,
+      )..activate(7);
+      addTearDown(session.dispose);
+      addTearDown(errors.dispose);
+      addTearDown(value.dispose);
+
+      value.reportFavoriteChanged(songA, liked: true);
+      session.invalidate();
+      session.update(account);
+      await value.flush();
+      expect(sdk.favoriteClicks, isEmpty);
+
+      value.activate(7);
+      value.reportFavoriteChanged(songB, liked: true);
+      await value.flush();
+      expect(sdk.favoriteClicks, [songB]);
+    },
+  );
 
   test('普通播放只落本地，画像同步要求 sync_need=1 且 sync_point=0', () async {
     final sdk = _FakeMusicSdk();

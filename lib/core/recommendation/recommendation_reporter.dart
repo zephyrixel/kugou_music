@@ -27,7 +27,10 @@ class RecommendationReporter {
   bool isCurrent(int generation) =>
       !_disposed &&
       generation == _sessionGeneration &&
-      (_accountSession == null || _accountSession.userId == _userId);
+      _userId != null &&
+      (_accountSession == null ||
+          (_accountSession.userId == _userId &&
+              _accountSession.isCurrent(_accountGeneration!)));
   final RecommendationProfileStore _store;
   final AppErrorBus _errors;
   final DateTime Function() _now;
@@ -37,14 +40,20 @@ class RecommendationReporter {
   Future<void>? _syncInFlight;
   int? _userId;
   int _sessionGeneration = 0;
+  int? _accountGeneration;
   bool _profileSyncPending = false;
   bool _profileReadySignalPending = false;
   int _profileTriggerVersion = 0;
 
   void activate(int userId) {
-    if (_disposed || _userId == userId) return;
+    final accountGeneration = _accountSession?.generation;
+    if (_disposed ||
+        (_userId == userId && _accountGeneration == accountGeneration)) {
+      return;
+    }
     _sessionGeneration += 1;
     _userId = userId;
+    _accountGeneration = accountGeneration;
     _profileSyncPending = false;
     _profileReadySignalPending = false;
   }
@@ -53,6 +62,7 @@ class RecommendationReporter {
     final userId = _userId;
     _sessionGeneration += 1;
     _userId = null;
+    _accountGeneration = null;
     _profileSyncPending = false;
     _profileReadySignalPending = false;
     if (clearProfile && userId != null) await _store.clearProfile(userId);

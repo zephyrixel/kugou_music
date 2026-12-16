@@ -154,7 +154,8 @@ class _FavoritePlaylistState extends ConsumerState<_FavoritePlaylist> {
                   ),
               trailingBuilder: (song) => IconButton(
                 tooltip: '取消喜欢',
-                onPressed: () => toggleSongFavorite(context, ref, song),
+                onPressed: () =>
+                    toggleSongFavorite(context, ref, song, liked: false),
                 icon: const Icon(Icons.favorite_rounded, size: 20),
               ),
             );

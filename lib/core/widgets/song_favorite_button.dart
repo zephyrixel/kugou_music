@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 
@@ -110,11 +111,20 @@ class _SongFavoriteButtonState extends ConsumerState<SongFavoriteButton>
 Future<void> toggleSongFavorite(
   BuildContext context,
   WidgetRef ref,
-  Song song,
-) async {
+  Song song, {
+  bool? liked,
+}) async {
   try {
-    final liked = ref.read(songIsFavoriteProvider(song.id)).value ?? false;
-    await ref.read(libraryRepositoryProvider).setFavorite(song, liked: !liked);
+    await ref
+        .read(libraryRepositoryProvider)
+        .setFavorite(
+          song,
+          liked:
+              liked ??
+              !(ref.read(songIsFavoriteProvider(song.id)).value ?? false),
+        );
+  } on PlaylistWriteUnconfirmed catch (error) {
+    if (context.mounted) showAppError(context, error.message);
   } catch (_) {
     if (context.mounted) showAppError(context, '未能更新“我喜欢”，请稍后重试');
   }

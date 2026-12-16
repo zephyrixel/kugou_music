@@ -97,7 +97,7 @@ class LibraryRepository {
   LibrarySyncStatus get status => _status;
 
   Future<void> activate(int userId) async {
-    if (_userId != userId) _reporter?.activate(userId);
+    _reporter?.activate(userId);
     _favoriteIndexLoad = null;
     _trackLoader.cancelAll();
     final generation = ++_generation;
@@ -331,6 +331,9 @@ class LibraryRepository {
     bool? desired,
   ) => _mutate('favorites', (isCurrent) async {
     var favorite = await _store.favoritePlaylist();
+    if (favorite?.localId case final id?) {
+      _trackLoader.requireConfirmedWrite(id);
+    }
     if (favorite != null && !favorite.tracksLoaded) {
       // The operation itself is serialized; index loading must remain able to commit.
       final loaded = await ensureFavoriteIndex(force: true);
@@ -387,8 +390,10 @@ class LibraryRepository {
     );
     if (snapshot.wasPresent == present || !isCurrent()) return;
     int? addedFileId;
+    var dispatched = false;
     try {
       if (present) {
+        dispatched = true;
         final result = await _remote.addSong(listId, song);
         final returned = result.fileIds.singleOrNull;
         if (returned != null && returned > 0) addedFileId = returned;
@@ -401,9 +406,19 @@ class LibraryRepository {
         if (fileId == null) {
           throw const MusicSdkException('无法在当前歌单确认要移除的歌曲，请刷新后重试');
         }
+        dispatched = true;
         await _remote.removeSong(listId, fileId);
       }
-    } catch (_) {
+    } catch (error) {
+      if (dispatched &&
+          (error is TimeoutException ||
+              (error is MusicSdkException && error.responseUnconfirmed))) {
+        if (isCurrent()) {
+          _trackLoader.markWriteUnconfirmed(localId);
+          await _markPlaylistStale(localId, isCurrent);
+        }
+        throw const PlaylistWriteUnconfirmed();
+      }
       if (isCurrent()) {
         await _write(
           isCurrent,
@@ -616,8 +631,10 @@ class LibraryRepository {
 
   Future<T> _write<T>(bool Function() isCurrent, Future<T> Function() write) =>
       _store.database.transaction(() async {
-        if (!isCurrent()) throw StateError('账号已切换');
-        return write();
+        if (!isCurrent()) throw const StaleSessionException();
+        final result = await write();
+        if (!isCurrent()) throw const StaleSessionException();
+        return result;
       });
 
   Future<T> _mutate<T>(
