@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/library/library_remote.dart';
@@ -34,6 +36,34 @@ void main() {
   tearDown(() async {
     await library.dispose();
     await database.close();
+  });
+
+  test('closed playlist views release their Drift subscriptions', () async {
+    const opened = 40;
+    var released = 0;
+    final allReleased = Completer<void>();
+    final container = ProviderContainer(
+      overrides: [
+        libraryPlaylistWindowProvider.overrideWith((ref, id) async* {
+          try {
+            yield* library.watchPlaylistWindow(id);
+          } finally {
+            released++;
+            if (released == opened) allReleased.complete();
+          }
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+    for (var index = 0; index < opened; index++) {
+      final provider = libraryPlaylistWindowProvider('remote:$index');
+      final subscription = container.listen(provider, (_, _) {});
+      await container.read(provider.future);
+      subscription.close();
+      await container.pump();
+    }
+    await allReleased.future.timeout(const Duration(seconds: 5));
+    expect(released, opened);
   });
 
   test(

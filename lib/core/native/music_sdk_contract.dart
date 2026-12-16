@@ -64,7 +64,10 @@ abstract interface class PlaybackSdk {
   });
 }
 
-abstract interface class PlayerSdk implements AuthSdk, PlaybackSdk {}
+abstract interface class PlayerSdk implements PlaybackSdk {
+  Future<AuthSnapshot> authState();
+  Future<AuthSnapshot> registerDevice();
+}
 
 abstract interface class MembershipSdk {
   Future<UserVip> userVip();
@@ -97,6 +100,7 @@ abstract interface class LibrarySdk {
 
 abstract interface class MusicSdk
     implements
+        AuthSdk,
         PlayerSdk,
         BrowseSdk,
         RecommendationSdk,

@@ -254,25 +254,23 @@ extension MusicAudioQueueCommands on MusicAudioHandler {
 
   Future<void> clearQueue() async {
     if (_disposed) return;
-    _loadGeneration += 1;
-    _prefetchTimer?.cancel();
-    _prefetchAttemptedSongId = null;
-    await _persistTail.catchError((_) {});
-    await _player.stop();
-    _audioCache.setActive(null);
-    await _finishRecommendationSession();
-    _currentAudioHandle?.release();
-    _currentAudioHandle = null;
-    _queueController.clear();
-    _loadingMore = false;
-    _previewEnd = null;
-    _previewStopped = false;
-    _emitQueueState();
-    _setRestoredPosition(null);
-    _currentMediaDuration = null;
-    queue.add(const []);
-    queueTitle.add('');
-    mediaItem.add(null);
-    _publishSystemPlaybackState();
+    _invalidatePlayback();
+    await _serializeSourceChange(() async {
+      await _persistTail.catchError((_) {});
+      try {
+        await _stopCurrentAudio();
+      } finally {
+        _queueController.clear();
+        _loadingMore = false;
+        _previewEnd = null;
+        _previewStopped = false;
+        _emitQueueState();
+        _setRestoredPosition(null);
+        _currentMediaDuration = null;
+        queue.add(const []);
+        mediaItem.add(null);
+        _publishSystemPlaybackState();
+      }
+    });
   }
 }

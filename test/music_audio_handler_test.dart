@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:kgmusic/core/auth/account_session.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
 import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/models/account.dart';
@@ -92,6 +93,99 @@ void main() {
       expect(source.requestedPages, [1, 2]);
       expect(handler.songs.map((song) => song.id), ['a', 'd']);
       expect(handler.queueState?.hasMore, isFalse);
+    },
+  );
+
+  test('clearing the old source cannot wipe the next play command', () async {
+    final player = _FakeAudioPlayer();
+    final handler = _handler(_FakePlayerSdk(), player, []);
+    addTearDown(player.close);
+    addTearDown(handler.dispose);
+    await handler.playSong(songA);
+    final stop = player.stopGate = Completer<void>();
+    player.stopEntered = Completer<void>();
+
+    final clearing = handler.clearQueue();
+    await player.stopEntered!.future;
+    final next = handler.playSong(songB);
+    await Future<void>.delayed(Duration.zero);
+    expect(handler.mediaItem.value?.id, songA.id);
+    stop.complete();
+    await Future.wait([next, clearing]);
+
+    expect(handler.mediaItem.value?.id, songB.id);
+    expect(player.playing, isTrue);
+  });
+
+  test('late playback resolution cannot retry under the next login', () async {
+    const account = AuthSnapshot(
+      authenticated: true,
+      fingerprintRegistered: true,
+      userId: 1,
+    );
+    final session = AccountSession()..update(account);
+    final sdk = _FakePlayerSdk()..controlled = true;
+    final player = _FakeAudioPlayer();
+    final handler = _handler(sdk, player, [], accountSession: session);
+    addTearDown(session.dispose);
+    addTearDown(player.close);
+    addTearDown(handler.dispose);
+
+    final pending = handler.playSong(songA);
+    session.invalidate();
+    session.update(account);
+    sdk.controlled = false;
+    sdk.completeUnavailable(songA);
+    await pending;
+
+    expect(sdk.requestedQualities, hasLength(1));
+    expect(handler.mediaItem.value, isNull);
+  });
+
+  test('pending history I/O does not block a source switch', () async {
+    final player = _FakeAudioPlayer();
+    final write = Completer<void>();
+    final started = Completer<void>();
+    final handler = _handler(
+      _FakePlayerSdk(),
+      player,
+      [],
+      recordPlayed: (song) {
+        if (song.id != songA.id) return Future.value();
+        started.complete();
+        return write.future;
+      },
+    );
+    addTearDown(player.close);
+    addTearDown(() async {
+      if (!write.isCompleted) write.complete();
+      await handler.dispose();
+    });
+    final first = handler.playSong(songA);
+    await started.future;
+    final second = handler.playSong(songB);
+    await Future.wait([first, second]).timeout(const Duration(seconds: 2));
+
+    expect(handler.mediaItem.value?.id, songB.id);
+    expect(player.playing, isTrue);
+    expect(write.isCompleted, isFalse);
+  });
+
+  test(
+    'a device challenge allows only one playback registration retry',
+    () async {
+      final sdk = _FakePlayerSdk()..registrationRequired = true;
+      final player = _FakeAudioPlayer();
+      final handler = _handler(sdk, player, []);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await expectLater(
+        handler.playSong(songA),
+        throwsA(isA<MusicSdkException>()),
+      );
+      expect(sdk.deviceRegistrations, 1);
+      expect(sdk.requestedQualities, hasLength(2));
+      expect(handler.mediaItem.value, isNull);
     },
   );
 
@@ -475,12 +569,15 @@ MusicAudioHandler _handler(
   _FakeAudioPlayer player,
   List<Song> history, {
   List<Song>? recommendation,
+  AccountSession? accountSession,
+  Future<void> Function(Song)? recordPlayed,
   AudioQuality initialQuality = AudioQuality.standard,
   Future<void> Function(AudioQuality)? persistPreferredQuality,
 }) => MusicAudioHandler(
   sdk,
-  (song) async => history.add(song),
+  recordPlayed ?? (song) async => history.add(song),
   _FakeAudioCache(),
+  accountSession: accountSession,
   recordRecommendationPlayback:
       (song, {required listened, required sourceBits}) async =>
           recommendation?.add(song),
@@ -497,12 +594,17 @@ class _FakePlayerSdk implements PlayerSdk {
   bool unavailable = false;
   final unavailableSongIds = <String>{};
   bool preview = false;
+  bool registrationRequired = false;
+  int deviceRegistrations = 0;
   final Map<String, Completer<PlaybackResolution>> _resolutions = {};
   final List<AudioQuality> requestedQualities = [];
 
   void complete(Song song, AudioQuality quality) {
     _resolutions.remove(song.id)!.complete(_resolution(song, quality));
   }
+
+  void completeUnavailable(Song song) =>
+      _resolutions.remove(song.id)!.complete(const UnavailableResolution());
 
   @override
   Future<PlaybackResolution> resolve(
@@ -511,6 +613,14 @@ class _FakePlayerSdk implements PlayerSdk {
     bool freePreview = false,
   }) {
     requestedQualities.add(quality);
+    if (registrationRequired) {
+      return Future.error(
+        const MusicSdkException(
+          'Device challenge',
+          deviceRegistrationRequired: true,
+        ),
+      );
+    }
     if (unavailable || unavailableSongIds.contains(song.id)) {
       return Future.value(const UnavailableResolution());
     }
@@ -531,25 +641,17 @@ class _FakePlayerSdk implements PlayerSdk {
         );
 
   @override
-  Future<void> initialize() async {}
-  @override
   Future<AuthSnapshot> authState() async => const AuthSnapshot(
     authenticated: true,
     userId: 1,
     fingerprintRegistered: true,
   );
+
   @override
-  Future<void> sendSmsCode(String mobile) async {}
-  @override
-  Future<AuthSnapshot> loginBySms(String mobile, String code) => authState();
-  @override
-  Future<AuthSnapshot> refreshLogin() => authState();
-  @override
-  Future<AuthSnapshot> ensureDeviceRegistered() => authState();
-  @override
-  Future<AuthSnapshot> registerDevice() => authState();
-  @override
-  Future<void> logout() async {}
+  Future<AuthSnapshot> registerDevice() {
+    deviceRegistrations++;
+    return authState();
+  }
 }
 
 class _FakeAudioCache implements AudioCache {
@@ -584,6 +686,8 @@ class _FakeAudioPlayer implements AudioPlayerPort {
   bool _playing = false;
   Duration positionValue = Duration.zero;
   int disposeCount = 0;
+  Completer<void>? stopEntered;
+  Completer<void>? stopGate;
 
   @override
   Stream<PlaybackEvent> get playbackEventStream => _events.stream;
@@ -640,6 +744,11 @@ class _FakeAudioPlayer implements AudioPlayerPort {
 
   @override
   Future<void> stop() async {
+    if (stopGate case final gate?) {
+      stopGate = null;
+      stopEntered?.complete();
+      await gate.future;
+    }
     _playing = false;
     _emit(ProcessingState.idle);
   }

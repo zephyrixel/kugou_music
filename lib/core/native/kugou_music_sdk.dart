@@ -644,6 +644,7 @@ class KugouMusicSdk implements MusicSdk, LyricsSdk {
         expired: error.kind == bridge.BridgeErrorKind.authenticationExpired,
         authenticationRequired:
             error.kind == bridge.BridgeErrorKind.authenticationRequired,
+        deviceRegistrationRequired: error.code == 20028,
         responseUnconfirmed:
             error.kind == bridge.BridgeErrorKind.transport ||
             error.kind == bridge.BridgeErrorKind.internal ||

@@ -11,8 +11,9 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     bool recordHistory = true,
   }) async {
     if (_disposed || index < 0 || index >= request.songs.length) return;
-    final generation = ++_loadGeneration;
+    _loadGeneration++;
     final owner = _playbackStamp;
+    if (!_isCurrentRequest(owner)) return;
     final transportRevision = _transportRevision;
     final queueIdentity = identical(request, _queueRequest)
         ? _queueController.identity
@@ -32,14 +33,15 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
             song,
             requestedQuality,
             initialPosition: initialPosition,
+            owner: owner,
           );
-          if (!_isCurrentRequest(generation)) return;
+          if (!_isCurrentRequest(owner)) return;
           if (prepared == null) throw _PlaybackUnavailableException(owner);
           await _commitPlayback(
             prepared,
             request: request,
             index: index,
-            generation: generation,
+            owner: owner,
             queueIdentity: queueIdentity,
             autoPlay: autoPlay,
             transportRevision: transportRevision,
@@ -47,10 +49,10 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
           );
           return;
         } on MusicSdkException catch (error) {
-          if (!_isCurrentRequest(generation)) return;
-          if (attempt == 0 && error.code == 20028) {
+          if (!_isCurrentRequest(owner)) return;
+          if (attempt == 0 && error.deviceRegistrationRequired) {
             await _sdk.registerDevice();
-            if (!_isCurrentRequest(generation)) return;
+            if (!_isCurrentRequest(owner)) return;
             continue;
           }
           rethrow;
@@ -62,11 +64,11 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
         }
       }
     } catch (error) {
-      if (!_isCurrentRequest(generation)) return;
+      if (!_isCurrentRequest(owner)) return;
       _failPlayback(requestedQuality, error);
       rethrow;
     } finally {
-      if (_isCurrentRequest(generation) && _qualityState.switching) {
+      if (_isCurrentRequest(owner) && _qualityState.switching) {
         _emitQualityState(previousQuality);
       }
     }
@@ -76,8 +78,10 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     Song song,
     AudioQuality requestedQuality, {
     Duration? initialPosition,
+    required _PlaybackStamp owner,
   }) async {
     var resolution = await _sdk.resolve(song, quality: requestedQuality);
+    if (!_isCurrentRequest(owner)) return null;
     if (resolution is DeniedResolution || resolution is UnavailableResolution) {
       resolution = await _sdk.resolve(
         song,
@@ -85,7 +89,9 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
         freePreview: true,
       );
     }
-    if (resolution is! PlayableResolution) return null;
+    if (!_isCurrentRequest(owner) || resolution is! PlayableResolution) {
+      return null;
+    }
     final previewEnd =
         resolution is PreviewResolution && resolution.endMs != null
         ? Duration(milliseconds: resolution.endMs!)
@@ -112,118 +118,105 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     _PreparedPlayback prepared, {
     required PlaybackQueueRequest request,
     required int index,
-    required int generation,
+    required _PlaybackStamp owner,
     required Object? queueIdentity,
     required bool autoPlay,
     required int transportRevision,
     required bool recordHistory,
-  }) {
-    late final Future<void> next;
-    next = _commitTail.catchError((_) {}).then((_) async {
-      if (!_isCurrentRequest(generation)) return;
-      if (queueIdentity != null &&
-          (!identical(queueIdentity, _queueController.identity) ||
-              !_songs.any((song) => song.id == prepared.song.id))) {
-        return;
-      }
-      final previousAudioHandle = _currentAudioHandle;
-      final previousPosition = _player.position;
-      final previousPlaying = _player.playing;
-      Duration? actualDuration;
-      try {
-        actualDuration = await _player.setAudioSource(
-          prepared.audioHandle.source,
-          initialPosition: prepared.initialPosition,
-        );
-      } catch (_) {
-        if (_isCurrentRequest(generation) && previousAudioHandle != null) {
-          try {
-            await _player.setAudioSource(
-              previousAudioHandle.source,
-              initialPosition: previousPosition,
-            );
-            if (_isCurrentRequest(generation) &&
-                _shouldStart(transportRevision, otherwise: previousPlaying)) {
-              _startPlayer();
-            }
-          } catch (error) {
-            AppLog.warn('恢复上一音源失败', target: 'player.engine', error: error);
-          }
-        }
-        rethrow;
-      }
-      if (!_isCurrentRequest(generation)) {
-        await _player.stop();
-        return;
-      }
-      if (recordHistory) await _finishRecommendationSession();
-      if (!_isCurrentRequest(generation)) {
-        await _player.stop();
-        return;
-      }
-      if (queueIdentity != null &&
-          (!identical(queueIdentity, _queueController.identity) ||
-              !_songs.any((song) => song.id == prepared.song.id))) {
-        await _player.stop();
-        return;
-      }
-      _audioCache.setActive(prepared.audioHandle);
-      _currentAudioHandle = prepared.audioHandle;
-      previousAudioHandle?.release();
-      _currentMediaDuration = actualDuration;
-      _recommendationPlayTracker.activate(
-        prepared.song,
-        sourceBits: request.origin.profileSourceBits,
-        newPlayback: recordHistory,
+  }) => _serializeSourceChange(() async {
+    if (!_isCurrentRequest(owner)) return;
+    if (queueIdentity != null &&
+        (!identical(queueIdentity, _queueController.identity) ||
+            !_songs.any((song) => song.id == prepared.song.id))) {
+      return;
+    }
+    final previousAudioHandle = _currentAudioHandle;
+    final previousPosition = _player.position;
+    final previousPlaying = _player.playing;
+    Duration? actualDuration;
+    try {
+      actualDuration = await _player.setAudioSource(
+        prepared.audioHandle.source,
+        initialPosition: prepared.initialPosition,
       );
-      _setRestoredPosition(null);
-      _previewEnd = prepared.previewEnd;
-      _previewStopped = false;
-      if (queueIdentity == null) {
-        _prefetchAttemptedSongId = null;
-        _loadingMore = false;
-        final songs = [...request.songs];
-        songs[index] = prepared.song;
-        _queueController.replace(request.copyWith(songs: songs), index);
-      } else {
-        _queueController.selectSong(prepared.song);
-      }
-      _publishMediaQueue();
-      mediaItem.add(
-        _toMediaItem(prepared.song, actualDuration: _currentMediaDuration),
-      );
-      _emitQueueState(clearError: queueIdentity == null);
-      _publishSystemPlaybackState();
-      unawaited(_cacheArtwork(prepared.song, generation));
-      _emitQualityState(
-        PlaybackQualityState(
-          requested: prepared.requestedQuality,
-          actual: prepared.resolution is PreviewResolution
-              ? AudioQuality.standard
-              : prepared.resolution.quality,
-          bitRate: prepared.resolution.bitRate,
-          preview: prepared.resolution is PreviewResolution,
-        ),
-      );
-      unawaited(_persistQueue());
-      if (recordHistory && _isCurrentRequest(generation)) {
+    } catch (_) {
+      if (_isCurrentRequest(owner) && previousAudioHandle != null) {
         try {
-          await _recordPlayed(prepared.song);
+          await _player.setAudioSource(
+            previousAudioHandle.source,
+            initialPosition: previousPosition,
+          );
+          if (_isCurrentRequest(owner) &&
+              _shouldStart(transportRevision, otherwise: previousPlaying)) {
+            _startPlayer();
+          }
         } catch (error) {
-          AppLog.warn('记录播放历史失败', target: 'player.history', error: error);
+          AppLog.warn('恢复上一音源失败', target: 'player.engine', error: error);
         }
       }
-      if (!_isCurrentRequest(generation)) return;
-      if (_shouldStart(transportRevision, otherwise: autoPlay)) {
-        _startPlayer();
-      } else {
-        await _player.pause();
-      }
-      _maybePrefetchQueue();
-    });
-    _commitTail = next;
-    return next;
-  }
+      rethrow;
+    }
+    if (!_isCurrentRequest(owner)) {
+      await _player.stop();
+      return;
+    }
+    if (recordHistory) _finishRecommendationSession();
+    if (queueIdentity != null &&
+        (!identical(queueIdentity, _queueController.identity) ||
+            !_songs.any((song) => song.id == prepared.song.id))) {
+      await _player.stop();
+      return;
+    }
+    _audioCache.setActive(prepared.audioHandle);
+    _currentAudioHandle = prepared.audioHandle;
+    previousAudioHandle?.release();
+    _currentMediaDuration = actualDuration;
+    _recommendationPlayTracker.activate(
+      prepared.song,
+      sourceBits: request.origin.profileSourceBits,
+      newPlayback: recordHistory,
+    );
+    _setRestoredPosition(null);
+    _previewEnd = prepared.previewEnd;
+    _previewStopped = false;
+    if (queueIdentity == null) {
+      _prefetchAttemptedSongId = null;
+      _loadingMore = false;
+      final songs = [...request.songs];
+      songs[index] = prepared.song;
+      _queueController.replace(request.copyWith(songs: songs), index);
+    } else {
+      _queueController.selectSong(prepared.song);
+    }
+    _publishMediaQueue();
+    mediaItem.add(
+      _toMediaItem(prepared.song, actualDuration: _currentMediaDuration),
+    );
+    _emitQueueState(clearError: queueIdentity == null);
+    _publishSystemPlaybackState();
+    unawaited(_cacheArtwork(prepared.song, owner));
+    _emitQualityState(
+      PlaybackQualityState(
+        requested: prepared.requestedQuality,
+        actual: prepared.resolution is PreviewResolution
+            ? AudioQuality.standard
+            : prepared.resolution.quality,
+        bitRate: prepared.resolution.bitRate,
+        preview: prepared.resolution is PreviewResolution,
+      ),
+    );
+    unawaited(_persistQueue());
+    if (recordHistory && _isCurrentRequest(owner)) {
+      _runPlaybackEffect('记录播放历史', () => _recordPlayed(prepared.song));
+    }
+    if (!_isCurrentRequest(owner)) return;
+    if (_shouldStart(transportRevision, otherwise: autoPlay)) {
+      _startPlayer();
+    } else {
+      await _player.pause();
+    }
+    _maybePrefetchQueue();
+  });
 
   void _failPlayback(AudioQuality requestedQuality, Object error) {
     AppLog.error(
@@ -241,7 +234,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     _qualityStates.add(state);
   }
 
-  Future<void> _cacheArtwork(Song song, int generation) async {
+  Future<void> _cacheArtwork(Song song, _PlaybackStamp owner) async {
     const prefetchSize = 720;
     final artworkUrl = normalizeArtworkUrl(song.artworkUrl, size: prefetchSize);
     if (artworkUrl == null) return;
@@ -251,7 +244,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
         cacheId: 'song:${song.id}',
         pixelSize: prefetchSize,
       );
-      if (!_isCurrentRequest(generation) ||
+      if (!_isCurrentRequest(owner) ||
           _index < 0 ||
           _index >= _songs.length ||
           _songs[_index].id != song.id) {
@@ -279,10 +272,12 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     return song.copyWith(artworkUrl: artworkUrl);
   }
 
-  bool _isCurrentRequest(int generation) =>
+  bool _isCurrentRequest(_PlaybackStamp owner) =>
       !_disposed &&
-      generation == _loadGeneration &&
-      (accountSession == null || accountSession!.snapshot.authenticated);
+      owner.request == _loadGeneration &&
+      (owner.account == null ||
+          (accountSession!.isCurrent(owner.account!) &&
+              accountSession!.snapshot.authenticated));
 
   _PlaybackStamp get _playbackStamp => (
     request: _loadGeneration,
@@ -291,7 +286,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
   );
 
   bool _ownsPlayback(_PlaybackStamp owner) =>
-      _isCurrentRequest(owner.request) && owner == _playbackStamp;
+      _isCurrentRequest(owner) && owner.queue == _queueController.identity;
 
   Future<void> _pauseAtQueueEnd(_PlaybackStamp owner) async {
     if (!_ownsPlayback(owner)) return;
@@ -319,6 +314,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     bool ownsCompletion() =>
         _ownsPlayback(owner) && transportRevision == _transportRevision;
     if (source == null ||
+        _qualityState.switching ||
         !ownsCompletion() ||
         identical(_advancingSource, source) ||
         _player.processingState != ProcessingState.completed) {
@@ -339,7 +335,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     }
 
     try {
-      await _finishRecommendationSession();
+      _finishRecommendationSession();
       if (!ownsCompletion()) return;
       if (_order == PlaybackOrder.repeatOne) {
         await _restartCompletedTrack(owner);

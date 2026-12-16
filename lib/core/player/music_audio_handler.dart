@@ -55,7 +55,7 @@ class MusicAudioHandler extends BaseAudioHandler
       }),
     );
     _subscriptions.add(
-      _player.processingStateStream.listen((state) {
+      _player.processingStateStream.distinct().listen((state) {
         _updateRecommendationClock();
         if (state == ProcessingState.completed) {
           unawaited(_advanceAfterCompletion());
@@ -114,6 +114,7 @@ class MusicAudioHandler extends BaseAudioHandler
   bool _previewStopped = false;
   CachedAudioHandle? _currentAudioHandle;
   Future<void> _commitTail = Future<void>.value();
+  final _playbackEffects = <Future<void>>{};
   Future<void> _persistTail = Future<void>.value();
   CachedAudioHandle? _advancingSource;
   PlaybackQueueRequest? get _queueRequest => _queueController.request;
@@ -191,10 +192,13 @@ class MusicAudioHandler extends BaseAudioHandler
 
     final previousQuality = _preferredQuality;
     final previousState = _qualityState;
-    final resumePosition = _player.position;
+    final owner = _playbackStamp;
+    final resumePosition = position;
     final resumePlaying = _player.playing;
     await _persistPreferredQuality(quality);
+    if (_disposed) return;
     _preferredQuality = quality;
+    if (!_ownsPlayback(owner)) return;
     AppLog.info(
       '切换播放音质 ${previousQuality.name} -> ${quality.name}',
       target: 'player.quality',
@@ -274,12 +278,13 @@ class MusicAudioHandler extends BaseAudioHandler
 
   void _startPlayer() {
     if (_disposed) return;
+    final owner = _playbackStamp;
     // just_audio completes play() only after pause, stop, or completion. Never
     // await it from the serialized transition queue or later switches deadlock.
     unawaited(
       _player.play().catchError((Object error) {
         AppLog.error('播放器启动播放失败', target: 'player.engine', error: error);
-        if (!_disposed) _messages.add('播放未能开始，请稍后重试');
+        if (_ownsPlayback(owner)) _messages.add('播放未能开始，请稍后重试');
       }),
     );
   }
@@ -361,19 +366,41 @@ class MusicAudioHandler extends BaseAudioHandler
         SystemMediaProjection.applyShuffleMode(_order, shuffleMode),
       );
 
+  Future<void> _serializeSourceChange(Future<void> Function() command) {
+    final next = _commitTail.catchError((_) {}).then((_) => command());
+    _commitTail = next;
+    return next;
+  }
+
+  void _invalidatePlayback() {
+    _loadGeneration++;
+    _transportRevision++;
+    _userWantsPlayback = false;
+    _prefetchTimer?.cancel();
+    _prefetchAttemptedSongId = null;
+    _emitQualityState(PlaybackQualityState(requested: _preferredQuality));
+  }
+
+  Future<void> _stopCurrentAudio() async {
+    try {
+      await _player.stop();
+    } finally {
+      _finishRecommendationSession();
+      _audioCache.setActive(null);
+      _currentAudioHandle?.release();
+      _currentAudioHandle = null;
+    }
+  }
+
   @override
   Future<void> stop() async {
     if (_disposed) return;
-    _loadGeneration += 1;
-    _prefetchTimer?.cancel();
-    _prefetchAttemptedSongId = null;
-    await _persistQueue();
-    await _player.stop();
-    _audioCache.setActive(null);
-    await _finishRecommendationSession();
-    _currentAudioHandle?.release();
-    _currentAudioHandle = null;
-    await super.stop();
+    _invalidatePlayback();
+    unawaited(_persistQueue());
+    await _serializeSourceChange(() async {
+      await _stopCurrentAudio();
+      await super.stop();
+    });
   }
 
   /// Flushes playback state and releases native audio resources exactly once.
@@ -388,7 +415,10 @@ class MusicAudioHandler extends BaseAudioHandler
     }
     await _disposeStep('等待音源切换结束', () => _commitTail);
     await _disposeStep('保存播放队列', _persistQueue);
-    await _disposeStep('结束推荐播放会话', _finishRecommendationSession);
+    _finishRecommendationSession();
+    await _disposeStep('等待播放记录保存', () async {
+      await Future.wait(_playbackEffects.toList());
+    });
     await _disposeStep('停止播放器', _player.stop);
     _audioCache.setActive(null);
     _currentAudioHandle?.release();
@@ -565,13 +595,18 @@ class MusicAudioHandler extends BaseAudioHandler
         _player.processingState == ProcessingState.ready,
   );
 
-  Future<void> _finishRecommendationSession() async {
-    try {
-      await _recommendationPlayTracker.finish();
-    } catch (error) {
-      AppLog.warn('保存本地推荐画像失败', target: 'recommendation.profile', error: error);
-    }
+  void _runPlaybackEffect(String label, Future<void> Function() operation) {
+    late final Future<void> task;
+    task = Future<void>.sync(operation)
+        .catchError((Object error) {
+          AppLog.warn('$label失败', target: 'player.effects', error: error);
+        })
+        .whenComplete(() => _playbackEffects.remove(task));
+    _playbackEffects.add(task);
   }
+
+  void _finishRecommendationSession() =>
+      _runPlaybackEffect('保存本地推荐画像', _recommendationPlayTracker.finish);
 }
 
 Future<void> _ignoreQuality(AudioQuality _) async {}
