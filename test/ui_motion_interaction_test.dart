@@ -118,9 +118,45 @@ void main() {
     expect(find.text('海边歌单').hitTestable(), findsNothing);
     await tester.drag(find.text('歌曲 1').hitTestable(), const Offset(0, -300));
     await tester.pumpAndSettle();
+    final songList = find
+        .byKey(const PageStorageKey('search-songs'))
+        .hitTestable();
+    double offset() => tester.widget<ListView>(songList).controller!.offset;
+    final before = offset();
+    expect(before, greaterThan(0));
+    await tester.tap(find.text('歌单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('歌曲'));
+    await tester.pumpAndSettle();
+    expect(offset(), closeTo(before, 1));
     await tester.tap(find.byTooltip('清空搜索'));
     await tester.pumpAndSettle();
     expect(find.text('输入歌曲、歌手或歌单名称'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a shallow landscape viewport keeps search controls reachable', (
+    tester,
+  ) async {
+    final harness = await UiAppHarness.create();
+    addTearDown(harness.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(568, 320);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 248);
+    addTearDown(tester.view.resetViewInsets);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(harness.app());
+    harness.router.go('/search');
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.ensureVisible(find.text('歌单'));
+    await tester.tap(find.text('歌单'));
+    await tester.pumpAndSettle();
+    expect(find.text('搜索公开歌单'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

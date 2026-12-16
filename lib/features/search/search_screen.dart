@@ -31,6 +31,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Timer? _debounce;
   SearchKind _kind = SearchKind.songs;
   String _keyword = '';
+  PageStorageBucket _resultsStorage = PageStorageBucket();
 
   late final PagedListController<Song> _songPager;
   late final PagedListController<PlaylistSearchHit> _playlistPager;
@@ -98,8 +99,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             );
       },
     );
-    _songPager.addListener(_onPagerChanged);
-    _playlistPager.addListener(_onPagerChanged);
+    _songPager.addListener(_onSongPage);
+    _playlistPager.addListener(_onPlaylistPage);
     _songScrollController.addListener(_onScroll);
     _playlistScrollController.addListener(_onScroll);
   }
@@ -107,8 +108,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
-    _songPager.removeListener(_onPagerChanged);
-    _playlistPager.removeListener(_onPagerChanged);
+    _songPager.removeListener(_onSongPage);
+    _playlistPager.removeListener(_onPlaylistPage);
     _songPager.dispose();
     _playlistPager.dispose();
     _songScrollController.dispose();
@@ -117,8 +118,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     super.dispose();
   }
 
-  void _onPagerChanged() {
-    if (mounted) setState(() {});
+  void _onSongPage() => _onPagerChanged(SearchKind.songs);
+  void _onPlaylistPage() => _onPagerChanged(SearchKind.playlists);
+
+  void _onPagerChanged(SearchKind kind) {
+    if (!mounted || _kind != kind) return;
+    setState(() {});
     _activePager.loadAgainIfShort(_scrollController);
   }
 
@@ -155,7 +160,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _songPager.clear();
       _playlistPager.clear();
     }
-    setState(() => _keyword = normalized);
+    setState(() {
+      _keyword = normalized;
+      if (keywordChanged) _resultsStorage = PageStorageBucket();
+    });
     if (keywordChanged && _scrollController.hasClients) {
       _scrollController.jumpTo(0);
     }
@@ -194,59 +202,42 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             value: _kind,
             onChanged: (next) {
               setState(() => _kind = next);
-              if (_scrollController.hasClients) _scrollController.jumpTo(0);
-              if (_keyword.isNotEmpty) unawaited(_activePager.reset());
+              if (_keyword.isNotEmpty) _activePager.attach();
             },
           );
+          final header = _SearchHeader(
+            search: search,
+            tabs: tabs,
+            compact: compact,
+            horizontal:
+                compact && constraints.maxWidth >= KgBreakpoints.mediumWidth,
+            loading: _keyword.isNotEmpty && _activePager.initialLoading,
+          );
+          final height = constraints.maxHeight;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(20, compact ? 12 : 24, 20, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (!compact) ...[
-                      const KgPageHeader(title: '搜索', padding: EdgeInsets.zero),
-                      const SizedBox(height: 20),
-                    ],
-                    if (compact && constraints.maxWidth >= 600)
-                      Row(
-                        children: [
-                          Expanded(child: search),
-                          const SizedBox(width: 20),
-                          tabs,
-                        ],
-                      )
-                    else ...[
-                      search,
-                      const SizedBox(height: 8),
-                      tabs,
-                    ],
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: SizedBox(
-                        height: 2,
-                        child:
-                            _keyword.isNotEmpty && _activePager.initialLoading
-                            ? const LinearProgressIndicator(minHeight: 2)
-                            : null,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              if (height < 180)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: height * 0.68),
+                  child: SingleChildScrollView(child: header),
+                )
+              else
+                header,
               Expanded(
-                child: KgStateTransition(
-                  retainOutgoing: false,
-                  duration: KgMotion.resolve(context, KgMotion.medium),
-                  child: SearchResults(
-                    key: ValueKey(_bodyKey),
-                    kind: _kind,
-                    keyword: _keyword,
-                    songPager: _songPager,
-                    playlistPager: _playlistPager,
-                    scrollController: _scrollController,
+                child: PageStorage(
+                  bucket: _resultsStorage,
+                  child: KgStateTransition(
+                    retainOutgoing: false,
+                    duration: KgMotion.resolve(context, KgMotion.medium),
+                    child: SearchResults(
+                      key: ValueKey(_bodyKey),
+                      kind: _kind,
+                      keyword: _keyword,
+                      songPager: _songPager,
+                      playlistPager: _playlistPager,
+                      scrollController: _scrollController,
+                    ),
                   ),
                 ),
               ),
@@ -273,6 +264,62 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _controller.clear();
     _songPager.clear();
     _playlistPager.clear();
-    setState(() => _keyword = '');
+    setState(() {
+      _keyword = '';
+      _resultsStorage = PageStorageBucket();
+    });
   }
+}
+
+class _SearchHeader extends StatelessWidget {
+  const _SearchHeader({
+    required this.search,
+    required this.tabs,
+    required this.compact,
+    required this.horizontal,
+    required this.loading,
+  });
+
+  final Widget search;
+  final Widget tabs;
+  final bool compact;
+  final bool horizontal;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(
+      KgSpacing.lg,
+      compact ? KgSpacing.sm : KgSpacing.xl,
+      KgSpacing.lg,
+      KgSpacing.sm,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!compact) ...[
+          const KgPageHeader(title: '搜索', padding: EdgeInsets.zero),
+          const SizedBox(height: KgSpacing.lg),
+        ],
+        if (horizontal)
+          Row(
+            children: [
+              Expanded(child: search),
+              const SizedBox(width: KgSpacing.lg),
+              tabs,
+            ],
+          )
+        else ...[
+          search,
+          const SizedBox(height: KgSpacing.xs),
+          tabs,
+        ],
+        const SizedBox(height: KgSpacing.xs),
+        SizedBox(
+          height: 2,
+          child: loading ? const LinearProgressIndicator(minHeight: 2) : null,
+        ),
+      ],
+    ),
+  );
 }

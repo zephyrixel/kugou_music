@@ -54,6 +54,7 @@ class SearchResults extends ConsumerWidget {
       final songs = songPager.items;
       final footers = pagedListFooters(songPager);
       return ListView.builder(
+        key: const PageStorageKey('search-songs'),
         controller: scrollController,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: EdgeInsets.only(bottom: PlaybackInsets.scrollPadding(context)),
@@ -100,6 +101,7 @@ class SearchResults extends ConsumerWidget {
       final playlists = playlistPager.items;
       final footers = pagedListFooters(playlistPager);
       return ListView.builder(
+        key: const PageStorageKey('search-playlists'),
         controller: scrollController,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: EdgeInsets.fromLTRB(
