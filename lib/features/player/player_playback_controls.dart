@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/design_system/kg_liquid_thumb.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
@@ -93,8 +94,8 @@ class PlayerVolumeSlider extends StatelessWidget {
                   inactiveTrackColor: colors.textMuted.withValues(alpha: 0.28),
                   thumbColor: colors.textPrimary,
                   trackHeight: 5,
-                  thumbShape: const RoundSliderThumbShape(
-                    enabledThumbRadius: 3,
+                  thumbShape: KgLiquidThumb(
+                    reduced: MediaQuery.disableAnimationsOf(context),
                   ),
                 ),
                 child: Slider(

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/providers.dart';
@@ -10,7 +10,6 @@ import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/widgets/app_dialogs.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/paged_list_footer.dart';
-import 'package:kgmusic/core/widgets/song_tile_actions.dart';
 import 'package:kgmusic/features/playlists/playlist_scaffold.dart';
 import 'package:kgmusic/features/playlists/library_playlist_pager.dart';
 
@@ -90,9 +89,8 @@ class _LibraryPlaylistScreenState extends ConsumerState<LibraryPlaylistScreen> {
         count: count,
         appBarActions: [
           if (!playlist.isSystem)
-            PopupMenuButton<String>(
-              useRootNavigator: true,
-              popUpAnimationStyle: KgMotion.menuStyle(context),
+            KgGlassMenuButton<String>(
+              tooltip: '歌单操作',
               onSelected: (value) {
                 if (value == 'edit' && !playlist.isCollected) {
                   unawaited(_edit(playlist));
@@ -101,10 +99,16 @@ class _LibraryPlaylistScreenState extends ConsumerState<LibraryPlaylistScreen> {
               },
               itemBuilder: (_) => [
                 if (!playlist.isCollected)
-                  const PopupMenuItem(value: 'edit', child: Text('编辑歌单')),
-                PopupMenuItem(
+                  const KgGlassMenuItem(
+                    value: 'edit',
+                    label: '编辑歌单',
+                    icon: Icons.edit_outlined,
+                  ),
+                KgGlassMenuItem(
                   value: 'delete',
-                  child: Text(playlist.isCollected ? '取消收藏' : '删除歌单'),
+                  label: playlist.isCollected ? '取消收藏' : '删除歌单',
+                  icon: Icons.remove_circle_outline_rounded,
+                  destructive: true,
                 ),
               ],
             ),
@@ -116,14 +120,11 @@ class _LibraryPlaylistScreenState extends ConsumerState<LibraryPlaylistScreen> {
         scrollController: _scrollController,
         onRefresh: () => _load(force: true),
         onRetry: _load,
-        songTrailing: (context, ref, song) => SongTileActions(
-          song: song,
-          onRemove: playlist.isWritable
-              ? () => ref
-                    .read(libraryRepositoryProvider)
-                    .removeSong(playlist.localId!, song)
-              : null,
-        ),
+        onRemoveSong: playlist.isWritable
+            ? (song) => ref
+                  .read(libraryRepositoryProvider)
+                  .removeSong(playlist.localId!, song)
+            : null,
         // Reuse the same footer used by public playlists / search.
         footerSlivers: loadMoreFooterSlivers(
           loading: _pager.loadingMore,

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/app_router.dart';
+import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/app/notification_navigation_controller.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
@@ -86,12 +87,15 @@ class _KgMusicAppState extends ConsumerState<KgMusicApp> {
               _previous,
           const SingleActivator(LogicalKeyboardKey.arrowRight, control: true):
               _next,
-          const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
-              _navigate('/'),
-          const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
-              _navigate('/search'),
-          const SingleActivator(LogicalKeyboardKey.digit3, control: true): () =>
-              _navigate('/library'),
+          for (final (index, key) in [
+            LogicalKeyboardKey.digit1,
+            LogicalKeyboardKey.digit2,
+            LogicalKeyboardKey.digit3,
+            LogicalKeyboardKey.digit4,
+            LogicalKeyboardKey.digit5,
+          ].indexed)
+            SingleActivator(key, control: true): () =>
+                _navigate(MusicDestination.values[index].path),
         },
         child: content,
       );

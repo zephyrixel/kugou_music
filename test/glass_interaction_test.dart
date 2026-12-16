@@ -1,0 +1,260 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kgmusic/app/app_shell.dart';
+import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
+import 'package:kgmusic/features/player/mini_player.dart';
+import 'package:kgmusic/features/player/track_swipe.dart';
+
+import 'support/ui_app_harness.dart';
+
+void main() {
+  testWidgets(
+    'glass deforms on touch and returns on cancellation without moving hit targets',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: KgGlass(
+                interactive: true,
+                child: TextButton(onPressed: () {}, child: const Text('打开')),
+              ),
+            ),
+          ),
+        ),
+      );
+      final target = find.text('打开');
+      final geometry = tester.getRect(target);
+      final transform = find.byKey(const ValueKey('glass-gel-transform'));
+      final gesture = await tester.startGesture(geometry.center);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 70));
+      final matrix = tester.widget<Transform>(transform).transform;
+      expect(matrix.entry(0, 0), greaterThan(1));
+      expect(matrix.entry(1, 1), lessThan(1));
+      expect(target.hitTestable(), findsOneWidget);
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(target), geometry);
+      expect(
+        tester.widget<Transform>(transform).transform.isIdentity(),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'glass popup grows from its trigger, chooses an item, and closes in place',
+    (tester) async {
+      int? selected;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topRight,
+              child: KgGlassMenuButton<int>(
+                tooltip: '控制菜单',
+                onSelected: (value) => selected = value,
+                itemBuilder: (_) => const [
+                  KgGlassMenuItem(value: 1, label: '选项甲'),
+                  KgGlassMenuItem(value: 2, label: '选项乙'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final anchor = tester.getRect(find.byType(KgGlassMenuButton<int>));
+      final bubble = find.byKey(const ValueKey('glass-popup-bubble'));
+      await tester.tap(find.byTooltip('控制菜单'));
+      await tester.pump();
+      expect(tester.getSize(bubble).width, closeTo(anchor.width, 1));
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(tester.getSize(bubble).width, greaterThan(anchor.width));
+      await tester.pumpAndSettle();
+      final fullSize = tester.getSize(bubble);
+      expect(fullSize.width, closeTo(206, 1));
+      expect(tester.getTopRight(bubble).dx, lessThan(anchor.right));
+      await tester.tap(find.text('选项乙'));
+      await tester.pump();
+      expect(bubble, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 165));
+      expect(tester.getSize(bubble).width, lessThan(fullSize.width));
+      await tester.pumpAndSettle();
+      expect(selected, 2);
+      expect(bubble, findsNothing);
+    },
+  );
+
+  testWidgets('menu can be operated from a keyboard and dismissed', (
+    tester,
+  ) async {
+    int? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Center(
+            child: KgGlassMenuButton<int>(
+              tooltip: '键盘菜单',
+              initialValue: 1,
+              onSelected: (value) => selected = value,
+              itemBuilder: (_) => const [
+                KgGlassMenuItem(value: 1, label: '选项甲'),
+                KgGlassMenuItem(value: 2, label: '选项乙', enabled: false),
+                KgGlassMenuItem(value: 3, label: '选项丙'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final trigger = find.byTooltip('键盘菜单');
+    final bubble = find.byKey(const ValueKey('glass-popup-bubble'));
+    await tester.tap(trigger);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.getSize(bubble).width, 206);
+    expect(find.byKey(const ValueKey('glass-gel-transform')), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(selected, 3);
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(bubble, findsNothing);
+    expect(selected, 3);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'dragging the tab lens commits only at rest and cancellation keeps the old branch',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await UiAppHarness.create();
+      addTearDown(harness.dispose);
+      await tester.pumpWidget(harness.app(reduceMotion: false));
+      await tester.pumpAndSettle();
+      Offset tab(String name) => tester.getCenter(find.byTooltip(name));
+      final origin = harness.router.routeInformationProvider.value.uri.path;
+      final start = tab('首页');
+      final target = tab('资料库');
+      var pointer = await tester.startGesture(start);
+      await pointer.moveTo(target);
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(harness.router.routeInformationProvider.value.uri.path, origin);
+      await pointer.cancel();
+      await tester.pumpAndSettle();
+      expect(harness.router.routeInformationProvider.value.uri.path, origin);
+      pointer = await tester.startGesture(start);
+      await pointer.moveTo(target);
+      await tester.pump(const Duration(milliseconds: 90));
+      await pointer.up();
+      await tester.pumpAndSettle();
+      expect(
+        harness.router.routeInformationProvider.value.uri.path,
+        '/library',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'a song row long press opens the contextual menu without starting playback',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await UiAppHarness.create();
+      addTearDown(harness.dispose);
+      await tester.pumpWidget(harness.app(reduceMotion: false));
+      await tester.pumpAndSettle();
+      harness.router.go('/search');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '海');
+      await tester.pump(const Duration(milliseconds: 550));
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      final action = find.byTooltip('更多操作').first;
+      final tile = find
+          .ancestor(of: action, matching: find.byType(ListTile))
+          .first;
+      await tester.longPressAt(tester.getCenter(tile));
+      await tester.pumpAndSettle();
+      expect(find.text('添加到歌单'), findsOneWidget);
+      expect(harness.handler.playCalls, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('cancelled title swipe does not change the current song', (
+    tester,
+  ) async {
+    var next = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: TrackSwipe(
+            onPrevious: () async {},
+            onNext: () async => next++,
+            child: const SizedBox(
+              width: 280,
+              height: 48,
+              child: ColoredBox(color: Colors.black),
+            ),
+          ),
+        ),
+      ),
+    );
+    final start = tester.getCenter(find.byType(TrackSwipe));
+    Future<TestGesture> begin() async {
+      final gesture = await tester.startGesture(start);
+      await gesture.moveBy(const Offset(-28, 0));
+      await tester.pump(const Duration(milliseconds: 32));
+      await gesture.moveBy(const Offset(-76, 0));
+      return gesture;
+    }
+
+    await (await begin()).cancel();
+    await tester.pumpAndSettle();
+    expect(next, 0);
+    await (await begin()).up();
+    await tester.pumpAndSettle();
+    expect(next, 1);
+  });
+
+  testWidgets(
+    'scrolling moves the same mini player inline and hides the extra button',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await UiAppHarness.create();
+      addTearDown(harness.dispose);
+      await tester.pumpWidget(harness.app(reduceMotion: false));
+      await tester.pumpAndSettle();
+      final player = find.byType(MiniPlayer);
+      final original = tester.state(player);
+      final before = tester.getRect(player);
+      await tester.dragFrom(const Offset(195, 350), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      final after = tester.getRect(player);
+      expect(tester.state(player), same(original));
+      expect(after.left, greaterThan(before.left + 50));
+      expect(after.top, greaterThan(before.top + 40));
+      expect(find.byTooltip('下一首'), findsNothing);
+      await tester.tap(find.byTooltip('展开导航'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(player), before);
+      expect(find.byType(MusicTabBar), findsOneWidget);
+      expect(find.byTooltip('下一首'), findsOneWidget);
+    },
+  );
+}

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 
@@ -22,8 +23,35 @@ class PlaybackShell extends ConsumerStatefulWidget {
   ConsumerState<PlaybackShell> createState() => _PlaybackShellState();
 }
 
-class _PlaybackShellState extends ConsumerState<PlaybackShell> {
+class _PlaybackShellState extends ConsumerState<PlaybackShell>
+    with SingleTickerProviderStateMixin {
   final _playerKey = GlobalKey();
+  late final _navigationDensity = AnimationController.unbounded(vsync: this);
+  bool _minimizingNavigation = false;
+
+  void _setMinimized(bool minimize) {
+    if (_minimizingNavigation == minimize) return;
+    setState(() => _minimizingNavigation = minimize);
+    final target = minimize ? 1.0 : 0.0;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _navigationDensity.value = target;
+    } else {
+      _navigationDensity.animateWith(
+        kgLiquidSpring(
+          _navigationDensity.value,
+          target,
+          _navigationDensity.velocity.clamp(-7, 7),
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _navigationDensity.dispose();
+    super.dispose();
+  }
+
   double _playerHeight = 68;
   bool _measurementPending = false;
 
@@ -72,62 +100,67 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell> {
                 ? SizedBox(width: 0, height: navigationHeight)
                 : null;
             if (visible) _measurePlayer();
-            return PlaybackInsets(
-              bottom: visible ? _playerHeight + 12 : 0,
-              keyboardVisible: keyboard,
-              child: Scaffold(
-                // Resize once here so both content and Snackbar avoid the
-                // keyboard. Scaffold consumes the inset for nested pages;
-                // PlaybackInsets retains keyboard visibility for navigation.
-                body: widget.child,
-                floatingActionButtonAnimator:
-                    FloatingActionButtonAnimator.noAnimation,
-                floatingActionButtonLocation: _PlayerLocation(railWidth),
-                floatingActionButton: !visible
-                    ? navigationSpace
-                    : AnimatedPadding(
-                        duration: KgMotion.resolve(context, KgMotion.medium),
-                        curve: KgMotion.standard,
-                        padding: EdgeInsets.only(bottom: navigationHeight),
-                        child: SizedBox(
-                          width: math.min(
-                            760,
-                            math.max(
-                              0,
-                              constraints.maxWidth -
-                                  safeArea.horizontal -
-                                  railWidth -
-                                  32,
+            final canMinimize = visible && navigationHeight > 0;
+            return AnimatedBuilder(
+              animation: _navigationDensity,
+              builder: (context, _) {
+                final density = canMinimize
+                    ? _navigationDensity.value.clamp(0.0, 1.0)
+                    : 0.0;
+                final leading = 74 * density;
+                return PlaybackInsets(
+                  bottom: visible ? (_playerHeight + 12) * (1 - density) : 0,
+                  keyboardVisible: keyboard,
+                  navigationDensity: density,
+                  minimizingNavigation: canMinimize && _minimizingNavigation,
+                  onMinimizeNavigation: canMinimize ? _setMinimized : null,
+                  child: Scaffold(
+                    // Resize here once. PlaybackInsets transports keyboard
+                    // visibility to nested pages after Scaffold consumes it.
+                    body: widget.child,
+                    floatingActionButtonAnimator:
+                        FloatingActionButtonAnimator.noAnimation,
+                    floatingActionButtonLocation: _PlayerLocation(
+                      railWidth + leading,
+                    ),
+                    floatingActionButton: !visible
+                        ? navigationSpace
+                        : Padding(
+                            padding: EdgeInsets.only(
+                              bottom: navigationHeight * (1 - density),
                             ),
-                          ),
-                          child:
-                              NotificationListener<
-                                SizeChangedLayoutNotification
-                              >(
-                                onNotification: (_) {
-                                  _measurePlayer();
-                                  return false;
-                                },
-                                child: SizeChangedLayoutNotifier(
-                                  child: TweenAnimationBuilder<double>(
-                                    tween: Tween(begin: 0, end: 1),
-                                    duration: KgMotion.resolve(
-                                      context,
-                                      KgMotion.medium,
-                                    ),
-                                    curve: KgMotion.standard,
-                                    child: MiniPlayer(key: _playerKey),
-                                    builder: (context, value, child) =>
-                                        Transform.translate(
-                                          offset: Offset(0, 8 * (1 - value)),
-                                          child: child,
-                                        ),
-                                  ),
+                            child: SizedBox(
+                              width: math.min(
+                                760,
+                                math.max(
+                                  0,
+                                  constraints.maxWidth -
+                                      safeArea.horizontal -
+                                      railWidth -
+                                      leading -
+                                      32,
                                 ),
                               ),
-                        ),
-                      ),
-              ),
+                              child:
+                                  NotificationListener<
+                                    SizeChangedLayoutNotification
+                                  >(
+                                    onNotification: (_) {
+                                      _measurePlayer();
+                                      return false;
+                                    },
+                                    child: SizeChangedLayoutNotifier(
+                                      child: MiniPlayer(
+                                        key: _playerKey,
+                                        inline: density > 0.55,
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                          ),
+                  ),
+                );
+              },
             );
           },
         );

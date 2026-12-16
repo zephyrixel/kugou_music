@@ -68,26 +68,29 @@ class SearchResults extends ConsumerWidget {
             return footers[itemIndex - songs.length];
           }
           final song = songs[itemIndex];
-          return PlaybackSongTile(
+          return SongTileActions(
             song: song,
-            variant: SongTileVariant.artwork,
-            onTap: () => playSong(
-              context,
-              ref,
-              song,
-              queueRequest: ref
-                  .read(playbackQueueFactoryProvider)
-                  .search(
-                    keyword: keyword,
-                    songs: songs,
-                    nextPage: songPager.nextPage,
-                    hasMore: songPager.hasMore,
-                    total: songPager.total,
-                    userId: ref.read(authControllerProvider).snapshot.userId,
-                    pageSize: songPager.pageSize,
-                  ),
+            builder: (more) => PlaybackSongTile(
+              song: song,
+              variant: SongTileVariant.artwork,
+              onTap: () => playSong(
+                context,
+                ref,
+                song,
+                queueRequest: ref
+                    .read(playbackQueueFactoryProvider)
+                    .search(
+                      keyword: keyword,
+                      songs: songs,
+                      nextPage: songPager.nextPage,
+                      hasMore: songPager.hasMore,
+                      total: songPager.total,
+                      userId: ref.read(authControllerProvider).snapshot.userId,
+                      pageSize: songPager.pageSize,
+                    ),
+              ),
+              trailing: more,
             ),
-            trailing: SongTileActions(song: song),
           );
         },
       );

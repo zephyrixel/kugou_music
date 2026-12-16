@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/providers.dart';
@@ -32,6 +33,7 @@ class LibraryHeader extends StatelessWidget {
     padding: EdgeInsets.zero,
     actions: [
       KgGlass(
+        interactive: true,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -40,9 +42,8 @@ class LibraryHeader extends StatelessWidget {
               onPressed: canCreate ? onCreate : null,
               icon: const Icon(Icons.playlist_add_rounded),
             ),
-            PopupMenuButton<_LibraryAction>(
+            KgGlassMenuButton<_LibraryAction>(
               tooltip: '资料库操作',
-              useRootNavigator: true,
               onSelected: (action) {
                 switch (action) {
                   case _LibraryAction.sync:
@@ -52,14 +53,16 @@ class LibraryHeader extends StatelessWidget {
                 }
               },
               itemBuilder: (_) => [
-                PopupMenuItem(
+                KgGlassMenuItem(
                   value: _LibraryAction.sync,
                   enabled: !syncing,
-                  child: Text(syncing ? '同步中' : '同步音乐库'),
+                  label: syncing ? '同步中' : '同步音乐库',
+                  icon: Icons.sync_rounded,
                 ),
-                const PopupMenuItem(
+                const KgGlassMenuItem(
                   value: _LibraryAction.settings,
-                  child: Text('设置'),
+                  label: '设置',
+                  icon: Icons.settings_outlined,
                 ),
               ],
               icon: const Icon(Icons.more_horiz_rounded),

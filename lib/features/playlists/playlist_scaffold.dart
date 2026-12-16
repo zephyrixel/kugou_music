@@ -34,7 +34,7 @@ class PlaylistSongsView extends ConsumerWidget {
     this.actions,
     this.trailing,
     this.footerSlivers = const [],
-    this.songTrailing,
+    this.onRemoveSong,
     this.queueRequest,
   });
 
@@ -61,9 +61,8 @@ class PlaylistSongsView extends ConsumerWidget {
   /// Extra slivers after the song list (load-more indicator, etc.).
   final List<Widget> footerSlivers;
 
-  /// Per-song trailing builder; defaults to [SongTileActions].
-  final Widget Function(BuildContext context, WidgetRef ref, Song song)?
-  songTrailing;
+  /// Optional removal action for an editable playlist.
+  final Future<void> Function(Song song)? onRemoveSong;
 
   final PlaybackQueueRequest Function(List<Song> songs)? queueRequest;
 
@@ -151,14 +150,22 @@ class PlaylistSongsView extends ConsumerWidget {
                   itemCount: songs.length,
                   itemBuilder: (context, index) {
                     final song = songs[index];
-                    return PlaybackSongTile(
+                    return SongTileActions(
                       song: song,
-                      variant: SongTileVariant.artwork,
-                      onTap: () =>
-                          playSong(context, ref, song, queueRequest: request()),
-                      trailing:
-                          songTrailing?.call(context, ref, song) ??
-                          SongTileActions(song: song),
+                      onRemove: onRemoveSong == null
+                          ? null
+                          : () => onRemoveSong!(song),
+                      builder: (more) => PlaybackSongTile(
+                        song: song,
+                        variant: SongTileVariant.artwork,
+                        onTap: () => playSong(
+                          context,
+                          ref,
+                          song,
+                          queueRequest: request(),
+                        ),
+                        trailing: more,
+                      ),
                     );
                   },
                 ),

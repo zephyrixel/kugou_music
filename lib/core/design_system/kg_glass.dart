@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
 
 /// Independently clipped material for floating chrome, never a scrolling cell.
 ///
@@ -12,11 +13,13 @@ class KgGlass extends StatefulWidget {
     required this.child,
     this.radius = 999,
     this.clear = false,
+    this.interactive = false,
   });
 
   final Widget child;
   final double radius;
   final bool clear;
+  final bool interactive;
 
   @override
   State<KgGlass> createState() => _KgGlassState();
@@ -128,12 +131,14 @@ class _KgGlassState extends State<KgGlass> {
       filter = null;
     } else if (shader != null && widget.clear) {
       // uSize and the first sampler are supplied by ImageFilter.shader.
-      shader.setFloat(2, 0.32);
+      shader
+        ..setFloat(2, 0.32)
+        ..setFloat(3, widget.radius);
       filter = ui.ImageFilter.shader(shader);
     } else {
       filter = _blur;
     }
-    return DecoratedBox(
+    final glass = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
         boxShadow: [
@@ -151,5 +156,8 @@ class _KgGlassState extends State<KgGlass> {
             : BackdropFilter(filter: filter, child: surface),
       ),
     );
+    return widget.interactive
+        ? KgLiquidResponse(radius: widget.radius, child: glass)
+        : glass;
   }
 }

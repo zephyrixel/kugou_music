@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
@@ -16,11 +17,10 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  bool _compressed = false;
   double _travel = 0;
 
   void _goBranch(int index) {
-    if (_compressed) setState(() => _compressed = false);
+    PlaybackInsets.maybeOf(context)?.onMinimizeNavigation?.call(false);
     _travel = 0;
     widget.navigationShell.goBranch(
       index,
@@ -42,8 +42,10 @@ class _AppShellState extends State<AppShell> {
     _travel += delta;
     final compress = metrics.extentBefore > 36 && _travel > 36;
     final expand = metrics.extentBefore <= 8 || _travel < -24;
-    if ((compress && !_compressed) || (expand && _compressed)) {
-      setState(() => _compressed = compress);
+    final chrome = PlaybackInsets.maybeOf(context);
+    final minimized = chrome?.minimizingNavigation ?? false;
+    if ((compress && !minimized) || (expand && minimized)) {
+      chrome?.onMinimizeNavigation?.call(compress);
     }
     return false;
   }
@@ -68,7 +70,11 @@ class _AppShellState extends State<AppShell> {
             ? null
             : MusicTabBar(
                 selectedIndex: widget.navigationShell.currentIndex,
-                compressed: _compressed,
+                density:
+                    PlaybackInsets.maybeOf(context)?.navigationDensity ?? 0,
+                onExpand: () => PlaybackInsets.maybeOf(
+                  context,
+                )?.onMinimizeNavigation?.call(false),
                 onDestinationSelected: _goBranch,
               ),
       );
@@ -81,74 +87,56 @@ class MusicTabBar extends StatelessWidget {
     super.key,
     required this.selectedIndex,
     required this.onDestinationSelected,
-    this.compressed = false,
+    this.density = 0,
+    this.onExpand,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
-  final bool compressed;
+  final double density;
+  final VoidCallback? onExpand;
 
   @override
   Widget build(BuildContext context) {
     final colors = KgColors.of(context);
     final foreground = colors.textPrimary;
-    final content = LayoutBuilder(
-      builder: (context, constraints) {
-        final slot = constraints.maxWidth / MusicDestination.values.length;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            AnimatedPositionedDirectional(
-              duration: KgMotion.resolve(context, KgMotion.selection),
-              curve: Curves.easeOutCubic,
-              start: selectedIndex * slot,
-              width: slot,
-              top: 0,
-              bottom: 0,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: colors.selected,
-                    shape: const StadiumBorder(),
+    final content = KgLiquidSelection(
+      selectedIndex: selectedIndex,
+      count: MusicDestination.values.length,
+      onSelected: onDestinationSelected,
+      fill: colors.selected,
+      child: Row(
+        children: [
+          for (final destination in MusicDestination.values)
+            Expanded(
+              child: Semantics(
+                label: destination.label,
+                button: true,
+                selected: selectedIndex == destination.index,
+                onTap: () => onDestinationSelected(destination.index),
+                child: Tooltip(
+                  message: destination.label,
+                  excludeFromSemantics: true,
+                  child: InkWell(
+                    excludeFromSemantics: true,
+                    customBorder: const StadiumBorder(),
+                    overlayColor: WidgetStatePropertyAll(colors.pressed),
+                    onTap: () => onDestinationSelected(destination.index),
+                    child: ExcludeSemantics(
+                      child: _TabLabel(
+                        destination: destination,
+                        selected: selectedIndex == destination.index,
+                        color: selectedIndex == destination.index
+                            ? colors.accent
+                            : foreground,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-            Row(
-              children: [
-                for (final destination in MusicDestination.values)
-                  Expanded(
-                    child: Semantics(
-                      label: destination.label,
-                      button: true,
-                      selected: selectedIndex == destination.index,
-                      onTap: () => onDestinationSelected(destination.index),
-                      child: Tooltip(
-                        message: destination.label,
-                        excludeFromSemantics: true,
-                        child: InkWell(
-                          excludeFromSemantics: true,
-                          customBorder: const StadiumBorder(),
-                          overlayColor: WidgetStatePropertyAll(colors.pressed),
-                          onTap: () => onDestinationSelected(destination.index),
-                          child: ExcludeSemantics(
-                            child: _TabLabel(
-                              destination: destination,
-                              selected: selectedIndex == destination.index,
-                              color: selectedIndex == destination.index
-                                  ? colors.accent
-                                  : foreground,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        );
-      },
+        ],
+      ),
     );
     return SafeArea(
       top: false,
@@ -157,21 +145,39 @@ class MusicTabBar extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: KgNavigation.bottomGap),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final extra = compressed
-                ? ((constraints.maxWidth - 248) / 2).clamp(0.0, 12.0)
-                : 0.0;
-            return AnimatedPadding(
-              duration: KgMotion.resolve(context, KgMotion.navigation),
-              curve: KgMotion.standard,
-              padding: EdgeInsets.symmetric(horizontal: extra),
-              child: KgGlass(
-                clear: true,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: SizedBox(
-                    height: KgNavigation.contentHeightOf(context),
-                    child: FocusTraversalGroup(child: content),
-                  ),
+            final expanded = constraints.maxWidth;
+            final width = expanded + (62 - expanded) * density;
+            final showCompact = density >= 0.54;
+            return Align(
+              alignment: Alignment.centerLeft,
+              heightFactor: 1,
+              child: SizedBox(
+                width: width,
+                height: KgNavigation.contentHeightOf(context) + 8,
+                child: KgGlass(
+                  clear: true,
+                  interactive: true,
+                  child: showCompact
+                      ? IconButton(
+                          tooltip: '展开导航',
+                          onPressed: onExpand,
+                          icon: Icon(
+                            MusicDestination.values[selectedIndex].selectedIcon,
+                            color: colors.accent,
+                          ),
+                        )
+                      : OverflowBox(
+                          alignment: Alignment.centerLeft,
+                          minWidth: expanded,
+                          maxWidth: expanded,
+                          child: Opacity(
+                            opacity: (1 - density * 1.45).clamp(0, 1),
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: FocusTraversalGroup(child: content),
+                            ),
+                          ),
+                        ),
                 ),
               ),
             );

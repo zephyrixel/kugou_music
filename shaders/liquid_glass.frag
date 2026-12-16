@@ -2,6 +2,7 @@
 
 uniform vec2 uSize;
 uniform float uBend;
+uniform float uCornerRadius;
 uniform sampler2D uBackdrop;
 
 out vec4 fragColor;
@@ -17,7 +18,7 @@ vec4 readBackdrop(vec2 p) {
 void main() {
   vec2 p = FlutterFragCoord().xy;
   vec2 center = uSize * 0.5;
-  float r = min(center.x, center.y);
+  float r = min(uCornerRadius, min(center.x, center.y));
   vec2 offset = p - center;
   vec2 normal = sign(offset) * max(abs(offset) - (center - r), 0.0);
   float d = length(normal);

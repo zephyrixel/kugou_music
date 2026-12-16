@@ -14,7 +14,9 @@ import 'package:kgmusic/features/player/player_transport_state.dart';
 import 'package:kgmusic/features/player/track_swipe.dart';
 
 class MiniPlayer extends ConsumerWidget {
-  const MiniPlayer({super.key});
+  const MiniPlayer({super.key, this.inline = false});
+
+  final bool inline;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,6 +30,7 @@ class MiniPlayer extends ConsumerWidget {
         final hasTracks = handler.songs.isNotEmpty;
         return KgGlass(
           clear: true,
+          interactive: true,
           child: Stack(
             alignment: Alignment.centerRight,
             children: [
@@ -35,7 +38,7 @@ class MiniPlayer extends ConsumerWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 54),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 6, 110, 6),
+                    padding: EdgeInsets.fromLTRB(12, 6, inline ? 58 : 110, 6),
                     child: _MiniTrackInfo(item: item),
                   ),
                 ),
@@ -64,22 +67,23 @@ class MiniPlayer extends ConsumerWidget {
                       dimension: 48,
                       child: _MiniTransport(handler: handler),
                     ),
-                    Semantics(
-                      hint: '长按打开播放队列',
-                      child: SizedBox.square(
-                        dimension: 48,
-                        child: IconButton(
-                          tooltip: '下一首',
-                          onPressed: hasTracks ? handler.skipToNext : null,
-                          onLongPress: () =>
-                              showPlayerQueueSheet(context, handler),
-                          icon: const Icon(
-                            Icons.fast_forward_rounded,
-                            size: 24,
+                    if (!inline)
+                      Semantics(
+                        hint: '长按打开播放队列',
+                        child: SizedBox.square(
+                          dimension: 48,
+                          child: IconButton(
+                            tooltip: '下一首',
+                            onPressed: hasTracks ? handler.skipToNext : null,
+                            onLongPress: () =>
+                                showPlayerQueueSheet(context, handler),
+                            icon: const Icon(
+                              Icons.fast_forward_rounded,
+                              size: 24,
+                            ),
                           ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),

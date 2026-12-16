@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/design_system/kg_liquid_thumb.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/song.dart';
 
@@ -83,11 +84,15 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
                           thumbColor: widget.compactTrack
                               ? KgColors.of(context).textPrimary
                               : null,
-                          thumbShape: RoundSliderThumbShape(
-                            enabledThumbRadius: widget.compactTrack
-                                ? 1.5 + emphasis * 5
-                                : 5 + emphasis * 3,
-                          ),
+                          thumbShape: widget.compactTrack
+                              ? KgLiquidThumb(
+                                  reduced: MediaQuery.disableAnimationsOf(
+                                    context,
+                                  ),
+                                )
+                              : RoundSliderThumbShape(
+                                  enabledThumbRadius: 5 + emphasis * 3,
+                                ),
                         ),
                         child: child!,
                       ),

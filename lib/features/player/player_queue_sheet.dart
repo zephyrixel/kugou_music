@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
@@ -145,14 +146,13 @@ class _QueueHeader extends StatelessWidget {
               ),
             ),
             if (!inline && !history)
-              PopupMenuButton<PlaybackOrder>(
+              KgGlassMenuButton<PlaybackOrder>(
                 tooltip: '播放顺序',
-                useRootNavigator: true,
                 initialValue: state.order,
                 onSelected: handler.setPlaybackOrder,
                 itemBuilder: (_) => [
                   for (final order in PlaybackOrder.values)
-                    PopupMenuItem(value: order, child: Text(order.label)),
+                    KgGlassMenuItem(value: order, label: order.label),
                 ],
                 icon: const Icon(Icons.repeat_rounded),
               ),
@@ -278,9 +278,8 @@ class _QueueSongs extends StatelessWidget {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PopupMenuButton<_QueueAction>(
+              KgGlassMenuButton<_QueueAction>(
                 tooltip: '待播歌曲操作',
-                useRootNavigator: true,
                 onSelected: (action) {
                   final latest = handler.queueState;
                   if (latest == null ||
@@ -298,19 +297,23 @@ class _QueueSongs extends StatelessWidget {
                   }
                 },
                 itemBuilder: (_) => [
-                  PopupMenuItem(
+                  KgGlassMenuItem(
                     value: _QueueAction.up,
                     enabled: index > 0,
-                    child: const Text('向上移'),
+                    label: '向上移',
+                    icon: Icons.arrow_upward_rounded,
                   ),
-                  PopupMenuItem(
+                  KgGlassMenuItem(
                     value: _QueueAction.down,
                     enabled: index < count - 1,
-                    child: const Text('向下移'),
+                    label: '向下移',
+                    icon: Icons.arrow_downward_rounded,
                   ),
-                  const PopupMenuItem(
+                  const KgGlassMenuItem(
                     value: _QueueAction.remove,
-                    child: Text('从队列移除'),
+                    label: '从队列移除',
+                    icon: Icons.remove_circle_outline_rounded,
+                    destructive: true,
                   ),
                 ],
                 icon: const Icon(Icons.more_horiz_rounded, size: 20),

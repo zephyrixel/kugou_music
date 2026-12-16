@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/models/song.dart';
@@ -24,36 +25,19 @@ class PlayerQualitySelector extends StatelessWidget {
     initialData: handler.qualityState,
     builder: (context, snapshot) {
       final state = snapshot.data ?? handler.qualityState;
-      return PopupMenuButton<AudioQuality>(
-        useRootNavigator: true,
-        popUpAnimationStyle: KgMotion.menuStyle(context),
+      return KgGlassMenuButton<AudioQuality>(
         tooltip: '切换播放音质',
         enabled: !state.switching,
         onSelected: (quality) => _switchQuality(context, quality),
-        itemBuilder: (context) => AudioQuality.values
-            .map(
-              (quality) => PopupMenuItem<AudioQuality>(
-                value: quality,
-                enabled: quality.isAvailableFor(song),
-                child: Row(
-                  children: [
-                    Icon(
-                      state.requested == quality
-                          ? Icons.check_circle_rounded
-                          : Icons.radio_button_unchecked_rounded,
-                      color: !quality.isAvailableFor(song)
-                          ? KgColors.of(context).disabled
-                          : state.requested == quality
-                          ? KgColors.of(context).accent
-                          : KgColors.of(context).textMuted,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(child: Text(quality.label)),
-                  ],
-                ),
-              ),
-            )
-            .toList(growable: false),
+        initialValue: state.requested,
+        itemBuilder: (_) => [
+          for (final quality in AudioQuality.values)
+            KgGlassMenuItem(
+              value: quality,
+              label: quality.label,
+              enabled: quality.isAvailableFor(song),
+            ),
+        ],
         icon: iconOnly
             ? Icon(
                 state.switching ? Icons.sync_rounded : Icons.graphic_eq_rounded,

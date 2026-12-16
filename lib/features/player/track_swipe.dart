@@ -22,20 +22,28 @@ class TrackSwipe extends StatefulWidget {
 
 class _TrackSwipeState extends State<TrackSwipe> {
   double _travel = 0;
+  bool _cancelled = false;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onHorizontalDragStart: (_) => _travel = 0,
-    onHorizontalDragUpdate: (details) => _travel += details.delta.dx,
-    onHorizontalDragEnd: (details) {
-      final velocity = details.primaryVelocity ?? 0;
-      if (_travel.abs() < 24 && velocity.abs() < 420) return;
-      final direction = _travel.abs() >= 24 ? _travel : velocity;
-      final forward = Directionality.of(context) == TextDirection.ltr
-          ? direction < 0
-          : direction > 0;
-      unawaited(forward ? widget.onNext() : widget.onPrevious());
-    },
-    child: widget.child,
+  Widget build(BuildContext context) => Listener(
+    onPointerCancel: (_) => _cancelled = true,
+    child: GestureDetector(
+      onHorizontalDragStart: (_) {
+        _travel = 0;
+        _cancelled = false;
+      },
+      onHorizontalDragUpdate: (details) => _travel += details.delta.dx,
+      onHorizontalDragEnd: (details) {
+        if (_cancelled) return;
+        final velocity = details.primaryVelocity ?? 0;
+        if (_travel.abs() < 24 && velocity.abs() < 420) return;
+        final direction = _travel.abs() >= 24 ? _travel : velocity;
+        final forward = Directionality.of(context) == TextDirection.ltr
+            ? direction < 0
+            : direction > 0;
+        unawaited(forward ? widget.onNext() : widget.onPrevious());
+      },
+      child: widget.child,
+    ),
   );
 }

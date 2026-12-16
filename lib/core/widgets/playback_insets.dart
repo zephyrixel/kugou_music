@@ -7,11 +7,20 @@ class PlaybackInsets extends InheritedWidget {
     super.key,
     required this.bottom,
     this.keyboardVisible = false,
+    this.navigationDensity = 0,
+    this.minimizingNavigation = false,
+    this.onMinimizeNavigation,
     required super.child,
   });
 
   final double bottom;
   final bool keyboardVisible;
+  final double navigationDensity;
+  final bool minimizingNavigation;
+  final ValueChanged<bool>? onMinimizeNavigation;
+
+  static PlaybackInsets? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PlaybackInsets>();
 
   static double bottomOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PlaybackInsets>()?.bottom ?? 0;
@@ -30,5 +39,9 @@ class PlaybackInsets extends InheritedWidget {
   @override
   bool updateShouldNotify(PlaybackInsets oldWidget) =>
       bottom != oldWidget.bottom ||
-      keyboardVisible != oldWidget.keyboardVisible;
+      keyboardVisible != oldWidget.keyboardVisible ||
+      navigationDensity != oldWidget.navigationDensity ||
+      minimizingNavigation != oldWidget.minimizingNavigation ||
+      (onMinimizeNavigation == null) !=
+          (oldWidget.onMinimizeNavigation == null);
 }

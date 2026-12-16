@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
@@ -199,11 +200,9 @@ class PlayerTrackHeading extends ConsumerWidget {
             activeIcon: Icons.star_rounded,
             inactiveIcon: Icons.star_border_rounded,
           ),
-          PopupMenuButton<_SongAction>(
+          KgGlassMenuButton<_SongAction>(
             key: const ValueKey('player-song-menu'),
             tooltip: '更多播放操作',
-            useRootNavigator: true,
-            popUpAnimationStyle: KgMotion.menuStyle(context),
             onSelected: (action) async {
               if (action == _SongAction.playlist) {
                 await showAddToPlaylist(context, ref, playable);
@@ -216,15 +215,17 @@ class PlayerTrackHeading extends ConsumerWidget {
               }
             },
             itemBuilder: (_) => [
-              PopupMenuItem(
+              KgGlassMenuItem(
                 value: _SongAction.playlist,
                 enabled: ref.read(libraryReadyProvider),
-                child: const Text('添加到歌单'),
+                label: '添加到歌单',
+                icon: Icons.playlist_add_rounded,
               ),
               if (handler.isRecommendationQueue)
-                const PopupMenuItem(
+                const KgGlassMenuItem(
                   value: _SongAction.dislike,
-                  child: Text('不感兴趣'),
+                  label: '不感兴趣',
+                  icon: Icons.thumb_down_off_alt_rounded,
                 ),
             ],
             icon: const Icon(Icons.more_horiz_rounded),
