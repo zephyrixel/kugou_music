@@ -4,20 +4,29 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
   workflow_call:
 
 permissions:
   contents: read
 
+# Supersede stale PR runs, never a release calling this workflow.
+concurrency:
+  group: checks-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  verify:
+  quality:
+    name: Flutter and Rust
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - &flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           cache: true
@@ -25,14 +34,10 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt, clippy
-      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
-        with:
-          distribution: temurin
-          java-version: '17'
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libmpv-dev libsecret-1-dev
+          sudo apt-get install -y --no-install-recommends libmpv-dev libsecret-1-dev
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test tool
       - run: bash tool/analyze.sh
@@ -44,4 +49,42 @@ jobs:
         run: |
           dart run tool/generate_rust_notices.dart --output "$RUNNER_TEMP/THIRD_PARTY_RUST_NOTICES.txt"
           cmp THIRD_PARTY_RUST_NOTICES.txt "$RUNNER_TEMP/THIRD_PARTY_RUST_NOTICES.txt"
-      - run: flutter build apk --debug --target-platform android-arm64
+
+  android:
+    name: Android ARM64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *flutter
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Report Android toolchain
+        run: |
+          flutter --version
+          rustc --version
+          java -version
+          grep '^distributionUrl=' android/gradle/wrapper/gradle-wrapper.properties
+          grep 'version "' android/settings.gradle.kts
+      - run: flutter pub get
+      - run: flutter build apk --debug --no-pub --target-platform android-arm64
+      - name: Verify ARM64 engine and Rust bridge in APK
+        run: |
+          unzip -tqq build/app/outputs/flutter-apk/app-debug.apk \
+            lib/arm64-v8a/libflutter.so lib/arm64-v8a/libkugou_bridge.so
+
+  # Preserve the existing required check. A skipped or failed dependency cannot pass it.
+  verify:
+    needs: [quality, android]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.quality.result }}" = success && test "${{ needs.android.result }}" = success

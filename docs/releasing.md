@@ -12,7 +12,7 @@ vMAJOR.MINOR.PATCH
 vMAJOR.MINOR.PATCH+BUILD
 ```
 
-其中四个 Windows 版本组件都必须不大于 `65535`，且 `BUILD` 必须为正整数。未显式提供
+每段最多五位数字，值不得超过 `65535`，且 `BUILD` 必须为正整数。未显式提供
 `+BUILD` 时，CI 使用 GitHub Actions 的运行编号作为 Android `versionCode` 和 MSIX 的
 第四个版本组件。
 
@@ -29,7 +29,7 @@ git push origin v1.2.3+4
 
 ## CI 阶段与产物
 
-1. `checks`：复用日常 Flutter/Rust 检查、测试、许可证校验和 Android Debug 构建；`validation` 在检查通过后解析发布版本。
+1. `validation` 先校验 tag 和解析版本，通过后 `checks` 复用日常检查及 Android ARM64 Debug 构建。
 2. `prepare_release`：创建缺失的 draft Release，或复用已有 draft；已公开的同 tag Release
    会被拒绝重跑，避免替换公开附件。
 3. `android`：构建并校验签名的 universal、`armeabi-v7a`、`arm64-v8a` APK，以及 AAB。
@@ -37,7 +37,9 @@ git push origin v1.2.3+4
 5. `windows`：使用 WinRT 音频后端构建 x64 bundle，创建已签名或测试签名的 MSIX。
 6. 三个平台 job 各自将验证后的文件直接上传到该 Release，不使用 GitHub Actions artifact
    存储。
-7. `finalize_release`：Windows 正式签名时公开 draft；测试签名时保留 draft。
+7. `finalize_release`：测试签名时保留 draft。正式签名时仅在仍为 draft、有七个非空附件且
+   唯一 MSIX 是本次正式包时自动公开。若上次测试签名的 MSIX 遗留在 draft 中，先人工核对
+   并移除过期附件，再重跑失败的发布步骤。
 
 Release 附件包括三个 Android APK（universal、`armeabi-v7a`、`arm64-v8a`）、AAB、DEB、
 AppImage 和 MSIX。直接上传避免 Actions artifact 存储配额阻断发布；若任一平台构建失败，

@@ -19,15 +19,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  checks:
-    if: github.event_name == 'workflow_dispatch' || github.event.deleted != true
-    uses: ./.github/workflows/checks.yml
-
   validation:
     name: Validate release
-    needs: checks
     if: github.event_name == 'workflow_dispatch' || github.event.deleted != true
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       build_name: ${{ steps.version.outputs.build_name }}
       build_number: ${{ steps.version.outputs.build_number }}
@@ -35,7 +31,7 @@ jobs:
       package_version: ${{ steps.version.outputs.package_version }}
       release_tag: ${{ steps.version.outputs.release_tag }}
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Resolve release version
@@ -53,6 +49,13 @@ jobs:
             echo '::error::Release tag must use vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH+BUILD'
             exit 1
           fi
+          # Check length before arithmetic to avoid Bash integer overflow.
+          for value in "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[5]:-$GITHUB_RUN_NUMBER}"; do
+            if (( ${#value} > 5 )); then
+              echo '::error::Version components must have at most five digits'
+              exit 1
+            fi
+          done
           major="$((10#${BASH_REMATCH[1]}))"
           minor="$((10#${BASH_REMATCH[2]}))"
           patch="$((10#${BASH_REMATCH[3]}))"
@@ -81,16 +84,23 @@ jobs:
           build_name="$major.$minor.$patch"
           package_version="$build_name"
           if [[ -n "$explicit_build" ]]; then package_version="$package_version+$build"; fi
-          echo "build_name=$build_name" >> "$GITHUB_OUTPUT"
-          echo "build_number=$build" >> "$GITHUB_OUTPUT"
-          echo "msix_version=$build_name.$build" >> "$GITHUB_OUTPUT"
-          echo "package_version=$package_version" >> "$GITHUB_OUTPUT"
-          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          {
+            echo "build_name=$build_name"
+            echo "build_number=$build"
+            echo "msix_version=$build_name.$build"
+            echo "package_version=$package_version"
+            echo "release_tag=$release_tag"
+          } >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: validation
+    uses: ./.github/workflows/checks.yml
 
   prepare_release:
     name: Prepare draft GitHub release
-    needs: validation
+    needs: [validation, checks]
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
@@ -119,18 +129,19 @@ jobs:
     name: Build Android release
     needs: [validation, prepare_release]
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           cache: true
@@ -175,8 +186,8 @@ jobs:
           RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
         run: |
           build_args=(
-            --release
-            --target-platform android-arm,android-arm64
+            --release --no-pub
+            --target-platform 'android-arm,android-arm64'
             --build-name "${{ needs.validation.outputs.build_name }}"
             --build-number "${{ needs.validation.outputs.build_number }}"
           )
@@ -189,7 +200,7 @@ jobs:
             "build/packages/KGMusic-${RELEASE_TAG}-android-armeabi-v7a.apk"
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
             "build/packages/KGMusic-${RELEASE_TAG}-android-arm64-v8a.apk"
-          flutter build appbundle --release \
+          flutter build appbundle --release --no-pub \
             --build-name "${{ needs.validation.outputs.build_name }}" \
             --build-number "${{ needs.validation.outputs.build_number }}"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
@@ -202,8 +213,8 @@ jobs:
           done
           aab_path=build/app/outputs/bundle/release/app-release.aab
           aab_verification="$RUNNER_TEMP/kgmusic-aab-verification.txt"
-          jarsigner -verify -verbose -certs "$aab_path" > "$aab_verification" 2>&1 || true
-          if ! grep -Eqi '^jar verified([,.]|$)' "$aab_verification"; then
+          if ! jarsigner -J-Duser.language=en -verify -verbose -certs "$aab_path" > "$aab_verification" 2>&1 ||
+             ! grep -Eqi '^jar verified([,.]|$)' "$aab_verification"; then
             cat "$aab_verification"
             echo '::error::AAB signature verification did not report a verified archive'
             exit 1
@@ -249,13 +260,14 @@ jobs:
     name: Build Linux release
     needs: [validation, prepare_release]
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           cache: true
@@ -279,7 +291,7 @@ jobs:
       - run: flutter pub get
       - name: Build versioned Linux bundle
         run: |
-          flutter build linux --release \
+          flutter build linux --release --no-pub \
             --build-name "${{ needs.validation.outputs.build_name }}" \
             --build-number "${{ needs.validation.outputs.build_number }}"
       - name: Package AppImage and DEB
@@ -325,15 +337,16 @@ jobs:
     name: Build Windows release
     needs: [validation, prepare_release]
     runs-on: windows-2025
+    timeout-minutes: 60
     permissions:
       contents: write
     outputs:
       test_signed: ${{ steps.signing.outputs.test_signed }}
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
           cache: true
@@ -342,7 +355,7 @@ jobs:
           toolchain: stable
       - run: flutter pub get
       - name: Build versioned Windows bundle
-        run: flutter build windows --release --build-name "${{ needs.validation.outputs.build_name }}" --build-number "${{ needs.validation.outputs.build_number }}"
+        run: flutter build windows --release --no-pub --build-name "${{ needs.validation.outputs.build_name }}" --build-number "${{ needs.validation.outputs.build_number }}"
       - name: Verify Windows bundle
         shell: pwsh
         run: |
@@ -432,6 +445,7 @@ jobs:
     name: Finalize GitHub release
     needs: [validation, prepare_release, android, linux, windows]
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: write
     steps:
@@ -441,7 +455,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
-        run: gh release edit "$RELEASE_TAG" --draft=false
+        run: |
+          # A retry with production credentials can leave a prior TEST-SIGNED MSIX in the draft.
+          gh release view "$RELEASE_TAG" --json isDraft,assets | jq -e \
+            --arg msix "KGMusic-${RELEASE_TAG}-windows-x64.msix" '
+              .isDraft and (.assets | length == 7) and
+              all(.assets[]; .size > 0) and
+              ([.assets[].name | select(endswith(".msix"))] == [$msix])
+            ' > /dev/null || {
+              echo '::error::Expected a draft with seven nonempty packages and only the production MSIX. Check for stale assets before publishing.'
+              exit 1
+            }
+          gh release edit "$RELEASE_TAG" --draft=false
       - name: Keep the test-signed release as a draft
         if: needs.windows.outputs.test_signed == 'true'
         run: echo 'Windows package is test-signed; the release remains a draft.'

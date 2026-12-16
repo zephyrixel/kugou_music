@@ -143,8 +143,18 @@ Drift 数据库保存音乐库读模型、推荐画像与非敏感响应缓存�
 
 ## 日常 CI
 
-`checks.yml` 在 PR、主分支提交和发布工作流调用时运行：格式检查、Flutter 分析/测试、Rust fmt/Clippy/测试、
-许可证校验以及 Android ARM64 Debug 构建。发布版本解析、签名与上传继续由 `desktop.yml` 负责。
+`checks.yml` 在 PR、主分支提交和发布工作流调用时运行。也可在 Actions → Checks 手动运行，
+不会创建 Release。同一 PR 的新提交会取消旧检查，不取消发布任务。
+
+- `Flutter and Rust`：格式、分析、单元测试、Clippy 和 Rust 许可证校验。
+- `Android ARM64`：独立构建 Debug APK 并检查 `libflutter.so` 和 `libkugou_bridge.so`。
+  Rust 桥使用 Flutter 请求的 ABI，显式指定 ARM64 时不再额外编译模拟器架构。
+- 两项并行，均成功后原有的 `verify` 检查才通过。发布版本解析、签名与上传由 `desktop.yml` 负责。
+
+复现 Android 检查：在已配置 Java 17、Android SDK 和 NDK 的环境运行
+`flutter pub get`、`flutter build apk --debug --no-pub --target-platform android-arm64`。
+Flutter stable 更新后，先核对该 job 的工具链版本与第一条 Gradle 错误；升级时同步检查
+Gradle、AGP、Kotlin 兼容性和 Wrapper 发行包校验和，不跳过依赖校验。
 
 数据库当前为 v9，队列已从临时响应缓存迁入独立账号记录。缓存与数据库测试通过 `AppDatabase(now: ...)`
 或 `AppDatabase.forTesting(..., now: ...)` 注入同一时钟。性能优化须记录同一 Android 设备上的滚动、
