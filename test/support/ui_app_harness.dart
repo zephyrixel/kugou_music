@@ -52,6 +52,7 @@ class UiAppHarness {
     double textScale = 1,
     bool reduceMotion = true,
     ThemeData? theme,
+    Stream<LibraryPlaylistWindow>? playlistWindow,
     Widget Function(BuildContext, Widget)? builder,
   }) => ProviderScope(
     overrides: [
@@ -88,12 +89,14 @@ class UiAppHarness {
       favoriteSongsProvider.overrideWith((ref) => Stream.value(handler.songs)),
       libraryPlaylistsProvider.overrideWith((ref) => Stream.value(playlists)),
       libraryPlaylistWindowProvider.overrideWith(
-        (ref, id) => Stream.value(
-          LibraryPlaylistWindow(
-            handler.songs,
-            contiguousTracks: handler.songs.length,
-          ),
-        ),
+        (ref, id) =>
+            playlistWindow ??
+            Stream.value(
+              LibraryPlaylistWindow(
+                handler.songs,
+                contiguousTracks: handler.songs.length,
+              ),
+            ),
       ),
       librarySyncStatusProvider.overrideWith(
         (ref) => Stream.value(const LibrarySyncStatus.idle()),

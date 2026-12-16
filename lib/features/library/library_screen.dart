@@ -24,116 +24,121 @@ class LibraryScreen extends ConsumerWidget {
     final favorite = playlists.value
         ?.where((playlist) => playlist.isMyFavorite)
         .firstOrNull;
-    return SafeArea(
-      bottom: false,
-      child: KgContentWidth(
-        child: RefreshIndicator(
-          onRefresh: () => syncLibrary(context, ref),
-          child: CustomScrollView(
-            key: const PageStorageKey('library-overview-scroll'),
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  KgSpacing.lg,
-                  KgSpacing.xl,
-                  KgSpacing.lg,
-                  KgSpacing.sm,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const KgEntrance(child: LibraryHeader()),
-                      const SizedBox(height: KgSpacing.xl),
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final stacked =
-                              MediaQuery.textScalerOf(context).scale(14) > 21;
-                          final favorites = KgEntrance(
-                            order: 1,
-                            child: LibraryCollectionCard(
-                              icon: Icons.favorite_rounded,
-                              title: '我喜欢',
-                              subtitle:
-                                  '${favorite?.availableTrackCount ?? 0} 首歌曲',
-                              onTap: () => context.go('/library/favorites'),
-                            ),
-                          );
-                          final history = KgEntrance(
-                            order: 2,
-                            child: LibraryCollectionCard(
-                              icon: Icons.history_rounded,
-                              title: '最近播放',
-                              subtitle: '$historyCount 条记录',
-                              onTap: () => context.go('/library/history'),
-                            ),
-                          );
-                          if (stacked) {
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Material(
+      type: MaterialType.transparency,
+      child: SafeArea(
+        bottom: false,
+        child: KgContentWidth(
+          child: RefreshIndicator(
+            onRefresh: () => syncLibrary(context, ref),
+            child: CustomScrollView(
+              key: const PageStorageKey('library-overview-scroll'),
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    KgSpacing.lg,
+                    KgSpacing.xl,
+                    KgSpacing.lg,
+                    KgSpacing.sm,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const KgEntrance(child: LibraryHeader()),
+                        const SizedBox(height: KgSpacing.xl),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final stacked =
+                                MediaQuery.textScalerOf(context).scale(14) > 21;
+                            final favorites = KgEntrance(
+                              order: 1,
+                              child: LibraryCollectionCard(
+                                icon: Icons.favorite_rounded,
+                                title: '我喜欢',
+                                subtitle:
+                                    '${favorite?.availableTrackCount ?? 0} 首歌曲',
+                                onTap: () => context.go('/library/favorites'),
+                              ),
+                            );
+                            final history = KgEntrance(
+                              order: 2,
+                              child: LibraryCollectionCard(
+                                icon: Icons.history_rounded,
+                                title: '最近播放',
+                                subtitle: '$historyCount 条记录',
+                                onTap: () => context.go('/library/history'),
+                              ),
+                            );
+                            if (stacked) {
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  favorites,
+                                  const SizedBox(height: KgSpacing.sm),
+                                  history,
+                                ],
+                              );
+                            }
+                            return Row(
                               children: [
-                                favorites,
-                                const SizedBox(height: KgSpacing.sm),
-                                history,
+                                Expanded(child: favorites),
+                                const SizedBox(width: KgSpacing.sm),
+                                Expanded(child: history),
                               ],
                             );
-                          }
-                          return Row(
-                            children: [
-                              Expanded(child: favorites),
-                              const SizedBox(width: KgSpacing.sm),
-                              Expanded(child: history),
-                            ],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: KgSpacing.section),
-                      KgSectionHeader(
-                        title: '我的歌单',
-                        action: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: sync?.failed == true ? '重试同步' : '同步音乐库',
-                              onPressed: sync?.syncing == true
-                                  ? null
-                                  : () => syncLibrary(context, ref),
-                              icon: sync?.syncing == true
-                                  ? const KgBusyIndicator(size: 20)
-                                  : const Icon(Icons.sync_rounded, size: 22),
-                            ),
-                            IconButton(
-                              tooltip: '创建歌单',
-                              onPressed: ready
-                                  ? () => _createPlaylist(context, ref)
-                                  : null,
-                              icon: const Icon(Icons.add_rounded),
-                            ),
-                          ],
+                          },
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: KgSpacing.section),
+                        KgSectionHeader(
+                          title: '我的歌单',
+                          action: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: sync?.failed == true
+                                    ? '重试同步'
+                                    : '同步音乐库',
+                                onPressed: sync?.syncing == true
+                                    ? null
+                                    : () => syncLibrary(context, ref),
+                                icon: sync?.syncing == true
+                                    ? const KgBusyIndicator(size: 20)
+                                    : const Icon(Icons.sync_rounded, size: 22),
+                              ),
+                              IconButton(
+                                tooltip: '创建歌单',
+                                onPressed: ready
+                                    ? () => _createPlaylist(context, ref)
+                                    : null,
+                                icon: const Icon(Icons.add_rounded),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (!ready)
+                if (!ready)
+                  SliverToBoxAdapter(
+                    child: sync?.failed == true
+                        ? KgErrorView(
+                            message: '音乐库同步失败',
+                            onRetry: () => syncLibrary(context, ref),
+                          )
+                        : const KgLoadingView(label: '正在同步音乐库'),
+                  )
+                else
+                  _playlistSliver(context, ref, playlists),
                 SliverToBoxAdapter(
-                  child: sync?.failed == true
-                      ? KgErrorView(
-                          message: '音乐库同步失败',
-                          onRetry: () => syncLibrary(context, ref),
-                        )
-                      : const KgLoadingView(label: '正在同步音乐库'),
-                )
-              else
-                _playlistSliver(context, ref, playlists),
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: PlaybackInsets.scrollPadding(context, extra: 32),
+                  child: SizedBox(
+                    height: PlaybackInsets.scrollPadding(context, extra: 32),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

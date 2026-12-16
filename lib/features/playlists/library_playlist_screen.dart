@@ -32,7 +32,7 @@ class _LibraryPlaylistScreenState extends ConsumerState<LibraryPlaylistScreen> {
   void initState() {
     super.initState();
     _pager =
-        createLibraryPlaylistPager(
+        LibraryPlaylistPager(
             repository: ref.read(libraryRepositoryProvider),
             localId: widget.playlist.localId!,
           )

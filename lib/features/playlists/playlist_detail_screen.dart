@@ -12,6 +12,7 @@ class PlaylistDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (source) {
     LibraryPlaylistTarget(:final playlist) => LibraryPlaylistScreen(
+      key: ValueKey(playlist.localId),
       playlist: playlist,
     ),
     PublicPlaylistTarget(:final playlist) => PublicPlaylistScreen(

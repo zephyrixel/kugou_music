@@ -6,15 +6,84 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/library/library_repository.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
+import 'package:kgmusic/core/player/playback_queue.dart';
+import 'package:kgmusic/features/library/library_collection_screen.dart';
 import 'package:kgmusic/core/widgets/kg_motion.dart';
 import 'package:kgmusic/core/widgets/song_favorite_button.dart';
 
 import 'support/ui_app_harness.dart';
 
 void main() {
+  testWidgets('favorite count changes retain scroll; only favorites refresh', (
+    tester,
+  ) async {
+    final songs = List.generate(
+      120,
+      (index) => Song(
+        id: 'favorite-$index',
+        title: '收藏 $index',
+        hashes: const AudioHashes(),
+      ),
+    );
+    final updates = StreamController<LibraryPlaylistWindow>.broadcast();
+    addTearDown(updates.close);
+    final harness = await UiAppHarness.create(
+      songs: songs,
+      playlists: const [
+        Playlist(
+          localId: 'favorites',
+          name: '我喜欢',
+          isPrivate: false,
+          isMyFavorite: true,
+          isDefaultCollect: false,
+          count: 120,
+          tracksLoaded: true,
+        ),
+      ],
+    );
+    addTearDown(harness.dispose);
+    await tester.pumpWidget(harness.app(playlistWindow: updates.stream));
+    harness.router.go('/library/favorites');
+    await tester.pumpAndSettle();
+    updates.add(LibraryPlaylistWindow(songs, contiguousTracks: 120));
+    await tester.pumpAndSettle();
+
+    final list = find.byKey(
+      const PageStorageKey(PlaybackQueueOriginKind.favorites),
+    );
+    final scrollable = find.descendant(
+      of: list,
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(list, const Offset(0, -980));
+    await tester.pumpAndSettle();
+    final position = tester.state<ScrollableState>(scrollable).position.pixels;
+    expect(position, greaterThan(500));
+    updates.add(
+      LibraryPlaylistWindow(songs.take(119).toList(), contiguousTracks: 119),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.state<ScrollableState>(scrollable).position.pixels, position);
+
+    updates.add(const LibraryPlaylistWindow.empty());
+    await tester.pumpAndSettle();
+    expect(find.text('刷新收藏'), findsOneWidget);
+    harness.router.go('/library/history');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(LibraryCollectionScreen),
+        matching: find.byType(RefreshIndicator),
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('departing content cannot receive taps or keyboard activation', (
     tester,
   ) async {

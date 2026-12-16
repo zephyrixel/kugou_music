@@ -95,13 +95,3 @@ class LibraryPlaylistPager extends ChangeNotifier {
     super.dispose();
   }
 }
-
-LibraryPlaylistPager createLibraryPlaylistPager({
-  required LibraryRepository repository,
-  required String localId,
-  int pageSize = 100,
-}) => LibraryPlaylistPager(
-  repository: repository,
-  localId: localId,
-  pageSize: pageSize,
-);
