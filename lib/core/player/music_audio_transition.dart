@@ -13,6 +13,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     if (_disposed || index < 0 || index >= request.songs.length) return;
     final generation = ++_loadGeneration;
     final owner = _playbackStamp;
+    final transportRevision = _transportRevision;
     final queueIdentity = identical(request, _queueRequest)
         ? _queueController.identity
         : null;
@@ -41,6 +42,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
             generation: generation,
             queueIdentity: queueIdentity,
             autoPlay: autoPlay,
+            transportRevision: transportRevision,
             recordHistory: recordHistory,
           );
           return;
@@ -113,6 +115,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     required int generation,
     required Object? queueIdentity,
     required bool autoPlay,
+    required int transportRevision,
     required bool recordHistory,
   }) {
     late final Future<void> next;
@@ -139,7 +142,8 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
               previousAudioHandle.source,
               initialPosition: previousPosition,
             );
-            if (_isCurrentRequest(generation) && previousPlaying) {
+            if (_isCurrentRequest(generation) &&
+                _shouldStart(transportRevision, otherwise: previousPlaying)) {
               _startPlayer();
             }
           } catch (error) {
@@ -210,7 +214,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
         }
       }
       if (!_isCurrentRequest(generation)) return;
-      if (autoPlay) {
+      if (_shouldStart(transportRevision, otherwise: autoPlay)) {
         _startPlayer();
       } else {
         await _player.pause();
@@ -301,15 +305,21 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
       _songs[_index],
       sourceBits: _queueRequest?.origin.profileSourceBits ?? 0,
     );
+    final transportRevision = _transportRevision;
     await seek(Duration.zero);
-    if (_ownsPlayback(owner)) await play();
+    if (_ownsPlayback(owner) && transportRevision == _transportRevision) {
+      await play();
+    }
   }
 
   Future<void> _advanceAfterCompletion() async {
     final source = _currentAudioHandle;
     var owner = _playbackStamp;
+    final transportRevision = _transportRevision;
+    bool ownsCompletion() =>
+        _ownsPlayback(owner) && transportRevision == _transportRevision;
     if (source == null ||
-        !_ownsPlayback(owner) ||
+        !ownsCompletion() ||
         identical(_advancingSource, source) ||
         _player.processingState != ProcessingState.completed) {
       return;
@@ -325,12 +335,12 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
         return false;
       }
       owner = failed;
-      return true;
+      return ownsCompletion();
     }
 
     try {
       await _finishRecommendationSession();
-      if (!_ownsPlayback(owner)) return;
+      if (!ownsCompletion()) return;
       if (_order == PlaybackOrder.repeatOne) {
         await _restartCompletedTrack(owner);
         return;
@@ -351,10 +361,10 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
 
       var candidate = _index + 1;
       var wrapped = false;
-      while (_ownsPlayback(owner)) {
+      while (ownsCompletion()) {
         if (candidate >= _songs.length && _queueRequest?.hasMore == true) {
           await loadMoreQueue();
-          if (!_ownsPlayback(owner)) return;
+          if (!ownsCompletion()) return;
         }
         if (candidate >= _songs.length) {
           if (_order == PlaybackOrder.repeatAll &&

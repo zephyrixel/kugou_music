@@ -6,6 +6,7 @@ import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/features/player/player_queue_sheet.dart';
+import 'package:kgmusic/features/player/player_transport_state.dart';
 
 class PlayerPlaybackControls extends StatelessWidget {
   const PlayerPlaybackControls({
@@ -22,75 +23,89 @@ class PlayerPlaybackControls extends StatelessWidget {
     stream: handler.playbackState,
     initialData: handler.playbackState.value,
     builder: (context, snapshot) {
-      final state = snapshot.data;
-      final playing = state?.playing ?? false;
-      final loading = state?.processingState == AudioProcessingState.loading;
-      final buffering =
-          state?.processingState == AudioProcessingState.buffering;
-      final busy = loading || buffering;
+      final transport = PlayerTransportState(
+        snapshot.data ?? handler.playbackState.value,
+      );
+      final hasQueue = handler.songs.isNotEmpty;
       final playButtonSize = compact ? 60.0 : 72.0;
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          _ModeButton(handler: handler),
-          IconButton(
-            tooltip: '上一首',
-            onPressed: busy ? null : handler.skipToPrevious,
-            iconSize: compact ? 27 : 30,
-            icon: const Icon(Icons.skip_previous_rounded),
-          ),
-          IconButton.filled(
-            tooltip: loading
-                ? '正在加载'
-                : buffering
-                ? '正在缓冲'
-                : (playing ? '暂停' : '播放'),
-            iconSize: compact ? 31 : 36,
-            padding: EdgeInsets.zero,
-            style:
-                IconButton.styleFrom(
-                  fixedSize: Size.square(playButtonSize),
-                  backgroundColor: KgColors.accent,
-                  disabledBackgroundColor: KgColors.accent,
-                  foregroundColor: KgColors.onAccent,
-                  disabledForegroundColor: KgColors.onAccent,
-                  elevation: 0,
-                ).copyWith(
-                  backgroundBuilder: (context, states, child) => Ink(
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: KgGradients.button,
-                    ),
-                    child: child,
-                  ),
+      final previous = IconButton(
+        tooltip: '上一首',
+        onPressed: hasQueue ? handler.skipToPrevious : null,
+        iconSize: compact ? 27 : 30,
+        icon: const Icon(Icons.skip_previous_rounded),
+      );
+      final playPause = IconButton.filled(
+        tooltip: transport.actionLabel,
+        iconSize: compact ? 31 : 36,
+        padding: EdgeInsets.zero,
+        style:
+            IconButton.styleFrom(
+              fixedSize: Size.square(playButtonSize),
+              backgroundColor: KgColors.accent,
+              disabledBackgroundColor: KgColors.accent,
+              foregroundColor: KgColors.onAccent,
+              disabledForegroundColor: KgColors.onAccent,
+              elevation: 0,
+            ).copyWith(
+              backgroundBuilder: (context, states, child) => Ink(
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: KgGradients.button,
                 ),
-            onPressed: busy ? null : (playing ? handler.pause : handler.play),
-            icon: busy
-                ? KgBusyIndicator(
-                    size: compact ? 24 : 28,
-                    strokeWidth: 3,
-                    color: KgColors.onAccent,
-                  )
-                : AnimatedSwitcher(
-                    duration: KgMotion.resolve(context, KgMotion.fast),
-                    child: Icon(
-                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                      key: ValueKey(playing),
-                    ),
-                  ),
-          ),
-          IconButton(
-            tooltip: '下一首',
-            onPressed: busy ? null : handler.skipToNext,
-            iconSize: compact ? 27 : 30,
-            icon: const Icon(Icons.skip_next_rounded),
-          ),
-          IconButton(
-            tooltip: '播放队列',
-            onPressed: () => showPlayerQueueSheet(context, handler),
-            icon: const Icon(Icons.queue_music_rounded),
-          ),
-        ],
+                child: child,
+              ),
+            ),
+        onPressed: transport.pauseAction ? handler.pause : handler.play,
+        icon: transport.buffering
+            ? KgBusyIndicator(
+                size: compact ? 24 : 28,
+                strokeWidth: 3,
+                color: KgColors.onAccent,
+              )
+            : AnimatedSwitcher(
+                duration: KgMotion.resolve(context, KgMotion.fast),
+                child: Icon(
+                  transport.playing
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  key: ValueKey(transport.playing),
+                ),
+              ),
+      );
+      final next = IconButton(
+        tooltip: '下一首',
+        onPressed: hasQueue ? handler.skipToNext : null,
+        iconSize: compact ? 27 : 30,
+        icon: const Icon(Icons.skip_next_rounded),
+      );
+      final mode = _ModeButton(handler: handler);
+      final queue = IconButton(
+        tooltip: '播放队列',
+        onPressed: () => showPlayerQueueSheet(context, handler),
+        icon: const Icon(Icons.queue_music_rounded),
+      );
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final singleRow = constraints.maxWidth >= playButtonSize + 4 * 48;
+          if (singleRow) {
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [mode, previous, playPause, next, queue],
+            );
+          }
+          return Column(
+            children: [
+              Wrap(
+                alignment: WrapAlignment.center,
+                children: [previous, playPause, next],
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [mode, queue],
+              ),
+            ],
+          );
+        },
       );
     },
   );

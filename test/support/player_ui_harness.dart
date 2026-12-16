@@ -84,6 +84,8 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
 
   Duration? lastSeek;
   int playCalls = 0;
+  int pauseCalls = 0;
+  int nextCalls = 0;
   @override
   Future<void> play() async {
     playCalls++;
@@ -92,7 +94,13 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
 
   @override
   Future<void> pause() async {
+    pauseCalls++;
     playbackState.add(playbackState.value.copyWith(playing: false));
+  }
+
+  @override
+  Future<void> skipToNext() async {
+    nextCalls++;
   }
 
   @override

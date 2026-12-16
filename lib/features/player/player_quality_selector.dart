@@ -11,12 +11,10 @@ class PlayerQualitySelector extends StatelessWidget {
     super.key,
     required this.handler,
     required this.song,
-    required this.compact,
   });
 
   final MusicAudioHandler handler;
   final Song song;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<PlaybackQualityState>(

@@ -11,6 +11,7 @@ import 'package:kgmusic/core/widgets/artwork_backdrop.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/player/player_queue_sheet.dart';
+import 'package:kgmusic/features/player/player_transport_state.dart';
 
 class MiniPlayer extends ConsumerWidget {
   const MiniPlayer({super.key});
@@ -205,39 +206,24 @@ class _MiniTransport extends StatelessWidget {
     stream: handler.playbackState,
     initialData: handler.playbackState.value,
     builder: (context, snapshot) {
-      final state = snapshot.data;
-      final playing = state?.playing ?? false;
-      final loading =
-          state?.processingState == AudioProcessingState.loading ||
-          state?.processingState == AudioProcessingState.buffering;
-      return GestureDetector(
-        // A disabled button still owns its area; taps must not fall through
-        // to the full-surface opening action behind it.
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTap: loading ? () {} : null,
-        child: IconButton(
-          tooltip: loading
-              ? '正在加载'
-              : playing
-              ? '暂停'
-              : '播放',
-          onPressed: loading
-              ? null
-              : playing
-              ? handler.pause
-              : handler.play,
-          icon: loading
-              ? const KgBusyIndicator(size: 20)
-              : AnimatedSwitcher(
-                  duration: KgMotion.resolve(context, KgMotion.fast),
-                  child: Icon(
-                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    key: ValueKey(playing),
-                    size: 28,
-                  ),
+      final transport = PlayerTransportState(
+        snapshot.data ?? handler.playbackState.value,
+      );
+      return IconButton(
+        tooltip: transport.actionLabel,
+        onPressed: transport.pauseAction ? handler.pause : handler.play,
+        icon: transport.buffering
+            ? const KgBusyIndicator(size: 20)
+            : AnimatedSwitcher(
+                duration: KgMotion.resolve(context, KgMotion.fast),
+                child: Icon(
+                  transport.playing
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  key: ValueKey(transport.playing),
+                  size: 28,
                 ),
-        ),
+              ),
       );
     },
   );

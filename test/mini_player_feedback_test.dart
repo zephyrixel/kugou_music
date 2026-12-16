@@ -47,7 +47,7 @@ void main() {
     },
   );
 
-  testWidgets('a loading transport button never falls through to opening', (
+  testWidgets('a loading transport pauses without opening the full player', (
     tester,
   ) async {
     final harness = await UiAppHarness.create();
@@ -57,10 +57,11 @@ void main() {
     );
     await tester.pumpWidget(harness.app());
     await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.byTooltip('正在加载'));
+    await tester.tap(find.byTooltip('暂停'));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(PlayerScreen), findsNothing);
     expect(harness.handler.playCalls, 0);
+    expect(harness.handler.pauseCalls, 1);
     harness.handler.playbackState.add(
       PlaybackState(processingState: AudioProcessingState.ready),
     );

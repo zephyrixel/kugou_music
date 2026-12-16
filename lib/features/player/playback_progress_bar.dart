@@ -15,7 +15,6 @@ class PlaybackProgressBar extends StatefulWidget {
     this.initialDuration,
     this.initialPosition = Duration.zero,
     this.initialBufferedPosition = Duration.zero,
-    this.compact = false,
   });
 
   final Stream<Duration?> durationStream;
@@ -25,7 +24,6 @@ class PlaybackProgressBar extends StatefulWidget {
   final Duration? initialDuration;
   final Duration initialPosition;
   final Duration initialBufferedPosition;
-  final bool compact;
 
   @override
   State<PlaybackProgressBar> createState() => _PlaybackProgressBarState();

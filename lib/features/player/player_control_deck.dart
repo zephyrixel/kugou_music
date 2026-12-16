@@ -62,7 +62,6 @@ class PlayerControlDeck extends StatelessWidget {
                 await handler.seek(position);
               }
             },
-            compact: compact,
           ),
         ),
       ),
@@ -78,11 +77,7 @@ class PlayerControlDeck extends StatelessWidget {
           child: Row(
             children: [
               Flexible(
-                child: PlayerQualitySelector(
-                  handler: handler,
-                  song: song!,
-                  compact: compact,
-                ),
+                child: PlayerQualitySelector(handler: handler, song: song!),
               ),
               const SizedBox(width: 8),
               AddToPlaylistButton(song: song!),
@@ -199,13 +194,22 @@ class _ControlReveal extends StatelessWidget {
         // Each group moves independently. Retain its paint, rather than
         // repainting the entire control deck for every reveal frame.
         child: RepaintBoundary(child: child),
-        builder: (context, child) => IgnorePointer(
-          ignoring: progress.value < 0.1,
-          child: Transform.translate(
-            offset: Offset(0, 12 * (1 - progress.value)),
-            child: child,
-          ),
-        ),
+        builder: (context, child) {
+          final hidden = progress.value < 0.1;
+          return ExcludeFocus(
+            excluding: hidden,
+            child: ExcludeSemantics(
+              excluding: hidden,
+              child: IgnorePointer(
+                ignoring: hidden,
+                child: Transform.translate(
+                  offset: Offset(0, 12 * (1 - progress.value)),
+                  child: child,
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

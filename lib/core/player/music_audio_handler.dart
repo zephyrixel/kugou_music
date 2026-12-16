@@ -103,6 +103,11 @@ class MusicAudioHandler extends BaseAudioHandler
   final PlaybackQueueController _queueController = PlaybackQueueController();
   final List<StreamSubscription<Object?>> _subscriptions = [];
   int _loadGeneration = 0;
+  int _transportRevision = 0;
+  bool _userWantsPlayback = false;
+
+  bool _shouldStart(int revision, {required bool otherwise}) =>
+      revision == _transportRevision ? otherwise : _userWantsPlayback;
   AudioQuality _preferredQuality;
   PlaybackQualityState _qualityState;
   Duration? _previewEnd;
@@ -282,6 +287,9 @@ class MusicAudioHandler extends BaseAudioHandler
   @override
   Future<void> play() async {
     if (_disposed) return;
+    _transportRevision++;
+    _userWantsPlayback = true;
+    if (_qualityState.switching) return;
     if (_previewEnd != null &&
         (_previewStopped || _player.position >= _previewEnd!)) {
       await seek(Duration.zero);
@@ -306,6 +314,8 @@ class MusicAudioHandler extends BaseAudioHandler
   @override
   Future<void> pause() async {
     if (_disposed) return;
+    _transportRevision++;
+    _userWantsPlayback = false;
     await _player.pause();
     unawaited(_persistQueue());
   }
@@ -417,9 +427,13 @@ class MusicAudioHandler extends BaseAudioHandler
     if (_disposed) return;
     if (_songs.isEmpty || _index < 0) return;
     final owner = _playbackStamp;
+    final transportRevision = _transportRevision;
     if (honorRepeatOne && _order == PlaybackOrder.repeatOne) {
       await seek(Duration.zero);
-      if (_ownsPlayback(owner)) await play();
+      if (_ownsPlayback(owner) &&
+          _shouldStart(transportRevision, otherwise: true)) {
+        await play();
+      }
       return;
     }
     if (_order == PlaybackOrder.shuffle) {
@@ -435,7 +449,7 @@ class MusicAudioHandler extends BaseAudioHandler
             request: _queueRequest!,
             index: target,
             initialPosition: Duration.zero,
-            autoPlay: true,
+            autoPlay: _shouldStart(transportRevision, otherwise: true),
             recordHistory: true,
           );
           return;
@@ -452,7 +466,7 @@ class MusicAudioHandler extends BaseAudioHandler
           request: _queueRequest!,
           index: 0,
           initialPosition: Duration.zero,
-          autoPlay: true,
+          autoPlay: _shouldStart(transportRevision, otherwise: true),
           recordHistory: true,
         );
         return;
@@ -467,7 +481,7 @@ class MusicAudioHandler extends BaseAudioHandler
       request: request,
       index: _index + 1,
       initialPosition: Duration.zero,
-      autoPlay: true,
+      autoPlay: _shouldStart(transportRevision, otherwise: true),
       recordHistory: true,
     );
   }

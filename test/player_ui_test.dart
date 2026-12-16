@@ -1,3 +1,4 @@
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/delegated_transition_page.dart';
@@ -131,6 +132,7 @@ void main() {
       addTearDown(handler.close);
       addTearDown(() => tester.binding.setSurfaceSize(null));
       for (final configuration in [
+        (const Size(280, 640), 1.0),
         (const Size(320, 568), 1.0),
         (const Size(390, 844), 2.0),
         (const Size(844, 390), 1.0),
@@ -147,9 +149,10 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.byTooltip('播放'));
+        final previousCalls = handler.playCalls;
         await tester.tap(find.byTooltip('播放'));
         await tester.pump();
-        expect(handler.playCalls, greaterThan(0));
+        expect(handler.playCalls, previousCalls + 1);
         await handler.pause();
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
@@ -231,6 +234,35 @@ void main() {
     await tester.drag(slider, const Offset(70, 0));
     await tester.pump();
     expect(handler.lastSeek, isNotNull);
+  });
+
+  testWidgets('buffering permits pausing and next track commands', (
+    tester,
+  ) async {
+    final handler = PlayerUiHandler();
+    addTearDown(handler.close);
+    handler.playbackState.add(
+      PlaybackState(
+        playing: true,
+        processingState: AudioProcessingState.buffering,
+      ),
+    );
+    await tester.pumpWidget(
+      playerUiApp(
+        handler: handler,
+        home: const PlayerScreen(),
+        reduceMotion: true,
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await tester.tap(find.byTooltip('暂停'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('下一首'));
+    await tester.pump();
+
+    expect(handler.pauseCalls, 1);
+    expect(handler.nextCalls, 1);
   });
 
   testWidgets('lyrics and seeking remain usable with reduced motion', (

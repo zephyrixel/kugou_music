@@ -378,6 +378,28 @@ void main() {
     );
   }
 
+  test(
+    'a pause during preparation prevents the new source from autoplaying',
+    () async {
+      final sdk = _FakePlayerSdk();
+      final player = _FakeAudioPlayer();
+      final handler = _handler(sdk, player, []);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await handler.playSong(songA);
+      sdk.controlled = true;
+      final switchSong = handler.playSong(songB);
+      await Future<void>.delayed(Duration.zero);
+
+      await handler.pause();
+      sdk.complete(songB, AudioQuality.standard);
+      await switchSong;
+
+      expect(handler.mediaItem.value?.id, songB.id);
+      expect(player.playing, isFalse);
+    },
+  );
+
   test('推荐画像会话跨音质切换保留并在换歌时结束', () async {
     final sdk = _FakePlayerSdk();
     final player = _FakeAudioPlayer();
