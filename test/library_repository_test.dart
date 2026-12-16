@@ -268,6 +268,29 @@ void main() {
     );
   });
 
+  test(
+    'an acknowledged add stays visible if persisting its file ID fails',
+    () async {
+      sdk.playlists = [_customPlaylist.copyWith(count: 0)];
+      await library.activate(99);
+      await library.refreshPlaylistSnapshot('remote:4');
+      await database.customStatement('''
+        CREATE TRIGGER reject_file_id BEFORE UPDATE OF file_id
+        ON stored_playlist_tracks BEGIN
+          SELECT RAISE(ABORT, 'cannot persist file ID');
+        END
+      ''');
+
+      await library.addSong('remote:4', localSong);
+
+      expect(sdk.calls, ['add:4:${localSong.id}']);
+      final tracks = await store.watchPlaylistTracks('remote:4').first;
+      expect(tracks.single.id, localSong.id);
+      expect(tracks.single.fileId, isNull);
+      expect((await store.playlist('remote:4'))?.tracksLoaded, isFalse);
+    },
+  );
+
   test('first activation replaces local state with cloud baseline', () async {
     sdk.playlists = const [_favoritePlaylist];
     sdk.tracksByListId[2] = const [remoteSong];

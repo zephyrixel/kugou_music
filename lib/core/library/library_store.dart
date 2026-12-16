@@ -594,6 +594,18 @@ class LibraryStore {
     );
   });
 
+  /// Keep the visible songs, but require a cloud read before trusting coverage.
+  Future<void> invalidateTrackSnapshot(String localId) =>
+      (database.update(
+        database.storedPlaylists,
+      )..where((row) => row.localId.equals(localId))).write(
+        const StoredPlaylistsCompanion(
+          tracksLoaded: Value(false),
+          tracksUpdatedAt: Value(null),
+          fullSnapshotUpdatedAt: Value(null),
+        ),
+      );
+
   Future<void> markTrackFileId(
     String playlistLocalId,
     String songId, {

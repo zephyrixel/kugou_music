@@ -381,17 +381,12 @@ class LibraryRepository {
       () => _store.setTrackMembershipLocal(localId, song, present: present),
     );
     if (snapshot.wasPresent == present || !isCurrent()) return;
+    int? addedFileId;
     try {
       if (present) {
         final result = await _remote.addSong(listId, song);
-        await _write(
-          isCurrent,
-          () => _store.markTrackFileId(
-            localId,
-            song.id,
-            fileId: result.fileIds.firstOrNull,
-          ),
-        );
+        final returned = result.fileIds.singleOrNull;
+        if (returned != null && returned > 0) addedFileId = returned;
       } else {
         final storedFileId = snapshot.fileId;
         final fileId = storedFileId != null && storedFileId > 0
@@ -403,7 +398,6 @@ class LibraryRepository {
         }
         await _remote.removeSong(listId, fileId);
       }
-      if (isCurrent()) _reporter?.reportFavoriteChanged(song, liked: present);
     } catch (_) {
       if (isCurrent()) {
         await _write(
@@ -421,6 +415,45 @@ class LibraryRepository {
         );
       }
       rethrow;
+    }
+
+    // The server acknowledged the edit. A later local failure cannot undo it.
+    if (!isCurrent()) return;
+    if (present) {
+      if (addedFileId == null) {
+        await _markPlaylistStale(localId, isCurrent);
+      } else {
+        try {
+          await _write(
+            isCurrent,
+            () => _store.markTrackFileId(localId, song.id, fileId: addedFileId),
+          );
+        } catch (error) {
+          if (!isCurrent()) return;
+          AppLog.warn(
+            '云端已添加歌曲，本地曲目标识待校验',
+            target: 'library.sync',
+            error: error,
+          );
+          await _markPlaylistStale(localId, isCurrent);
+        }
+      }
+    }
+    if (isCurrent()) _reporter?.reportFavoriteChanged(song, liked: present);
+  }
+
+  Future<void> _markPlaylistStale(
+    String localId,
+    bool Function() isCurrent,
+  ) async {
+    if (!isCurrent()) return;
+    _trackLoader.invalidatePlaylistPages(localId);
+    try {
+      await _write(isCurrent, () => _store.invalidateTrackSnapshot(localId));
+    } catch (error) {
+      if (isCurrent()) {
+        AppLog.warn('本地歌单状态暂时无法更新', target: 'library.sync', error: error);
+      }
     }
   }
 

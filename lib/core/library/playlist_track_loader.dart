@@ -213,5 +213,8 @@ class PlaylistTrackLoader {
     _validatedPages.clear();
   }
 
+  void invalidatePlaylistPages(String localId) =>
+      _validatedPages.removeWhere((key, _) => key.startsWith('$localId/'));
+
   void invalidatePages() => _validatedPages.clear();
 }
