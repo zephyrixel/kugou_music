@@ -189,11 +189,20 @@ class LibraryRepository {
                 return false;
               }
               if (wipe) await _store.clearLibrary();
-              await _store.replaceLibrary(
+              final changed = await _store.replaceLibrary(
                 userId: userId,
                 playlists: playlists,
                 history: history,
               );
+              if (!_isCurrent(generation, userId) ||
+                  version != _membershipVersion ||
+                  _activeMutations != 0) {
+                if (_isCurrent(generation, userId)) _resyncRequested = true;
+                throw _catalogSuperseded;
+              }
+              for (final localId in changed) {
+                _trackLoader.invalidatePlaylistPages(localId);
+              }
               return true;
             });
             if (!committed) return;
@@ -213,6 +222,7 @@ class LibraryRepository {
             );
             _scheduleFavoriteIndex();
           } catch (error) {
+            if (identical(error, _catalogSuperseded)) return;
             AppLog.warn('音乐库同步失败', target: 'library.sync', error: error);
             if (!_isCurrent(generation, userId)) return;
             await _store.setSyncResult(userId: userId, error: error.toString());
@@ -672,6 +682,8 @@ class LibraryRepository {
     await _statuses.close();
   }
 }
+
+const _catalogSuperseded = MusicSdkException('音乐库已变化，请重试同步');
 
 bool _sameDay(DateTime? left, DateTime right) =>
     left != null &&

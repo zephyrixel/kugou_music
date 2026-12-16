@@ -25,12 +25,12 @@ class PlaylistTrackLoader {
 
   Future<void> duringWrite(String id, Future<void> Function() write) async {
     final scope = _scope(id);
-    scope.isWriting = true;
+    scope.activeWrites++;
     scope.invalidate();
     try {
       await write();
     } finally {
-      scope.isWriting = false;
+      scope.activeWrites--;
       scope.invalidate();
     }
   }
@@ -96,7 +96,7 @@ class PlaylistTrackLoader {
     if (!canCommit()) throw _pageSuperseded;
 
     final key = (page, pageSize);
-    final verified = scope.validated[key];
+    final verified = scope.validated[key]?.at;
     final fullUpdated = playlist.fullSnapshotUpdatedAt;
     if (!forceRefresh &&
         (_fresh(verified) ||
@@ -119,26 +119,46 @@ class PlaylistTrackLoader {
     );
     if (!canCommit()) throw _pageSuperseded;
     _validatePage(remote, page, pageSize);
+    _rejectUnconfirmedEmpty(
+      remote,
+      hadTracks: playlist.count > 0 || local.isNotEmpty,
+    );
+    final start = (remote.page - 1) * remote.pageSize;
+    final end = !_remoteHasNextPage(remote)
+        ? (remote.total ?? start + remote.songs.length).clamp(
+            0,
+            start + remote.songs.length,
+          )
+        : null;
+    final completeCoverage =
+        end != null &&
+        Iterable<int>.generate(page - 1, (index) => index + 1).every((number) {
+          final previous = scope.validated[(number, remote.pageSize)];
+          return previous != null &&
+              _fresh(previous.at) &&
+              (previous.total == null ||
+                  remote.total == null ||
+                  previous.total == remote.total);
+        });
     final committed = await _store.database.transaction(() async {
       if (!canCommit()) return false;
       await _store.replacePlaylistTrackPage(
         localId,
         remote.songs,
-        startPosition: (remote.page - 1) * remote.pageSize,
+        startPosition: start,
         pageSize: remote.pageSize,
         totalCount: remote.total,
+        terminalPosition: end,
+        completeCoverage: completeCoverage,
       );
-      if (!_remoteHasNextPage(remote) && (page == 1 || playlist.tracksLoaded)) {
-        await _store.finishPlaylistSnapshot(
-          localId,
-          remoteTotalCount: remote.total,
-        );
-      }
       if (!canCommit()) throw _pageSuperseded;
       return true;
     });
     if (!committed || !canCommit()) throw _pageSuperseded;
-    scope.validated[key] = _now();
+    scope.validated[(page, remote.pageSize)] = (
+      at: _now(),
+      total: remote.total,
+    );
     return remote;
   }
 
@@ -173,6 +193,7 @@ class PlaylistTrackLoader {
       final remote = await _remote.fetchTracksPage(playlist, page: page);
       if (!canCommit()) return false;
       _validatePage(remote, page, LibraryRemote.pageSize);
+      _rejectUnconfirmedEmpty(remote, hadTracks: playlist.count > 0);
       final previousCount = songs.length;
       songs.addAll(remote.songs.where((song) => known.add(song.id)));
       if (remote.songs.isNotEmpty && songs.length == previousCount) {
@@ -202,12 +223,30 @@ class PlaylistTrackLoader {
       date != null && _now().difference(date) < freshFor;
 
   static void _validatePage(SearchPage result, int page, int pageSize) {
+    final start = (page - 1) * result.pageSize;
+    final total = result.total;
     if (result.page != page ||
         result.pageSize < 1 ||
         result.pageSize > pageSize ||
         result.songs.length > result.pageSize ||
-        (result.total ?? 0) < 0) {
+        (total != null &&
+            (total < 0 ||
+                (result.songs.isEmpty
+                    ? total > start
+                    : total < start + result.songs.length)))) {
       throw const MusicSdkException('歌单分页数据无效，请刷新后重试');
+    }
+  }
+
+  static void _rejectUnconfirmedEmpty(
+    SearchPage page, {
+    required bool hadTracks,
+  }) {
+    if (page.page == 1 &&
+        page.songs.isEmpty &&
+        page.total == null &&
+        hadTracks) {
+      throw const MusicSdkException('云端未确认歌单已清空，请刷新后重试');
     }
   }
 
@@ -233,10 +272,11 @@ const _pageSuperseded = MusicSdkException('歌单已变化，请重试加载', r
 
 class _TrackLoadScope {
   int revision = 0;
-  bool isWriting = false;
+  int activeWrites = 0;
+  bool get isWriting => activeWrites != 0;
   Future<bool>? snapshot;
   final pages = <(int, int), Future<SearchPage>>{};
-  final validated = <(int, int), DateTime>{};
+  final validated = <(int, int), ({DateTime at, int? total})>{};
 
   void invalidate() {
     revision++;

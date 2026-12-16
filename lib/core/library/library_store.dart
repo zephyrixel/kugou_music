@@ -206,7 +206,7 @@ class LibraryStore {
   });
 
   /// Merge cloud metadata and history without discarding cached track pages.
-  Future<void> replaceLibrary({
+  Future<Set<String>> replaceLibrary({
     required int userId,
     required List<Playlist> playlists,
     required List<HistoryEntry> history,
@@ -216,12 +216,21 @@ class LibraryStore {
         row.localId: row,
     };
     final remoteIds = playlists.map((playlist) => playlist.localId!).toSet();
+    final removed = previous.keys.toSet().difference(remoteIds);
+    final changed = {...removed};
 
     for (var index = 0; index < playlists.length; index++) {
       final playlist = playlists[index];
       final localId = playlist.localId!;
       final old = previous[localId];
-      final countChanged = old != null && old.count != playlist.count;
+      final contentMayHaveChanged =
+          old != null &&
+          (old.count != playlist.count ||
+              old.globalCollectionId != playlist.globalCollectionId ||
+              (old.updatedAt != null &&
+                  playlist.updatedAt != null &&
+                  old.updatedAt != playlist.updatedAt));
+      if (contentMayHaveChanged) changed.add(localId);
       await database
           .into(database.storedPlaylists)
           .insertOnConflictUpdate(
@@ -233,11 +242,11 @@ class LibraryStore {
                 fullSnapshotUpdatedAt: old?.fullSnapshotUpdatedAt,
               ),
               sortOrder: index,
-              tracksLoaded: countChanged ? false : old?.tracksLoaded,
+              tracksLoaded: contentMayHaveChanged ? false : old?.tracksLoaded,
               tracksUpdatedAt: old?.tracksUpdatedAt,
-              clearTracksUpdatedAt: countChanged,
+              clearTracksUpdatedAt: contentMayHaveChanged,
               fullSnapshotUpdatedAt: old?.fullSnapshotUpdatedAt,
-              clearFullSnapshotUpdatedAt: countChanged,
+              clearFullSnapshotUpdatedAt: contentMayHaveChanged,
               // Keep the local stamp when the cloud omits create_time, so a
               // list created on this device does not fall back to wire order.
               createdAt: playlist.createdAt ?? old?.createdAt,
@@ -245,15 +254,13 @@ class LibraryStore {
           );
     }
 
-    for (final removed in previous.keys.where(
-      (localId) => !remoteIds.contains(localId),
-    )) {
+    for (final removedId in removed) {
       await (database.delete(
         database.storedPlaylistTracks,
-      )..where((track) => track.playlistLocalId.equals(removed))).go();
+      )..where((track) => track.playlistLocalId.equals(removedId))).go();
       await (database.delete(
         database.storedPlaylists,
-      )..where((playlist) => playlist.localId.equals(removed))).go();
+      )..where((playlist) => playlist.localId.equals(removedId))).go();
     }
 
     for (final entry in history) {
@@ -275,6 +282,7 @@ class LibraryStore {
             lastError: const Value(null),
           ),
         );
+    return changed;
   });
 
   Future<void> setSyncResult({required int userId, String? error}) =>
@@ -297,6 +305,8 @@ class LibraryStore {
     required int startPosition,
     required int pageSize,
     int? totalCount,
+    int? terminalPosition,
+    bool completeCoverage = false,
   }) => database.transaction(() async {
     final endPosition = startPosition + pageSize;
     await (database.delete(database.storedPlaylistTracks)..where(
@@ -321,47 +331,58 @@ class LibraryStore {
             ),
           );
     }
+    final end = terminalPosition;
+    if (end != null) {
+      await (database.delete(database.storedPlaylistTracks)..where(
+            (row) =>
+                row.playlistLocalId.equals(localId) &
+                row.position.isBiggerOrEqualValue(end),
+          ))
+          .go();
+    }
+    final complete =
+        end != null &&
+        completeCoverage &&
+        await contiguousTrackCount(localId, includeLocalChanges: false) >= end;
+    if (complete) {
+      // Confirmed cloud coverage replaces local front inserts that did not
+      // appear in this version. In-flight writes cannot commit this snapshot.
+      await (database.delete(database.storedPlaylistTracks)..where(
+            (row) =>
+                row.playlistLocalId.equals(localId) &
+                row.position.isSmallerThanValue(0),
+          ))
+          .go();
+    }
+    final now = database.now();
     await (database.update(
       database.storedPlaylists,
     )..where((row) => row.localId.equals(localId))).write(
       StoredPlaylistsCompanion(
         count: totalCount == null ? const Value.absent() : Value(totalCount),
-        tracksUpdatedAt: Value(database.now()),
+        tracksLoaded: Value(complete),
+        trackSnapshotCount: Value(complete ? end : null),
+        tracksUpdatedAt: Value(now),
+        fullSnapshotUpdatedAt: Value(complete ? now : null),
       ),
     );
   });
 
-  Future<void> finishPlaylistSnapshot(
+  /// Absolute cached wire positions, not the number of visible rows.
+  Future<int> contiguousTrackCount(
     String localId, {
-    required int? remoteTotalCount,
-  }) => database.transaction(() async {
-    if (remoteTotalCount != null && remoteTotalCount >= 0) {
-      // A shrinking cloud list must not leave rows from the previous
-      // snapshot visible. Negative positions are optimistic local inserts and
-      // intentionally stay in the local-first view.
-      await (database.delete(database.storedPlaylistTracks)..where(
-            (row) =>
-                row.playlistLocalId.equals(localId) &
-                row.position.isBiggerOrEqualValue(remoteTotalCount) &
-                row.position.isBiggerOrEqualValue(0),
-          ))
-          .go();
-    }
-    final actualCount = await _storedTrackCount(localId);
-    await (database.update(
-      database.storedPlaylists,
-    )..where((row) => row.localId.equals(localId))).write(
-      StoredPlaylistsCompanion(
-        count: remoteTotalCount == null
-            ? const Value.absent()
-            : Value(remoteTotalCount),
-        tracksLoaded: const Value(true),
-        trackSnapshotCount: Value(actualCount),
-        tracksUpdatedAt: Value(database.now()),
-        fullSnapshotUpdatedAt: Value(database.now()),
-      ),
-    );
-  });
+    bool includeLocalChanges = true,
+  }) async {
+    final table = database.storedPlaylistTracks;
+    final positions =
+        await (database.selectOnly(table)
+              ..addColumns([table.position])
+              ..where(table.playlistLocalId.equals(localId))
+              ..orderBy([OrderingTerm.asc(table.position)]))
+            .map((row) => row.read(table.position)!)
+            .get();
+    return _contiguousPrefix(positions, rewindOnLocal: includeLocalChanges);
+  }
 
   /// Swap a complete snapshot in one transaction so watchers never see zero.
   Future<void> replacePlaylistTracksAtomic(
@@ -652,14 +673,6 @@ class LibraryStore {
     return first == null ? 0 : first.sortOrder - 1;
   }
 
-  Future<int> _storedTrackCount(String localId) async {
-    final count = database.storedPlaylistTracks.songId.count();
-    final query = database.selectOnly(database.storedPlaylistTracks)
-      ..addColumns([count])
-      ..where(database.storedPlaylistTracks.playlistLocalId.equals(localId));
-    return (await query.map((row) => row.read(count)).getSingle()) ?? 0;
-  }
-
   Future<void> _upsertSong(
     Song song, {
     DateTime? lastPlayedAt,
@@ -785,3 +798,13 @@ Song _songFromRow(StoredSong row, {int? fileId, int? collectTimeSecs}) => Song(
     superHash: row.hashSuper,
   ),
 );
+
+int _contiguousPrefix(Iterable<int> positions, {bool rewindOnLocal = true}) {
+  var next = 0;
+  for (final position in positions) {
+    if (position < 0 && rewindOnLocal) return 0;
+    if (position > next) break;
+    if (position == next) next++;
+  }
+  return next;
+}

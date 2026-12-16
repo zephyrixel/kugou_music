@@ -786,6 +786,118 @@ void main() {
     },
   );
 
+  test(
+    'consecutive windows trim old tails even after metadata invalidation',
+    () async {
+      final songs = List.generate(
+        5,
+        (index) => Song(
+          id: 's$index',
+          title: 'Song $index',
+          hashes: const AudioHashes(),
+        ),
+      );
+      sdk.playlists = [_customPlaylist.copyWith(count: 5)];
+      sdk.tracksByListId[4] = songs;
+      await library.activate(99);
+      await library.refreshPlaylistSnapshot('remote:4');
+
+      sdk.playlists = [_customPlaylist.copyWith(count: 3)];
+      sdk.tracksByListId[4] = songs.take(3).toList();
+      await library.syncNow();
+      await library.loadPlaylistPage('remote:4', page: 1, pageSize: 2);
+      expect((await store.playlist('remote:4'))?.tracksLoaded, isFalse);
+      await library.loadPlaylistPage('remote:4', page: 2, pageSize: 2);
+
+      final tracks = await store.watchPlaylistTracks('remote:4').first;
+      expect(tracks.map((song) => song.id), ['s0', 's1', 's2']);
+      expect((await store.playlist('remote:4'))?.tracksLoaded, isTrue);
+    },
+  );
+
+  test(
+    'refreshing only the first window does not validate the cached tail',
+    () async {
+      sdk.playlists = [_customPlaylist.copyWith(count: 4)];
+      sdk.tracksByListId[4] = List.generate(
+        4,
+        (index) => Song(
+          id: 's$index',
+          title: 'Song $index',
+          hashes: const AudioHashes(),
+        ),
+      );
+      await library.activate(99);
+      await library.refreshPlaylistSnapshot('remote:4');
+      sdk.tracksByListId[4] = [
+        ...sdk.tracksByListId[4]!.take(2),
+        localSong,
+        remoteSong,
+      ];
+
+      await library.loadPlaylistPage(
+        'remote:4',
+        page: 1,
+        pageSize: 2,
+        forceRefresh: true,
+      );
+      final tail = await library.loadPlaylistPage(
+        'remote:4',
+        page: 2,
+        pageSize: 2,
+      );
+
+      expect(tail.songs.map((song) => song.id), [localSong.id, remoteSong.id]);
+      expect(_callsForList(sdk, 4).last, 'gid:4:2');
+    },
+  );
+
+  test(
+    'a verified empty playlist removes confirmed local front inserts',
+    () async {
+      sdk.playlists = [_customPlaylist.copyWith(count: 0)];
+      await library.activate(99);
+      await library.refreshPlaylistSnapshot('remote:4');
+      await library.addSong('remote:4', localSong);
+      expect(
+        (await store.watchPlaylistTracks('remote:4').first).single.id,
+        localSong.id,
+      );
+
+      final refreshed = await library.loadPlaylistPage(
+        'remote:4',
+        page: 1,
+        forceRefresh: true,
+      );
+
+      expect(refreshed.songs, isEmpty);
+      expect(await store.watchPlaylistTracks('remote:4').first, isEmpty);
+      expect((await store.playlist('remote:4'))?.trackSnapshotCount, 0);
+    },
+  );
+
+  test(
+    'an unconfirmed empty track response retains an existing playlist',
+    () async {
+      sdk.playlists = const [_customPlaylist];
+      sdk.tracksByListId[4] = const [remoteSong];
+      await library.activate(99);
+      await library.refreshPlaylistSnapshot('remote:4');
+      sdk.tracksByListId[4] = const [];
+      sdk.omitTrackTotal = true;
+
+      await expectLater(
+        library.loadPlaylistPage('remote:4', page: 1, forceRefresh: true),
+        throwsA(isA<MusicSdkException>()),
+      );
+
+      expect(
+        (await store.watchPlaylistTracks('remote:4').first).single.id,
+        remoteSong.id,
+      );
+    },
+  );
+
   test('recordPlayed uploads history when mixSongId present', () async {
     sdk.playlists = const [_favoritePlaylist];
     await library.activate(99);
@@ -919,6 +1031,7 @@ class _FakeMusicSdk implements LibrarySdk {
   /// When set, [playlistTracks] slices [tracksByListId] into pages of this size.
   int? tracksPageSize;
   int? trackTotalOverride;
+  bool omitTrackTotal = false;
   Object? trackError;
   final listIdPageOverrides = <(int, int), SearchPage>{};
   Completer<void>? nextCloudPlaylistsGate;
@@ -1013,7 +1126,7 @@ class _FakeMusicSdk implements LibrarySdk {
         songs: const [],
         page: page,
         pageSize: size,
-        total: trackTotalOverride ?? all.length,
+        total: omitTrackTotal ? null : trackTotalOverride ?? all.length,
       );
     }
     final end = (start + size).clamp(0, all.length);
@@ -1021,7 +1134,7 @@ class _FakeMusicSdk implements LibrarySdk {
       songs: all.sublist(start, end),
       page: page,
       pageSize: size,
-      total: trackTotalOverride ?? all.length,
+      total: omitTrackTotal ? null : trackTotalOverride ?? all.length,
     );
   }
 

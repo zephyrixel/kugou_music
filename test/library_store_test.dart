@@ -103,7 +103,15 @@ void main() {
   test('完成分页快照会清理云端缩短后留下的旧行', () async {
     await store.replacePlaylistTracks('remote:2', const [songA, songB, songC]);
 
-    await store.finishPlaylistSnapshot('remote:2', remoteTotalCount: 2);
+    await store.replacePlaylistTrackPage(
+      'remote:2',
+      const [songA, songB],
+      startPosition: 0,
+      pageSize: 2,
+      terminalPosition: 2,
+      totalCount: 2,
+      completeCoverage: true,
+    );
 
     expect(
       (await store.watchPlaylistTracks('remote:2').first).map(
