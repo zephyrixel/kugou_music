@@ -49,6 +49,7 @@ class PlayerControlDeck extends StatelessWidget {
         order: 1,
         child: RepaintBoundary(
           child: PlaybackProgressBar(
+            key: ValueKey(item.id),
             durationStream: handler.durationStream,
             positionStream: handler.positionStream,
             bufferedPositionStream: handler.bufferedPositionStream,
@@ -56,7 +57,11 @@ class PlayerControlDeck extends StatelessWidget {
             initialPosition: handler.position,
             initialBufferedPosition:
                 handler.playbackState.value.bufferedPosition,
-            onSeek: handler.seek,
+            onSeek: (position) async {
+              if (handler.mediaItem.value?.id == item.id) {
+                await handler.seek(position);
+              }
+            },
             compact: compact,
           ),
         ),

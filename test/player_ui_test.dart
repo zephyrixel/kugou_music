@@ -189,6 +189,50 @@ void main() {
     },
   );
 
+  testWidgets('releasing an old progress drag does not seek the next song', (
+    tester,
+  ) async {
+    final handler = PlayerUiHandler(
+      songs: const [
+        Song(
+          id: 'a',
+          title: 'First',
+          hashes: AudioHashes(standard: 'a'),
+        ),
+        Song(
+          id: 'b',
+          title: 'Second',
+          hashes: AudioHashes(standard: 'b'),
+        ),
+      ],
+    );
+    addTearDown(handler.close);
+    await tester.pumpWidget(
+      playerUiApp(
+        handler: handler,
+        home: const PlayerScreen(),
+        reduceMotion: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final slider = find.byType(Slider);
+    final drag = await tester.startGesture(tester.getCenter(slider));
+    await drag.moveBy(const Offset(60, 0));
+    await tester.pump();
+    expect(handler.lastSeek, isNull);
+
+    handler.selectSong(1);
+    await tester.pumpAndSettle();
+    await drag.up();
+    await tester.pump();
+
+    expect(handler.mediaItem.value?.id, 'b');
+    expect(handler.lastSeek, isNull);
+    await tester.drag(slider, const Offset(70, 0));
+    await tester.pump();
+    expect(handler.lastSeek, isNotNull);
+  });
+
   testWidgets('lyrics and seeking remain usable with reduced motion', (
     tester,
   ) async {

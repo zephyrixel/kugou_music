@@ -172,7 +172,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
         sourceBits: request.origin.profileSourceBits,
         newPlayback: recordHistory,
       );
-      _restoredPosition = null;
+      _setRestoredPosition(null);
       _previewEnd = prepared.previewEnd;
       _previewStopped = false;
       if (queueIdentity == null) {

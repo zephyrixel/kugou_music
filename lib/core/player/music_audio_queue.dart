@@ -182,7 +182,7 @@ extension MusicAudioQueueCommands on MusicAudioHandler {
       request: request,
       currentIndex: _index,
       order: _order,
-      positionMs: _player.position.inMilliseconds,
+      positionMs: position.inMilliseconds,
     );
     late final Future<void> next;
     next = _persistTail.catchError((_) {}).then((_) async {
@@ -201,13 +201,13 @@ extension MusicAudioQueueCommands on MusicAudioHandler {
   Future<void> _restoreQueue() async {
     final store = queueStore;
     if (store == null) return;
-    final generation = _loadGeneration;
+    final owner = _playbackStamp;
     final userId = await _accountUserId();
-    if (userId == null) return;
+    if (userId == null || !_ownsPlayback(owner)) return;
     final snapshot = await store.read(userId);
     if (snapshot == null ||
         snapshot.request.songs.isEmpty ||
-        generation != _loadGeneration ||
+        !_ownsPlayback(owner) ||
         _queueRequest != null) {
       return;
     }
@@ -215,7 +215,7 @@ extension MusicAudioQueueCommands on MusicAudioHandler {
       snapshot.request.origin,
       pageSize: snapshot.request.pageSize,
     );
-    if (generation != _loadGeneration || _queueRequest != null) return;
+    if (!_ownsPlayback(owner) || _queueRequest != null) return;
     _queueController.replace(
       snapshot.request.copyWith(
         source: restoredSource,
@@ -224,12 +224,20 @@ extension MusicAudioQueueCommands on MusicAudioHandler {
       snapshot.currentIndex,
     );
     _queueController.setOrder(snapshot.order);
-    _restoredPosition = Duration(milliseconds: snapshot.positionMs);
+    _setRestoredPosition(Duration(milliseconds: snapshot.positionMs));
     _currentMediaDuration = null;
     _publishMediaQueue();
     if (_index >= 0) mediaItem.add(_toMediaItem(_songs[_index]));
     _emitQueueState();
     _publishSystemPlaybackState();
+  }
+
+  /// Before the engine has a source, persist and publish the same position
+  /// that play() will use to resume the restored song.
+  void _setRestoredPosition(Duration? value) {
+    if (_restoredPosition == value) return;
+    _restoredPosition = value;
+    if (!_disposed) _positions.add(position);
   }
 
   Future<void> clearQueue() async {
@@ -248,7 +256,7 @@ extension MusicAudioQueueCommands on MusicAudioHandler {
     _previewEnd = null;
     _previewStopped = false;
     _emitQueueState();
-    _restoredPosition = null;
+    _setRestoredPosition(null);
     _currentMediaDuration = null;
     queue.add(const []);
     queueTitle.add('');

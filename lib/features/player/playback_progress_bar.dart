@@ -40,7 +40,8 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
     stream: widget.durationStream,
     initialData: widget.initialDuration,
     builder: (context, durationSnapshot) {
-      final duration = durationSnapshot.data ?? Duration.zero;
+      final duration =
+          durationSnapshot.data ?? widget.initialDuration ?? Duration.zero;
       return StreamBuilder<Duration>(
         stream: widget.positionStream,
         initialData: widget.initialPosition,

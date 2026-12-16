@@ -24,7 +24,17 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
               hashes: AudioHashes(standard: 'hash'),
             ),
           ] {
-    final song = this.songs.first;
+    selectSong(0);
+    playbackState.add(
+      PlaybackState(processingState: AudioProcessingState.ready),
+    );
+  }
+
+  int _currentIndex = 0;
+
+  void selectSong(int index) {
+    _currentIndex = index;
+    final song = songs[index];
     mediaItem.add(
       MediaItem(
         id: song.id,
@@ -34,15 +44,12 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
         duration: const Duration(minutes: 4),
       ),
     );
-    playbackState.add(
-      PlaybackState(processingState: AudioProcessingState.ready),
-    );
   }
 
   @override
   final List<Song> songs;
   @override
-  int get currentIndex => 0;
+  int get currentIndex => _currentIndex;
   @override
   bool get isRecommendationQueue => false;
   @override
@@ -68,7 +75,7 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
       title: '每日推荐',
     ),
     songs: songs,
-    currentIndex: 0,
+    currentIndex: currentIndex,
     order: PlaybackOrder.sequential,
     hasMore: false,
   );

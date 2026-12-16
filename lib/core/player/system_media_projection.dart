@@ -32,6 +32,7 @@ abstract final class SystemMediaProjection {
     required PlaybackOrder order,
     required int currentIndex,
     required double speed,
+    Duration? positionOverride,
   }) {
     final hasError = event.errorCode != null;
     return PlaybackState(
@@ -65,7 +66,7 @@ abstract final class SystemMediaProjection {
       playing: playing,
       repeatMode: repeatModeFor(order),
       shuffleMode: shuffleModeFor(order),
-      updatePosition: event.updatePosition,
+      updatePosition: positionOverride ?? event.updatePosition,
       bufferedPosition: event.bufferedPosition,
       speed: speed,
       updateTime: event.updateTime,

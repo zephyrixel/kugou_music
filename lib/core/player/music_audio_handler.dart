@@ -66,6 +66,7 @@ class MusicAudioHandler extends BaseAudioHandler
       _player.positionStream.listen((position) {
         _enforcePreviewEnd(position);
         _updateRecommendationClock();
+        if (!_disposed && _restoredPosition == null) _positions.add(position);
       }),
     );
     _observingLifecycle = observeLifecycle;
@@ -93,6 +94,7 @@ class MusicAudioHandler extends BaseAudioHandler
   final AudioPlayerPort _player;
   final Future<void> Function(AudioQuality) _persistPreferredQuality;
   final RecommendationPlayTracker _recommendationPlayTracker;
+  final _positions = StreamController<Duration>.broadcast();
   final StreamController<String?> _messages = StreamController.broadcast();
   final StreamController<PlaybackQualityState> _qualityStates =
       StreamController.broadcast(sync: true);
@@ -121,7 +123,7 @@ class MusicAudioHandler extends BaseAudioHandler
   bool _observingLifecycle = false;
   bool _disposed = false;
 
-  Stream<Duration> get positionStream => _player.positionStream;
+  Stream<Duration> get positionStream => _positions.stream;
   Stream<Duration?> get durationStream => _player.durationStream;
   Stream<Duration> get bufferedPositionStream => _player.bufferedPositionStream;
   Stream<String?> get messages => _messages.stream;
@@ -129,7 +131,7 @@ class MusicAudioHandler extends BaseAudioHandler
   Stream<PlaybackQueueState?> get queueStateStream => _queueStates.stream;
   PlaybackQualityState get qualityState => _qualityState;
   PlaybackQueueState? get queueState => _queueState;
-  Duration get position => _player.position;
+  Duration get position => _restoredPosition ?? _player.position;
   List<Song> get _songs => _queueController.songs;
   int get _index => _queueController.currentIndex;
   PlaybackOrder get _order => _queueController.order;
@@ -256,6 +258,7 @@ class MusicAudioHandler extends BaseAudioHandler
     playbackState.add(
       SystemMediaProjection.playbackState(
         event: event ?? _player.playbackEvent,
+        positionOverride: _restoredPosition,
         playing: _player.playing,
         order: _order,
         currentIndex: _index,
@@ -318,8 +321,14 @@ class MusicAudioHandler extends BaseAudioHandler
   @override
   Future<void> seek(Duration position) async {
     if (_disposed) return;
-    final end = _previewEnd;
     var target = position < Duration.zero ? Duration.zero : position;
+    if (_restoredPosition != null) {
+      _setRestoredPosition(target);
+      _publishSystemPlaybackState();
+      return;
+    }
+    final owner = _playbackStamp;
+    final end = _previewEnd;
     if (end != null && target >= end) {
       target = end;
       _previewStopped = true;
@@ -327,7 +336,7 @@ class MusicAudioHandler extends BaseAudioHandler
     } else {
       _previewStopped = false;
     }
-    await _player.seek(target);
+    if (_ownsPlayback(owner)) await _player.seek(target);
   }
 
   @override
@@ -379,6 +388,7 @@ class MusicAudioHandler extends BaseAudioHandler
     }
     _subscriptions.clear();
     await _disposeStep('释放播放器', _player.dispose);
+    await _disposeStep('关闭播放进度流', _positions.close);
     await _disposeStep('关闭播放器消息流', _messages.close);
     await _disposeStep('关闭音质状态流', _qualityStates.close);
     await _disposeStep('关闭队列状态流', _queueStates.close);

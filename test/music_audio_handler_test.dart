@@ -3,15 +3,18 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
+import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/models/account.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 import 'package:kgmusic/core/player/audio_player_port.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
+import 'package:kgmusic/core/player/playback_queue_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -322,6 +325,58 @@ void main() {
 
     expect(handler.mediaItem.value?.id, songC.id);
   });
+
+  for (final seekBeforePlay in [false, true]) {
+    test(
+      'restored position survives ${seekBeforePlay ? "seek before play" : "close before play"}',
+      () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        final store = PlaybackQueueStore(db);
+        final player = _FakeAudioPlayer();
+        addTearDown(db.close);
+        addTearDown(player.close);
+        await store.write(
+          1,
+          PlaybackQueueSnapshot(
+            request: PlaybackQueueRequest.snapshot(
+              title: 'A',
+              songs: const [songA],
+            ),
+            currentIndex: 0,
+            order: PlaybackOrder.sequential,
+            positionMs: 56000,
+          ),
+        );
+        final handler = MusicAudioHandler(
+          _FakePlayerSdk(),
+          (_) async {},
+          _FakeAudioCache(),
+          player: player,
+          queueStore: store,
+          configureSession: () async {},
+          observeLifecycle: false,
+        );
+        addTearDown(handler.dispose);
+        await handler.queue.firstWhere((queue) => queue.isNotEmpty);
+        expect(handler.position, const Duration(seconds: 56));
+        if (seekBeforePlay) {
+          final update = handler.positionStream.first;
+          await handler.seek(const Duration(seconds: 84));
+          expect(await update, const Duration(seconds: 84));
+          expect(
+            handler.playbackState.value.updatePosition,
+            const Duration(seconds: 84),
+          );
+          await handler.play();
+          expect(player.initialPositions.single, const Duration(seconds: 84));
+        }
+        await handler.dispose();
+
+        final snapshot = await store.read(1);
+        expect(snapshot?.positionMs, seekBeforePlay ? 84000 : 56000);
+      },
+    );
+  }
 
   test('推荐画像会话跨音质切换保留并在换歌时结束', () async {
     final sdk = _FakePlayerSdk();
