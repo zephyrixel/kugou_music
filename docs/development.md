@@ -4,9 +4,19 @@
 
 ## 工具链
 
-CI 使用 Flutter `3.44.1`、Rust `1.94.0` 和 Java 17。为了减少本地与 CI 差异，建议使用
-相同 Flutter 版本，并让 `rustc --version` 满足
-[`native/kugou_bridge/Cargo.toml`](../native/kugou_bridge/Cargo.toml) 声明的最低版本。
+检查和发布工作流使用 Flutter stable、Rust stable，不要求本地安装特定补丁版。
+工作流中 GitHub Action 的提交哈希固定的是安装器，不是编译器版本。
+
+- Dart 的约束是 `^3.12.0`。当前锁文件中的 `sqflite`、`file_selector_android` 等
+  要求 Flutter ≥ 3.44.0 和 Dart ≥ 3.12.0。切换 Flutter 后运行 `flutter pub get`；
+  SDK 自带包的约束可能不同，不要为了切换工具链删除锁文件、使用 `dependency_overrides`
+  或提交与任务无关的解析变化。
+- Rust 的[最低版本](../native/kugou_bridge/Cargo.toml)为 1.88；`kugou_sdk` 0.2.9
+  使用 [Rust 2024 的 let 链](https://blog.rust-lang.org/2025/06/26/Rust-1.88.0/#let-chains)，
+  在 1.85 上无法编译。默认使用 stable 即可。
+- 普通依赖使用兼容版本范围，应用的 `pubspec.lock`、`Cargo.lock` 仍需提交。
+  升级桌面插件时同步核对许可证；升级 `kugou_sdk`、Freezed 或 Flutter Rust Bridge
+  时需单独验证 SDK 映射与生成文件。FRB 的 Dart 包、Rust crate、代码生成器需同版本。
 
 还需要：
 
@@ -56,6 +66,11 @@ flutter analyze
 flutter test
 cargo test --manifest-path native/kugou_bridge/Cargo.toml
 ```
+
+Flutter 3.47 起将旧 Material 入口标记为弃用，而替代包 `material_ui` 要求
+Flutter ≥ 3.47。兼容 3.44 期间，可在 `flutter pub get` 后使用 CI 同款
+`bash tool/analyze.sh`：只允许旧 Material 导入的弃用提示，其他诊断仍会失败。
+将来提高最低 Flutter 版本时，一并迁移导入并移除该兼容检查。
 
 构建命令：
 

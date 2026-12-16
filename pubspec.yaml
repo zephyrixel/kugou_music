@@ -18,7 +18,7 @@ publish_to: 'none'
 version: 1.0.1+1
 
 environment:
-  sdk: ^3.12.1
+  sdk: ^3.12.0
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -51,18 +51,19 @@ dependencies:
   shared_preferences: ^2.5.5
   share_plus: ^13.2.1
   file_selector: ^1.1.0
+  # Must match the Rust runtime and the generated bindings.
   flutter_rust_bridge: 2.12.0
   kugou_bridge:
     path: rust_builder
   freezed_annotation: ^3.1.0
-  just_audio_media_kit: 2.1.0
-  just_audio_windows: 0.2.3
+  just_audio_media_kit: ^2.1.0
+  just_audio_windows: ^0.2.3
   # Local 1.2.1 patch: reproducibly build and link the mimalloc override.
   media_kit_libs_linux:
     path: third_party/media_kit_libs_linux
-  audio_service_mpris: 0.2.1
-  window_manager: 0.5.2
-  screen_retriever: 0.2.2
+  audio_service_mpris: ^0.2.1
+  window_manager: ^0.5.2
+  screen_retriever: ^0.2.2
   # Local 0.5.3 patch: tolerate Ayatana's deprecated compatibility constructor.
   tray_manager:
     path: third_party/tray_manager
@@ -83,9 +84,10 @@ dev_dependencies:
   build_runner: ^2.15.1
   drift_dev: ^2.34.0
   flutter_launcher_icons: ^0.14.4
+  # Upgrade together with the checked-in Freezed output.
   freezed: 3.2.5
   sqlite3: ^3.4.0
-  msix: 3.18.0
+  msix: ^3.18.0
 
 msix_config:
   display_name: KGMusic
