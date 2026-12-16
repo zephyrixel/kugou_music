@@ -292,6 +292,102 @@ void main() {
     expect((await store.syncState)?.userId, 99);
   });
 
+  group('cloud catalog reconciliation requires a complete page walk', () {
+    setUp(() async {
+      sdk.playlists = const [_favoritePlaylist, _customPlaylist];
+      sdk.tracksByListId[4] = const [remoteSong];
+      await library.activate(99);
+      await library.refreshPlaylistSnapshot('remote:4');
+      await library.ensureFavoriteIndex();
+    });
+
+    Future<void> expectCachedCatalogPreserved() async {
+      final previous = (await store.syncState)!.lastSyncedAt;
+      await expectLater(library.syncNow(), throwsA(isA<MusicSdkException>()));
+      expect(library.status.failed, isTrue);
+      expect((await store.syncState)!.lastSyncedAt, previous);
+      expect(
+        (await store.watchPlaylists().first).map((row) => row.localId),
+        containsAll(['remote:2', 'remote:4']),
+      );
+      expect(
+        (await store.watchPlaylistTracks('remote:4').first).map(
+          (song) => song.id,
+        ),
+        [remoteSong.id],
+      );
+    }
+
+    const invalidWalks = {
+      'repeated page': [
+        PlaylistPage(
+          items: [_favoritePlaylist],
+          page: 1,
+          pageSize: 1,
+          total: 3,
+        ),
+        PlaylistPage(
+          items: [_favoritePlaylist],
+          page: 2,
+          pageSize: 1,
+          total: 3,
+        ),
+      ],
+      'short page contradicting total': [
+        PlaylistPage(
+          items: [_favoritePlaylist],
+          page: 1,
+          pageSize: 100,
+          total: 2,
+        ),
+      ],
+      'unconfirmed empty directory': [
+        PlaylistPage(items: [], page: 1, pageSize: 100),
+      ],
+    };
+    for (final entry in invalidWalks.entries) {
+      test('retains local catalog on ${entry.key}', () async {
+        for (final page in entry.value) {
+          sdk.cloudPageOverrides[page.page] = page;
+        }
+        await expectCachedCatalogPreserved();
+      });
+    }
+
+    test('a validated zero total can clear the cached catalog', () async {
+      sdk.cloudPageOverrides[1] = const PlaylistPage(
+        items: [],
+        page: 1,
+        pageSize: 100,
+        total: 0,
+      );
+      await library.syncNow();
+      expect(library.status.failed, isFalse);
+      expect(await store.watchPlaylists().first, isEmpty);
+      expect(await store.watchPlaylistTracks('remote:4').first, isEmpty);
+    });
+
+    test(
+      'a nonempty walk with unknown total confirms the empty last page',
+      () async {
+        final calls = sdk.cloudPlaylistCalls;
+        sdk.cloudPageOverrides
+          ..[1] = const PlaylistPage(
+            items: [_favoritePlaylist],
+            page: 1,
+            pageSize: 100,
+          )
+          ..[2] = const PlaylistPage(items: [], page: 2, pageSize: 100);
+        await library.syncNow();
+        expect(sdk.cloudPlaylistCalls - calls, 2);
+        expect((await store.watchPlaylists().first).map((row) => row.localId), [
+          'remote:2',
+        ]);
+        expect(await store.watchPlaylistTracks('remote:4').first, isEmpty);
+      },
+    );
+  });
+
   test('playlist creation is cloud-first then add works', () async {
     sdk.playlists = const [_favoritePlaylist];
     sdk.tracksByListId[2] = const [];
@@ -701,6 +797,7 @@ class _FakeMusicSdk implements LibrarySdk {
   final List<String> calls = [];
   final List<String> trackCalls = [];
   int cloudPlaylistCalls = 0;
+  final cloudPageOverrides = <int, PlaylistPage>{};
   final List<HistoryUpload> historyUploads = [];
   bool addShouldFail = false;
   Completer<void>? addGate;
@@ -746,6 +843,8 @@ class _FakeMusicSdk implements LibrarySdk {
       started?.complete();
     }
     if (gate != null) await gate.future;
+    final override = cloudPageOverrides[page];
+    if (override != null) return override;
     final items = page == 1 ? List<Playlist>.of(playlists) : const <Playlist>[];
     return PlaylistPage(
       items: items,

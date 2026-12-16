@@ -180,7 +180,9 @@ class _Remote implements LibraryRemote {
   Completer<List<Playlist>>? gate;
   final started = Completer<void>();
   @override
-  Future<List<Playlist>> fetchAllPlaylists() {
+  Future<List<Playlist>> fetchAllPlaylists({
+    required bool Function() isCurrent,
+  }) {
     if (!started.isCompleted) started.complete();
     return gate?.future ?? Future.value(const []);
   }

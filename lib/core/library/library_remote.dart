@@ -1,5 +1,4 @@
 import 'package:kgmusic/core/models/history_entry.dart';
-import 'package:kgmusic/core/models/pagination.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
@@ -11,38 +10,50 @@ class LibraryRemote {
 
   static const pageSize = 100;
   static const historyLimit = 100;
+  static const _maxScanPages = 200;
 
   final LibrarySdk _sdk;
 
-  Future<List<Playlist>> fetchAllPlaylists() async {
+  /// The caller reconciles absent playlists by deleting local rows. Never
+  /// return a partial walk as a successful cloud snapshot.
+  Future<List<Playlist>> fetchAllPlaylists({
+    required bool Function() isCurrent,
+  }) async {
     final result = <Playlist>[];
     final known = <String>{};
-    var page = 1;
-    while (true) {
+    final walk = _PlaylistPageWalk(
+      requestedSize: pageSize,
+      requireEmptyPageIfTotalUnknown: true,
+    );
+    for (var page = 1; page <= _maxScanPages; page++) {
+      if (!isCurrent()) throw const StaleSessionException();
       final response = await _sdk.cloudPlaylists(
         page: page,
         pageSize: pageSize,
       );
-      if (response.items.isEmpty) break;
-      final before = result.length;
+      if (!isCurrent()) throw const StaleSessionException();
+      final complete = walk.observe(
+        requestedPage: page,
+        page: response.page,
+        pageSize: response.pageSize,
+        itemCount: response.items.length,
+        total: response.total,
+      );
       for (final item in response.items) {
         final playlist = _withLocalId(item);
-        final id = playlist.localId!;
-        if (known.add(id)) result.add(playlist);
+        if (!known.add(playlist.localId!)) {
+          throw const MusicSdkException('云歌单分页重复，已保留本地歌单，请重试同步');
+        }
+        result.add(playlist);
       }
-      if (result.length == before ||
-          !canLoadNextPage(
-            loadedItemCount: result.length,
-            lastPageItemCount: response.items.length,
-            pageSize: response.pageSize,
-            total: response.total,
-            page: page,
-          )) {
-        break;
+      if (complete) {
+        if (result.isEmpty && walk.total != 0) {
+          throw const MusicSdkException('云端未确认空列表，已保留本地歌单，请重试同步');
+        }
+        return result;
       }
-      page += 1;
     }
-    return result;
+    throw const MusicSdkException('云歌单分页未完成，已保留本地歌单，请重试同步');
   }
 
   /// Single page of playlist tracks (newest-first when gid path is used).
@@ -120,15 +131,12 @@ class LibraryRemote {
     final mixId = target.mixSongId;
     if (mixId == null || mixId <= 0) return null;
 
-    const maxPages = 200;
-    var loaded = 0;
-    var expectedPageSize = 0;
-    int? expectedTotal;
+    final walk = _PlaylistPageWalk(requestedSize: pageSize);
     int? match;
     final seenFileIds = <int>{};
     final seenPages = <String>{};
 
-    for (var page = 1; page <= maxPages; page++) {
+    for (var page = 1; page <= _maxScanPages; page++) {
       if (!isCurrent()) throw const StaleSessionException();
       final response = await _sdk.playlistTracksByListId(
         listId,
@@ -137,28 +145,14 @@ class LibraryRemote {
       );
       if (!isCurrent()) throw const StaleSessionException();
 
-      final size = response.pageSize;
-      final total = response.total;
       final items = response.songs;
-      if (response.page != page ||
-          size <= 0 ||
-          size > pageSize ||
-          (expectedPageSize != 0 && expectedPageSize != size) ||
-          items.length > size ||
-          (total != null &&
-              (total < 0 ||
-                  (expectedTotal != null && expectedTotal != total)))) {
-        throw const MusicSdkException('歌单分页已变化，无法确认要移除的歌曲，请刷新后重试');
-      }
-      expectedPageSize = size;
-      expectedTotal ??= total;
-      loaded += items.length;
-      final knownTotal = expectedTotal;
-      if (knownTotal != null &&
-          (loaded > knownTotal ||
-              (items.length < size && loaded < knownTotal))) {
-        throw const MusicSdkException('歌单分页不完整，无法确认要移除的歌曲，请刷新后重试');
-      }
+      final complete = walk.observe(
+        requestedPage: page,
+        page: response.page,
+        pageSize: response.pageSize,
+        itemCount: items.length,
+        total: response.total,
+      );
       if (items.isNotEmpty &&
           !seenPages.add(
             items.map((song) => song.fileId ?? song.id).join(','),
@@ -178,7 +172,7 @@ class LibraryRemote {
         }
         match = fileId;
       }
-      if (items.length < size || loaded == knownTotal) return match;
+      if (complete) return match;
     }
     throw const MusicSdkException('歌单范围过大，无法确认要移除的歌曲，请刷新后重试');
   }
@@ -199,5 +193,52 @@ class LibraryRemote {
       );
     }
     throw StateError('云端歌单缺少 listId 与 globalCollectionId');
+  }
+}
+
+/// Sequence evidence for destructive playlist reads. Ordinary browsing can
+/// still show partial, stale or overlapping pages.
+class _PlaylistPageWalk {
+  _PlaylistPageWalk({
+    required this.requestedSize,
+    this.requireEmptyPageIfTotalUnknown = false,
+  });
+
+  final int requestedSize;
+  final bool requireEmptyPageIfTotalUnknown;
+  int? total;
+  int? _effectiveSize;
+  int _loaded = 0;
+  bool _sawShortPage = false;
+
+  bool observe({
+    required int requestedPage,
+    required int page,
+    required int pageSize,
+    required int itemCount,
+    required int? total,
+  }) {
+    if (page != requestedPage ||
+        pageSize <= 0 ||
+        pageSize > requestedSize ||
+        (_effectiveSize != null && _effectiveSize != pageSize) ||
+        itemCount > pageSize ||
+        (_sawShortPage && itemCount != 0) ||
+        (total != null &&
+            (total < 0 || (this.total != null && this.total != total)))) {
+      throw const MusicSdkException('云歌单分页不一致，已停止操作，请刷新后重试');
+    }
+    _effectiveSize ??= pageSize;
+    this.total ??= total;
+    _loaded += itemCount;
+    _sawShortPage = itemCount < pageSize;
+    final expected = this.total;
+    if (expected != null) {
+      if (_loaded > expected || (_sawShortPage && _loaded < expected)) {
+        throw const MusicSdkException('云歌单分页未完成，已停止操作，请刷新后重试');
+      }
+      return _loaded == expected;
+    }
+    return requireEmptyPageIfTotalUnknown ? itemCount == 0 : _sawShortPage;
   }
 }

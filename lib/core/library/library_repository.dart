@@ -183,7 +183,9 @@ class LibraryRepository {
           try {
             AppLog.info('开始同步音乐库 wipe=$wipe', target: 'library.sync');
             final version = _membershipVersion;
-            final playlists = await _remote.fetchAllPlaylists();
+            final playlists = await _remote.fetchAllPlaylists(
+              isCurrent: () => _isCurrent(generation, userId),
+            );
             if (!_isCurrent(generation, userId)) return;
             final history = await _remote.fetchHistory();
             if (!_isCurrent(generation, userId)) return;
