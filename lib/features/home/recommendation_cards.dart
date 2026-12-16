@@ -102,7 +102,9 @@ class _RecommendationCard extends StatelessWidget {
               Icon(
                 personal ? Icons.radio_rounded : Icons.favorite_border_rounded,
                 size: 24,
-                color: personal ? KgColors.accentSecondary : KgColors.accent,
+                color: personal
+                    ? KgColors.of(context).accentSecondary
+                    : KgColors.of(context).accent,
               ),
             const SizedBox(width: 12),
             Expanded(

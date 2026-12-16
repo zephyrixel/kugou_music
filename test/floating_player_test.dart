@@ -1,3 +1,4 @@
+import 'package:kgmusic/app/app_shell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/models/playlist.dart';
@@ -85,9 +86,7 @@ void main() {
     },
   );
 
-  testWidgets('right edge and progress strip open the floating player', (
-    tester,
-  ) async {
+  testWidgets('side and bottom edges open the floating player', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final harness = await UiAppHarness.create();
@@ -129,7 +128,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(MiniPlayer), findsNothing);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(MusicTabBar), findsNothing);
       expect(find.byType(TextField).hitTestable(), findsOneWidget);
       showAppMessage(tester.element(find.byType(TextField)), '已更新');
       await tester.pumpAndSettle();
@@ -141,7 +140,7 @@ void main() {
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       expect(find.byType(MiniPlayer), findsOneWidget);
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(MusicTabBar), findsOneWidget);
       expect(find.text('海'), findsOneWidget);
       expect(
         tester.getBottomRight(find.byType(SnackBar)).dy,
@@ -153,7 +152,7 @@ void main() {
       expect(find.byType(MiniPlayer), findsNothing);
       expect(
         tester.getBottomRight(find.byType(SnackBar)).dy,
-        lessThanOrEqualTo(tester.getTopLeft(find.byType(NavigationBar)).dy),
+        lessThanOrEqualTo(tester.getTopLeft(find.byType(MusicTabBar)).dy),
       );
       expect(harness.handler.playCalls, 0);
       expect(tester.takeException(), isNull);
@@ -261,7 +260,7 @@ void main() {
       ScaffoldMessenger.of(tester.element(lastSong)).clearSnackBars();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('播放队列'));
+      await tester.longPress(find.byTooltip('下一首'));
       await tester.pumpAndSettle();
       expect(find.text('播放队列'), findsOneWidget);
       expect(find.byTooltip('播放').hitTestable(), findsNothing);

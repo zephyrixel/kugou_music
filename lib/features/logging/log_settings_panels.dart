@@ -57,9 +57,9 @@ class LogLevelPanel extends StatelessWidget {
         ),
         if (level == AppLogLevel.trace) ...[
           const SizedBox(height: 10),
-          const Text(
+          Text(
             '跟踪日志已临时启用，重启应用后将回落为调试等级。',
-            style: TextStyle(color: KgColors.warning),
+            style: TextStyle(color: KgColors.of(context).warning),
           ),
         ],
         if (!nativeAvailable) ...[
@@ -68,7 +68,7 @@ class LogLevelPanel extends StatelessWidget {
             nativeError == null
                 ? 'Native 日志当前不可用'
                 : 'Native 日志不可用：$nativeError',
-            style: const TextStyle(color: KgColors.warning),
+            style: TextStyle(color: KgColors.of(context).warning),
           ),
         ],
       ],

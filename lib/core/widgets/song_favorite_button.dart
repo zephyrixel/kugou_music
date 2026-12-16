@@ -103,7 +103,7 @@ class _SongFavoriteButtonState extends ConsumerState<SongFavoriteButton>
           ),
         ),
       ),
-      color: liked ? KgColors.accent : null,
+      color: liked ? KgColors.of(context).accent : null,
     );
   }
 }

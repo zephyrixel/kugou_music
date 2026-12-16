@@ -26,9 +26,9 @@ class KgSettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = !enabled
-        ? KgColors.disabled
+        ? KgColors.of(context).disabled
         : destructive
-        ? KgColors.error
+        ? KgColors.of(context).error
         : null;
     return ListTile(
       enabled: enabled,
@@ -38,7 +38,7 @@ class KgSettingsTile extends StatelessWidget {
         width: 32,
         height: 32,
         decoration: BoxDecoration(
-          color: KgColors.borderSubtle,
+          color: KgColors.of(context).borderSubtle,
           borderRadius: BorderRadius.circular(KgRadii.small),
         ),
         child: Icon(icon, color: color, size: 20),
@@ -51,7 +51,9 @@ class KgSettingsTile extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 height: 1.4,
-                color: enabled ? KgColors.textMuted : KgColors.disabled,
+                color: enabled
+                    ? KgColors.of(context).textMuted
+                    : KgColors.of(context).disabled,
               ),
             ),
       trailing:
@@ -61,7 +63,9 @@ class KgSettingsTile extends StatelessWidget {
               : Icon(
                   Icons.chevron_right_rounded,
                   size: 20,
-                  color: enabled ? KgColors.textMuted : KgColors.disabled,
+                  color: enabled
+                      ? KgColors.of(context).textMuted
+                      : KgColors.of(context).disabled,
                 )),
       onTap: enabled ? onTap : null,
     );

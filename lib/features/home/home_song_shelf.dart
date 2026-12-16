@@ -164,8 +164,8 @@ class _HomeSongCard extends StatelessWidget {
                 song.artistLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: KgColors.textMuted,
+                style: TextStyle(
+                  color: KgColors.of(context).textMuted,
                   fontSize: 12,
                   height: 1.4,
                 ),

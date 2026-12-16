@@ -90,7 +90,7 @@ class StorageSettingsPanel extends StatelessWidget {
                                 ? '正在统计本机占用…'
                                 : '暂时无法统计本机占用'
                           : '已使用 ${formatByteSize(totalBytes)} · 上限 ${formatByteSize(limitBytes)}',
-                      style: const TextStyle(color: KgColors.textMuted),
+                      style: TextStyle(color: KgColors.of(context).textMuted),
                     ),
                   ],
                 ),
@@ -116,11 +116,14 @@ class StorageSettingsPanel extends StatelessWidget {
             onChanged: busy ? null : onChanged,
             onChangeEnd: busy ? null : onChangeEnd,
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Text(
               '缩小上限后会优先移除较久未播放的歌曲，当前播放不受影响。',
-              style: TextStyle(color: KgColors.textMuted, fontSize: 12),
+              style: TextStyle(
+                color: KgColors.of(context).textMuted,
+                fontSize: 12,
+              ),
             ),
           ),
         ],
@@ -193,15 +196,15 @@ Future<AudioQuality?> showQualityPicker(
                 ),
                 child: ListTile(
                   selected: quality == selected,
-                  selectedColor: KgColors.accent,
+                  selectedColor: KgColors.of(context).accent,
                   selectedTileColor: Colors.transparent,
                   leading: Icon(
                     quality == selected
                         ? Icons.check_circle_rounded
                         : Icons.radio_button_unchecked_rounded,
                     color: quality == selected
-                        ? KgColors.accent
-                        : KgColors.textMuted,
+                        ? KgColors.of(context).accent
+                        : KgColors.of(context).textMuted,
                   ),
                   title: Text(quality.label),
                   subtitle: Text(quality.detail),

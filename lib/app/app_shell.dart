@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:kgmusic/app/music_destination.dart';
+import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
@@ -9,46 +11,38 @@ class AppShell extends StatelessWidget {
 
   final StatefulNavigationShell navigationShell;
 
-  static const destinations = [
-    NavigationDestination(
-      icon: Icon(Icons.explore_outlined),
-      selectedIcon: Icon(Icons.explore_rounded),
-      label: '发现',
-    ),
-    NavigationDestination(icon: Icon(Icons.search_rounded), label: '搜索'),
-    NavigationDestination(
-      icon: Icon(Icons.person_outline_rounded),
-      selectedIcon: Icon(Icons.person_rounded),
-      label: '我的',
-    ),
-  ];
+  void _goBranch(int index) => navigationShell.goBranch(
+    index,
+    initialLocation: index == navigationShell.currentIndex,
+  );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       if (constraints.maxWidth >= KgBreakpoints.navigationRail) {
-        return _WideShell(navigationShell: navigationShell);
+        return _WideShell(
+          currentIndex: navigationShell.currentIndex,
+          onDestinationSelected: _goBranch,
+          child: navigationShell,
+        );
       }
       return Scaffold(
+        extendBody: true,
         body: navigationShell,
         bottomNavigationBar: PlaybackInsets.keyboardVisibleOf(context)
             ? null
-            : _CompactBottomDock(
+            : MusicTabBar(
                 selectedIndex: navigationShell.currentIndex,
                 onDestinationSelected: _goBranch,
               ),
       );
     },
   );
-
-  void _goBranch(int index) => navigationShell.goBranch(
-    index,
-    initialLocation: index == navigationShell.currentIndex,
-  );
 }
 
-class _CompactBottomDock extends StatelessWidget {
-  const _CompactBottomDock({
+class MusicTabBar extends StatelessWidget {
+  const MusicTabBar({
+    super.key,
     required this.selectedIndex,
     required this.onDestinationSelected,
   });
@@ -57,68 +51,173 @@ class _CompactBottomDock extends StatelessWidget {
   final ValueChanged<int> onDestinationSelected;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      color: KgColors.surface,
-      gradient: KgGradients.surface,
-      border: Border(top: BorderSide(color: KgColors.divider, width: 0.5)),
-    ),
-    child: SafeArea(
+  Widget build(BuildContext context) {
+    final colors = KgColors.of(context);
+    final foreground = colors.textPrimary;
+    final content = LayoutBuilder(
+      builder: (context, constraints) {
+        final slot = constraints.maxWidth / MusicDestination.values.length;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedPositionedDirectional(
+              duration: KgMotion.resolve(context, KgMotion.selection),
+              curve: Curves.easeOutCubic,
+              start: selectedIndex * slot,
+              width: slot,
+              top: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: colors.selected,
+                    shape: const StadiumBorder(),
+                  ),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                for (final destination in MusicDestination.values)
+                  Expanded(
+                    child: Semantics(
+                      label: destination.label,
+                      button: true,
+                      selected: selectedIndex == destination.index,
+                      onTap: () => onDestinationSelected(destination.index),
+                      child: Tooltip(
+                        message: destination.label,
+                        excludeFromSemantics: true,
+                        child: InkWell(
+                          excludeFromSemantics: true,
+                          customBorder: const StadiumBorder(),
+                          overlayColor: WidgetStatePropertyAll(colors.pressed),
+                          onTap: () => onDestinationSelected(destination.index),
+                          child: ExcludeSemantics(
+                            child: _TabLabel(
+                              destination: destination,
+                              selected: selectedIndex == destination.index,
+                              color: selectedIndex == destination.index
+                                  ? colors.accent
+                                  : foreground,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+    return SafeArea(
       top: false,
-      child: NavigationBar(
-        height: KgNavigation.barHeight,
-        animationDuration: KgMotion.resolve(context, KgMotion.navigation),
-        backgroundColor: Colors.transparent,
-        selectedIndex: selectedIndex,
-        onDestinationSelected: onDestinationSelected,
-        destinations: AppShell.destinations,
+      minimum: const EdgeInsets.fromLTRB(16, 0, 16, KgNavigation.bottomGap),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: KgNavigation.bottomGap),
+        child: KgGlass(
+          clear: true,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: SizedBox(
+              height: KgNavigation.contentHeightOf(context),
+              child: FocusTraversalGroup(child: content),
+            ),
+          ),
+        ),
       ),
-    ),
+    );
+  }
+}
+
+class _TabLabel extends StatelessWidget {
+  const _TabLabel({
+    required this.destination,
+    required this.selected,
+    required this.color,
+  });
+
+  final MusicDestination destination;
+  final bool selected;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      Icon(
+        selected ? destination.selectedIcon : destination.icon,
+        size: 23,
+        color: color,
+      ),
+      const SizedBox(height: 2),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: Text(
+          destination.label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 10,
+            height: 1.15,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: color,
+          ),
+        ),
+      ),
+    ],
   );
 }
 
 class _WideShell extends StatelessWidget {
-  const _WideShell({required this.navigationShell});
+  const _WideShell({
+    required this.currentIndex,
+    required this.onDestinationSelected,
+    required this.child,
+  });
 
-  final StatefulNavigationShell navigationShell;
+  final int currentIndex;
+  final ValueChanged<int> onDestinationSelected;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Row(
-        children: [
-          NavigationRail(
-            minWidth: KgNavigation.railWidthOf(context),
-            selectedIndex: navigationShell.currentIndex,
-            onDestinationSelected: (index) => navigationShell.goBranch(
-              index,
-              initialLocation: index == navigationShell.currentIndex,
-            ),
-            labelType: NavigationRailLabelType.all,
-            backgroundColor: KgColors.surface,
-            groupAlignment: -0.7,
-            leading: const Padding(
-              padding: EdgeInsets.only(top: 12, bottom: 24),
-              child: Icon(
-                Icons.graphic_eq_rounded,
-                color: KgColors.accent,
-                size: 30,
+  Widget build(BuildContext context) {
+    final colors = KgColors.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Row(
+          children: [
+            NavigationRail(
+              minWidth: KgNavigation.railWidthOf(context),
+              selectedIndex: currentIndex,
+              onDestinationSelected: onDestinationSelected,
+              labelType: NavigationRailLabelType.all,
+              backgroundColor: colors.surface,
+              groupAlignment: -0.8,
+              leading: Padding(
+                padding: const EdgeInsets.only(top: 12, bottom: 18),
+                child: Icon(
+                  Icons.graphic_eq_rounded,
+                  color: colors.accent,
+                  size: 28,
+                ),
               ),
-            ),
-            destinations: AppShell.destinations
-                .map(
-                  (destination) => NavigationRailDestination(
-                    icon: destination.icon,
-                    selectedIcon: destination.selectedIcon,
+              destinations: [
+                for (final destination in MusicDestination.values)
+                  NavigationRailDestination(
+                    icon: Icon(destination.icon),
+                    selectedIcon: Icon(destination.selectedIcon),
                     label: Text(destination.label),
                   ),
-                )
-                .toList(growable: false),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: navigationShell),
-        ],
+              ],
+            ),
+            VerticalDivider(width: 1, color: colors.divider),
+            Expanded(child: child),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

@@ -219,13 +219,17 @@ class _UnavailableLyrics extends StatelessWidget {
   const _UnavailableLyrics();
 
   @override
-  Widget build(BuildContext context) => const Center(
+  Widget build(BuildContext context) => Center(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.lyrics_outlined, size: 34, color: KgColors.textMuted),
+        Icon(
+          Icons.lyrics_outlined,
+          size: 34,
+          color: KgColors.of(context).textMuted,
+        ),
         SizedBox(height: 10),
-        Text('暂无歌词', style: TextStyle(color: KgColors.textMuted)),
+        Text('暂无歌词', style: TextStyle(color: KgColors.of(context).textMuted)),
       ],
     ),
   );

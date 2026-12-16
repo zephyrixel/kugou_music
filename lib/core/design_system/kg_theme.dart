@@ -15,27 +15,106 @@ const kgSystemUiOverlayStyle = SystemUiOverlayStyle(
   systemNavigationBarDividerColor: Colors.transparent,
 );
 
-abstract final class KgColors {
-  static const background = Color(0xFF101012);
-  static const surface = Color(0xFF19191C);
-  static const elevated = Color(0xFF242427);
-  static const elevatedHigh = Color(0xFF2D2D31);
-  static const accent = Color(0xFFE7B36A);
-  static const onAccent = Color(0xFF241A0D);
-  static const accentSecondary = Color(0xFFDAC6A9);
-  static const accentSoft = Color(0xFF352B20);
-  static const textPrimary = Color(0xFFF5F2EB);
-  static const textMuted = Color(0xFFABA8A2);
-  static const divider = Color(0xFF353538);
-  static const borderSubtle = Color(0x14FFFFFF);
-  static const borderHighlight = Color(0x24FFFFFF);
-  static const hover = Color(0x0AFFFFFF);
-  static const pressed = Color(0x14E7B36A);
-  static const focus = Color(0x29E7B36A);
-  static const selected = Color(0x1FE7B36A);
-  static const disabled = Color(0x61F5F2EB);
-  static const warning = Color(0xFFF1CE86);
-  static const error = Color(0xFFFFA59A);
+/// Semantic colors shared by content, controls, and accessibility surfaces.
+@immutable
+final class KgColors {
+  const KgColors._({
+    required this.background,
+    required this.surface,
+    required this.elevated,
+    required this.elevatedHigh,
+    required this.accent,
+    required this.onAccent,
+    required this.accentSecondary,
+    required this.accentSoft,
+    required this.textPrimary,
+    required this.textMuted,
+    required this.divider,
+    required this.borderSubtle,
+    required this.borderHighlight,
+    required this.hover,
+    required this.pressed,
+    required this.focus,
+    required this.selected,
+    required this.disabled,
+    required this.warning,
+    required this.error,
+  });
+
+  static const brand = Color(0xFFE7B36A);
+
+  static KgColors of(BuildContext context) =>
+      forBrightness(Theme.of(context).brightness);
+
+  static KgColors forBrightness(Brightness brightness) =>
+      brightness == Brightness.dark ? dark : light;
+
+  static const light = KgColors._(
+    background: Color(0xFFFFFFFF),
+    surface: Color(0xFFF2F2F7),
+    elevated: Color(0xFFFFFFFF),
+    elevatedHigh: Color(0xFFE9E9EF),
+    accent: Color(0xFF0068D7),
+    onAccent: Color(0xFFFFFFFF),
+    accentSecondary: Color(0xFF0053AF),
+    accentSoft: Color(0xFFE6F0FC),
+    textPrimary: Color(0xFF161619),
+    textMuted: Color(0xFF616169),
+    divider: Color(0xFFDADAE0),
+    borderSubtle: Color(0x16000000),
+    borderHighlight: Color(0x1F000000),
+    hover: Color(0x0B000000),
+    pressed: Color(0x130068D7),
+    focus: Color(0x290068D7),
+    selected: Color(0x180068D7),
+    disabled: Color(0xFF8A8A94),
+    warning: Color(0xFF7B5000),
+    error: Color(0xFFB91F34),
+  );
+
+  static const dark = KgColors._(
+    background: Color(0xFF000000),
+    surface: Color(0xFF1C1C1E),
+    elevated: Color(0xFF252528),
+    elevatedHigh: Color(0xFF303033),
+    accent: Color(0xFF58A9FF),
+    onAccent: Color(0xFF001A36),
+    accentSecondary: Color(0xFFB3D8FF),
+    accentSoft: Color(0xFF142A44),
+    textPrimary: Color(0xFFF6F6F8),
+    textMuted: Color(0xFFADADB4),
+    divider: Color(0xFF3A3A3E),
+    borderSubtle: Color(0x1AFFFFFF),
+    borderHighlight: Color(0x2BFFFFFF),
+    hover: Color(0x0FFFFFFF),
+    pressed: Color(0x2058A9FF),
+    focus: Color(0x3058A9FF),
+    selected: Color(0x2458A9FF),
+    disabled: Color(0xFF6D6D77),
+    warning: Color(0xFFFFCF7A),
+    error: Color(0xFFFF7C86),
+  );
+
+  final Color background;
+  final Color surface;
+  final Color elevated;
+  final Color elevatedHigh;
+  final Color accent;
+  final Color onAccent;
+  final Color accentSecondary;
+  final Color accentSoft;
+  final Color textPrimary;
+  final Color textMuted;
+  final Color divider;
+  final Color borderSubtle;
+  final Color borderHighlight;
+  final Color hover;
+  final Color pressed;
+  final Color focus;
+  final Color selected;
+  final Color disabled;
+  final Color warning;
+  final Color error;
 }
 
 /// Translucent ink decorations keep press/focus feedback above the surface.
@@ -48,10 +127,10 @@ abstract final class KgGradients {
   static const warm = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0x24E7B36A), Color(0x08E7B36A), Color(0x00E7B36A)],
+    colors: [Color(0x240068D7), Color(0x080068D7), Color(0x00E7B36A)],
   );
   static const selected = LinearGradient(
-    colors: [Color(0x2BE7B36A), Color(0x0CE7B36A)],
+    colors: [Color(0x2B0068D7), Color(0x0C0068D7)],
   );
   static const button = LinearGradient(
     begin: Alignment.topLeft,
@@ -60,103 +139,113 @@ abstract final class KgGradients {
   );
 }
 
-ThemeData buildKgTheme() {
+SystemUiOverlayStyle kgSystemUiOverlayFor(Brightness brightness) =>
+    brightness == Brightness.dark
+    ? kgSystemUiOverlayStyle
+    : kgSystemUiOverlayStyle.copyWith(
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      );
+
+ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
+  final colors = KgColors.forBrightness(brightness);
   final scheme =
       ColorScheme.fromSeed(
-        seedColor: KgColors.accent,
-        brightness: Brightness.dark,
-        surface: KgColors.surface,
+        seedColor: colors.accent,
+        brightness: brightness,
+        surface: colors.surface,
       ).copyWith(
-        primary: KgColors.accent,
-        onPrimary: KgColors.onAccent,
-        primaryContainer: KgColors.accentSoft,
-        onPrimaryContainer: KgColors.accent,
-        secondary: KgColors.accentSecondary,
-        onSecondary: KgColors.onAccent,
-        secondaryContainer: KgColors.elevated,
-        onSecondaryContainer: KgColors.textPrimary,
-        onSurface: KgColors.textPrimary,
-        onSurfaceVariant: KgColors.textMuted,
-        surface: KgColors.surface,
-        surfaceContainer: KgColors.elevated,
-        surfaceContainerHigh: KgColors.elevatedHigh,
-        outlineVariant: KgColors.divider,
-        error: KgColors.error,
+        primary: colors.accent,
+        onPrimary: colors.onAccent,
+        primaryContainer: colors.accentSoft,
+        onPrimaryContainer: colors.accent,
+        secondary: colors.accentSecondary,
+        onSecondary: colors.onAccent,
+        secondaryContainer: colors.elevated,
+        onSecondaryContainer: colors.textPrimary,
+        onSurface: colors.textPrimary,
+        onSurfaceVariant: colors.textMuted,
+        surface: colors.surface,
+        surfaceContainer: colors.elevated,
+        surfaceContainerHigh: colors.elevatedHigh,
+        outlineVariant: colors.divider,
+        error: colors.error,
       );
   return ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
-    scaffoldBackgroundColor: KgColors.background,
+    brightness: brightness,
+    scaffoldBackgroundColor: colors.background,
     colorScheme: scheme,
     splashFactory: InkRipple.splashFactory,
-    hoverColor: KgColors.hover,
-    focusColor: KgColors.focus,
-    splashColor: KgColors.pressed,
+    hoverColor: colors.hover,
+    focusColor: colors.focus,
+    splashColor: colors.pressed,
     highlightColor: const Color(0x08FFFFFF),
-    disabledColor: KgColors.disabled,
+    disabledColor: colors.disabled,
     textSelectionTheme: TextSelectionThemeData(
-      cursorColor: KgColors.accent,
-      selectionColor: KgColors.accent.withValues(alpha: 0.28),
-      selectionHandleColor: KgColors.accent,
+      cursorColor: colors.accent,
+      selectionColor: colors.accent.withValues(alpha: 0.28),
+      selectionHandleColor: colors.accent,
     ),
     visualDensity: VisualDensity.standard,
-    textTheme: const TextTheme(
+    textTheme: TextTheme(
       headlineLarge: TextStyle(
-        fontSize: 28,
-        fontWeight: FontWeight.w600,
+        fontSize: 34,
+        fontWeight: FontWeight.w700,
         height: 1.25,
         letterSpacing: 0,
-        color: KgColors.textPrimary,
+        color: colors.textPrimary,
       ),
       headlineMedium: TextStyle(
         fontSize: 26,
         fontWeight: FontWeight.w600,
         height: 1.25,
         letterSpacing: 0,
-        color: KgColors.textPrimary,
+        color: colors.textPrimary,
       ),
       headlineSmall: TextStyle(
         fontSize: 24,
         fontWeight: FontWeight.w600,
         height: 1.3,
         letterSpacing: 0,
-        color: KgColors.textPrimary,
+        color: colors.textPrimary,
       ),
       titleLarge: TextStyle(
-        fontSize: 20,
-        fontWeight: FontWeight.w600,
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
         height: 1.35,
-        color: KgColors.textPrimary,
+        color: colors.textPrimary,
       ),
       titleMedium: TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w600,
         height: 1.4,
         letterSpacing: 0,
-        color: KgColors.textPrimary,
+        color: colors.textPrimary,
       ),
       titleSmall: TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w600,
-        color: KgColors.textPrimary,
+        color: colors.textPrimary,
         letterSpacing: 0,
       ),
       bodyLarge: TextStyle(
         fontSize: 16,
         height: 1.5,
-        color: KgColors.textPrimary,
+        color: colors.textPrimary,
         letterSpacing: 0,
       ),
       bodyMedium: TextStyle(
         fontSize: 14,
         height: 1.5,
-        color: KgColors.textPrimary,
+        color: colors.textPrimary,
         letterSpacing: 0,
       ),
       bodySmall: TextStyle(
         fontSize: 12,
         height: 1.4,
-        color: KgColors.textMuted,
+        color: colors.textMuted,
         letterSpacing: 0,
       ),
       labelLarge: TextStyle(
@@ -175,8 +264,8 @@ ThemeData buildKgTheme() {
         letterSpacing: 0,
       ),
     ),
-    appBarTheme: const AppBarTheme(
-      systemOverlayStyle: kgSystemUiOverlayStyle,
+    appBarTheme: AppBarTheme(
+      systemOverlayStyle: kgSystemUiOverlayFor(brightness),
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
@@ -184,16 +273,16 @@ ThemeData buildKgTheme() {
       titleTextStyle: TextStyle(
         fontSize: 18,
         fontWeight: FontWeight.w600,
-        color: KgColors.textPrimary,
+        color: colors.textPrimary,
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       height: 64,
-      backgroundColor: KgColors.surface,
-      indicatorColor: KgColors.accentSoft,
+      backgroundColor: colors.surface,
+      indicatorColor: colors.accentSoft,
       elevation: 0,
       labelPadding: const EdgeInsets.only(top: 4),
-      overlayColor: _controlOverlay(KgColors.accent),
+      overlayColor: _controlOverlay(colors.accent),
       indicatorShape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(KgRadii.medium),
       ),
@@ -201,28 +290,28 @@ ThemeData buildKgTheme() {
         (states) => IconThemeData(
           size: 23,
           color: states.contains(WidgetState.selected)
-              ? KgColors.accent
-              : KgColors.textMuted,
+              ? colors.accent
+              : colors.textMuted,
         ),
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => TextStyle(
           color: states.contains(WidgetState.selected)
-              ? KgColors.accent
-              : KgColors.textMuted,
+              ? colors.accent
+              : colors.textMuted,
           fontWeight: FontWeight.w600,
           fontSize: 12,
         ),
       ),
     ),
-    navigationRailTheme: const NavigationRailThemeData(
-      backgroundColor: KgColors.surface,
-      indicatorColor: KgColors.accentSoft,
-      selectedIconTheme: IconThemeData(color: KgColors.accent, size: 24),
-      unselectedIconTheme: IconThemeData(color: KgColors.textMuted, size: 24),
-      selectedLabelTextStyle: TextStyle(color: KgColors.accent, fontSize: 12),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: colors.surface,
+      indicatorColor: colors.accentSoft,
+      selectedIconTheme: IconThemeData(color: colors.accent, size: 24),
+      unselectedIconTheme: IconThemeData(color: colors.textMuted, size: 24),
+      selectedLabelTextStyle: TextStyle(color: colors.accent, fontSize: 12),
       unselectedLabelTextStyle: TextStyle(
-        color: KgColors.textMuted,
+        color: colors.textMuted,
         fontSize: 12,
       ),
     ),
@@ -230,16 +319,16 @@ ThemeData buildKgTheme() {
       filled: true,
       fillColor: WidgetStateColor.resolveWith(
         (states) => states.contains(WidgetState.focused)
-            ? KgColors.elevated
-            : KgColors.surface,
+            ? colors.elevated
+            : colors.surface,
       ),
-      hintStyle: const TextStyle(color: KgColors.textMuted, fontSize: 14),
-      labelStyle: const TextStyle(color: KgColors.textMuted, fontSize: 14),
-      helperStyle: const TextStyle(color: KgColors.textMuted, height: 1.4),
-      errorStyle: const TextStyle(color: KgColors.error, height: 1.4),
+      hintStyle: TextStyle(color: colors.textMuted, fontSize: 14),
+      labelStyle: TextStyle(color: colors.textMuted, fontSize: 14),
+      helperStyle: TextStyle(color: colors.textMuted, height: 1.4),
+      errorStyle: TextStyle(color: colors.error, height: 1.4),
       errorMaxLines: 3,
-      prefixIconColor: KgColors.textMuted,
-      suffixIconColor: KgColors.textMuted,
+      prefixIconColor: colors.textMuted,
+      suffixIconColor: colors.textMuted,
       prefixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       suffixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       contentPadding: const EdgeInsets.symmetric(
@@ -252,53 +341,53 @@ ThemeData buildKgTheme() {
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(KgRadii.medium),
-        borderSide: const BorderSide(color: KgColors.borderHighlight),
+        borderSide: BorderSide(color: colors.borderHighlight),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(KgRadii.medium),
-        borderSide: const BorderSide(color: KgColors.accent, width: 1.4),
+        borderSide: BorderSide(color: colors.accent, width: 1.4),
       ),
       disabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(KgRadii.medium),
-        borderSide: const BorderSide(color: KgColors.borderSubtle),
+        borderSide: BorderSide(color: colors.borderSubtle),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(KgRadii.medium),
-        borderSide: const BorderSide(color: KgColors.error),
+        borderSide: BorderSide(color: colors.error),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(KgRadii.medium),
-        borderSide: const BorderSide(color: KgColors.error, width: 1.4),
+        borderSide: BorderSide(color: colors.error, width: 1.4),
       ),
     ),
     cardTheme: CardThemeData(
-      color: KgColors.elevated,
+      color: colors.elevated,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(KgRadii.large),
-        side: const BorderSide(color: KgColors.borderSubtle),
+        side: BorderSide(color: colors.borderSubtle),
       ),
     ),
-    listTileTheme: const ListTileThemeData(
-      iconColor: KgColors.textMuted,
-      textColor: KgColors.textPrimary,
+    listTileTheme: ListTileThemeData(
+      iconColor: colors.textMuted,
+      textColor: colors.textPrimary,
       minTileHeight: 64,
       contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       titleTextStyle: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w500,
-        color: KgColors.textPrimary,
+        color: colors.textPrimary,
         height: 1.4,
       ),
       subtitleTextStyle: TextStyle(
         fontSize: 13,
-        color: KgColors.textMuted,
+        color: colors.textMuted,
         height: 1.4,
       ),
     ),
-    dividerTheme: const DividerThemeData(
-      color: KgColors.borderSubtle,
+    dividerTheme: DividerThemeData(
+      color: colors.borderSubtle,
       thickness: 1,
       space: 1,
     ),
@@ -307,8 +396,8 @@ ThemeData buildKgTheme() {
           FilledButton.styleFrom(
             minimumSize: const Size(48, 48),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            disabledForegroundColor: KgColors.disabled,
-            disabledBackgroundColor: KgColors.elevatedHigh,
+            disabledForegroundColor: colors.disabled,
+            disabledBackgroundColor: colors.elevatedHigh,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(KgRadii.medium),
             ),
@@ -317,7 +406,7 @@ ThemeData buildKgTheme() {
               fontWeight: FontWeight.w600,
             ),
           ).copyWith(
-            overlayColor: _controlOverlay(KgColors.onAccent),
+            overlayColor: _controlOverlay(colors.onAccent),
             foregroundBuilder: _buttonFeedback,
             backgroundBuilder: _buttonSheen,
           ),
@@ -327,21 +416,21 @@ ThemeData buildKgTheme() {
           OutlinedButton.styleFrom(
             minimumSize: const Size(48, 48),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            foregroundColor: KgColors.textPrimary,
-            disabledForegroundColor: KgColors.disabled,
+            foregroundColor: colors.textPrimary,
+            disabledForegroundColor: colors.disabled,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(KgRadii.medium),
             ),
           ).copyWith(
-            overlayColor: _controlOverlay(KgColors.accent),
+            overlayColor: _controlOverlay(colors.accent),
             foregroundBuilder: _buttonFeedback,
             side: WidgetStateProperty.resolveWith(
               (states) => BorderSide(
                 color: states.contains(WidgetState.focused)
-                    ? KgColors.accent
+                    ? colors.accent
                     : states.contains(WidgetState.disabled)
-                    ? KgColors.borderSubtle
-                    : KgColors.borderHighlight,
+                    ? colors.borderSubtle
+                    : colors.borderHighlight,
               ),
             ),
           ),
@@ -350,10 +439,10 @@ ThemeData buildKgTheme() {
       style:
           IconButton.styleFrom(
             minimumSize: const Size.square(48),
-            foregroundColor: KgColors.textPrimary,
-            disabledForegroundColor: KgColors.disabled,
+            foregroundColor: colors.textPrimary,
+            disabledForegroundColor: colors.disabled,
           ).copyWith(
-            overlayColor: _controlOverlay(KgColors.accent),
+            overlayColor: _controlOverlay(colors.accent),
             foregroundBuilder: _buttonFeedback,
           ),
     ),
@@ -361,81 +450,81 @@ ThemeData buildKgTheme() {
       style:
           TextButton.styleFrom(
             minimumSize: const Size(48, 48),
-            disabledForegroundColor: KgColors.disabled,
+            disabledForegroundColor: colors.disabled,
             textStyle: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
           ).copyWith(
-            overlayColor: _controlOverlay(KgColors.accent),
+            overlayColor: _controlOverlay(colors.accent),
             foregroundBuilder: _buttonFeedback,
           ),
     ),
-    tabBarTheme: const TabBarThemeData(
+    tabBarTheme: TabBarThemeData(
       dividerColor: Colors.transparent,
-      indicatorColor: KgColors.accent,
-      labelColor: KgColors.textPrimary,
-      unselectedLabelColor: KgColors.textMuted,
+      indicatorColor: colors.accent,
+      labelColor: colors.textPrimary,
+      unselectedLabelColor: colors.textMuted,
       labelStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       indicatorSize: TabBarIndicatorSize.label,
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: KgColors.elevated,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colors.elevated,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
-      dragHandleColor: KgColors.borderHighlight,
+      dragHandleColor: colors.borderHighlight,
       dragHandleSize: Size(32, 4),
       modalBarrierColor: Color(0x99000000),
       constraints: BoxConstraints(maxWidth: 560),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(KgRadii.hero)),
-        side: BorderSide(color: KgColors.borderSubtle),
+        side: BorderSide(color: colors.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: KgColors.elevated,
+      backgroundColor: colors.elevated,
       surfaceTintColor: Colors.transparent,
-      titleTextStyle: const TextStyle(
+      titleTextStyle: TextStyle(
         fontSize: 20,
         fontWeight: FontWeight.w600,
         height: 1.35,
-        color: KgColors.textPrimary,
+        color: colors.textPrimary,
       ),
-      contentTextStyle: const TextStyle(
+      contentTextStyle: TextStyle(
         fontSize: 14,
         height: 1.5,
-        color: KgColors.textMuted,
+        color: colors.textMuted,
       ),
       actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(KgRadii.large),
-        side: const BorderSide(color: KgColors.borderHighlight),
+        side: BorderSide(color: colors.borderHighlight),
       ),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: KgColors.elevatedHigh,
-      contentTextStyle: const TextStyle(
-        color: KgColors.textPrimary,
+      backgroundColor: colors.elevatedHigh,
+      contentTextStyle: TextStyle(
+        color: colors.textPrimary,
         fontWeight: FontWeight.w400,
         height: 1.35,
       ),
-      actionTextColor: KgColors.accent,
+      actionTextColor: colors.accent,
       closeIconColor: Colors.white,
       behavior: SnackBarBehavior.floating,
       elevation: 4,
       insetPadding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(KgRadii.medium),
-        side: const BorderSide(color: KgColors.borderHighlight),
+        side: BorderSide(color: colors.borderHighlight),
       ),
     ),
-    sliderTheme: const SliderThemeData(
-      activeTrackColor: KgColors.accent,
-      inactiveTrackColor: KgColors.divider,
+    sliderTheme: SliderThemeData(
+      activeTrackColor: colors.accent,
+      inactiveTrackColor: colors.divider,
       secondaryActiveTrackColor: Color(0x60FFFFFF),
-      thumbColor: KgColors.accent,
-      overlayColor: Color(0x28E7B36A),
+      thumbColor: colors.accent,
+      overlayColor: Color(0x280068D7),
       trackHeight: 3,
       thumbShape: RoundSliderThumbShape(
         enabledThumbRadius: 5,
@@ -444,13 +533,13 @@ ThemeData buildKgTheme() {
       overlayShape: RoundSliderOverlayShape(overlayRadius: 16),
       trackShape: RoundedRectSliderTrackShape(),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(
-      color: KgColors.accent,
-      linearTrackColor: KgColors.divider,
-      circularTrackColor: KgColors.divider,
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: colors.accent,
+      linearTrackColor: colors.divider,
+      circularTrackColor: colors.divider,
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: KgColors.elevatedHigh,
+      color: colors.elevatedHigh,
       surfaceTintColor: Colors.transparent,
       elevation: 6,
       menuPadding: const EdgeInsets.symmetric(vertical: 8),
@@ -459,31 +548,31 @@ ThemeData buildKgTheme() {
           fontSize: 14,
           height: 1.4,
           color: states.contains(WidgetState.disabled)
-              ? KgColors.disabled
-              : KgColors.textPrimary,
+              ? colors.disabled
+              : colors.textPrimary,
         ),
       ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(KgRadii.medium),
-        side: const BorderSide(color: KgColors.borderHighlight),
+        side: BorderSide(color: colors.borderHighlight),
       ),
     ),
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 500),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      textStyle: const TextStyle(fontSize: 12, color: KgColors.textPrimary),
+      textStyle: TextStyle(fontSize: 12, color: colors.textPrimary),
       decoration: BoxDecoration(
-        color: KgColors.elevatedHigh,
+        color: colors.elevatedHigh,
         borderRadius: BorderRadius.circular(KgRadii.small),
-        border: Border.all(color: KgColors.borderHighlight),
+        border: Border.all(color: colors.borderHighlight),
       ),
     ),
     switchTheme: SwitchThemeData(
-      overlayColor: _controlOverlay(KgColors.accent),
+      overlayColor: _controlOverlay(colors.accent),
       trackOutlineColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
             ? Colors.transparent
-            : KgColors.borderHighlight,
+            : colors.borderHighlight,
       ),
     ),
     expansionTileTheme: ExpansionTileThemeData(
@@ -493,8 +582,8 @@ ThemeData buildKgTheme() {
       ),
       tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
       childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-      iconColor: KgColors.accent,
-      collapsedIconColor: KgColors.textMuted,
+      iconColor: colors.accent,
+      collapsedIconColor: colors.textMuted,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(KgRadii.medium),
       ),

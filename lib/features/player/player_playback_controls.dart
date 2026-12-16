@@ -41,10 +41,10 @@ class PlayerPlaybackControls extends StatelessWidget {
         style:
             IconButton.styleFrom(
               fixedSize: Size.square(playButtonSize),
-              backgroundColor: KgColors.accent,
-              disabledBackgroundColor: KgColors.accent,
-              foregroundColor: KgColors.onAccent,
-              disabledForegroundColor: KgColors.onAccent,
+              backgroundColor: KgColors.of(context).accent,
+              disabledBackgroundColor: KgColors.of(context).accent,
+              foregroundColor: KgColors.of(context).onAccent,
+              disabledForegroundColor: KgColors.of(context).onAccent,
               elevation: 0,
             ).copyWith(
               backgroundBuilder: (context, states, child) => Ink(
@@ -60,7 +60,7 @@ class PlayerPlaybackControls extends StatelessWidget {
             ? KgBusyIndicator(
                 size: compact ? 24 : 28,
                 strokeWidth: 3,
-                color: KgColors.onAccent,
+                color: KgColors.of(context).onAccent,
               )
             : AnimatedSwitcher(
                 duration: KgMotion.resolve(context, KgMotion.fast),
@@ -137,8 +137,8 @@ class _ModeButton extends StatelessWidget {
             ? Icons.repeat_one_rounded
             : Icons.repeat_rounded,
         color: snapshot.data?.order == PlaybackOrder.sequential
-            ? KgColors.textMuted
-            : KgColors.accent,
+            ? KgColors.of(context).textMuted
+            : KgColors.of(context).accent,
       ),
     ),
   );

@@ -23,7 +23,7 @@ class PlayerScreen extends ConsumerWidget {
       value: kgSystemUiOverlayStyle,
       child: Scaffold(
         extendBodyBehindAppBar: true,
-        backgroundColor: KgColors.background,
+        backgroundColor: KgColors.of(context).background,
         appBar: AppBar(
           forceMaterialTransparency: true,
           systemOverlayStyle: kgSystemUiOverlayStyle,
@@ -43,10 +43,10 @@ class PlayerScreen extends ConsumerWidget {
                   snapshot.data?.origin.displayTitle ?? '正在播放',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
-                    color: KgColors.textMuted,
+                    color: KgColors.of(context).textMuted,
                   ),
                 ),
               ),
@@ -195,10 +195,10 @@ class _PlayerMessageBanner extends StatelessWidget {
         padding: const EdgeInsets.only(top: KgSpacing.xs),
         child: Text(
           message,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             height: 1.4,
-            color: KgColors.warning,
+            color: KgColors.of(context).warning,
           ),
         ),
       );

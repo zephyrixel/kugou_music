@@ -30,15 +30,15 @@ class LogEntryTile extends StatelessWidget {
       '${_time(entry.timestamp)} · ${entry.source} · ${entry.target}',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(color: KgColors.textMuted, fontSize: 12),
+      style: TextStyle(color: KgColors.of(context).textMuted, fontSize: 12),
     ),
     childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
     expandedCrossAxisAlignment: CrossAxisAlignment.start,
     children: [
       SelectableText(
         entry.details,
-        style: const TextStyle(
-          color: KgColors.textMuted,
+        style: TextStyle(
+          color: KgColors.of(context).textMuted,
           fontSize: 12,
           height: 1.45,
           fontFamily: 'monospace',
@@ -65,10 +65,10 @@ class LogEntryTile extends StatelessWidget {
   static Color _color(BuildContext context, AppLogLevel level) =>
       switch (level) {
         AppLogLevel.error => Theme.of(context).colorScheme.error,
-        AppLogLevel.warn => KgColors.warning,
-        AppLogLevel.info => KgColors.accent,
-        AppLogLevel.debug => KgColors.textMuted,
-        AppLogLevel.trace => KgColors.textMuted,
-        AppLogLevel.off => KgColors.textMuted,
+        AppLogLevel.warn => KgColors.of(context).warning,
+        AppLogLevel.info => KgColors.of(context).accent,
+        AppLogLevel.debug => KgColors.of(context).textMuted,
+        AppLogLevel.trace => KgColors.of(context).textMuted,
+        AppLogLevel.off => KgColors.of(context).textMuted,
       };
 }

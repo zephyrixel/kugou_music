@@ -38,13 +38,13 @@ class HomeScreen extends ConsumerWidget {
               url: songs.firstOrNull?.artworkUrl,
               cacheId: 'song:${songs.firstOrNull?.id ?? 'daily'}',
               opacity: 0.65,
-              overlayGradient: const LinearGradient(
+              overlayGradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
                   Color(0x50101012),
                   Color(0xA0101012),
-                  KgColors.background,
+                  KgColors.of(context).background,
                 ],
                 stops: [0, 0.45, 1],
               ),

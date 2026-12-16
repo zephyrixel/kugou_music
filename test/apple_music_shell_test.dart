@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kgmusic/app/app_shell.dart';
+import 'package:kgmusic/app/delegated_transition_page.dart';
+import 'package:kgmusic/app/music_destination.dart';
+import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/features/player/mini_player.dart';
+import 'package:kgmusic/features/player/player_screen.dart';
+
+import 'support/ui_app_harness.dart';
+
+void main() {
+  testWidgets('all five destinations keep one persistent playback surface', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final harness = await UiAppHarness.create();
+    addTearDown(harness.dispose);
+    await tester.pumpWidget(harness.app());
+    await tester.pumpAndSettle();
+    final player = tester.state(find.byType(MiniPlayer));
+    final item = harness.handler.mediaItem.value;
+    for (final tab in MusicDestination.values) {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MusicTabBar),
+          matching: find.text(tab.label),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(harness.router.routerDelegate.state.uri.path, tab.path);
+      expect(tester.state(find.byType(MiniPlayer)), same(player));
+      expect(harness.handler.mediaItem.value, same(item));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('gesture can take over before the player entrance settles', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final harness = await UiAppHarness.create();
+    addTearDown(harness.dispose);
+    await tester.pumpWidget(harness.app(reduceMotion: false));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mini-player-open')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 115));
+    final grab = find.byType(PlayerDismissRegion).first;
+    final before = tester.getCenter(grab);
+    final gesture = await tester.startGesture(before);
+    await gesture.moveBy(const Offset(0, 20));
+    await gesture.moveBy(const Offset(0, 36));
+    await tester.pump();
+    expect(tester.getCenter(grab).dy, greaterThan(before.dy));
+    await gesture.cancel();
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('收起播放器'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reduced transparency preserves controls without a backdrop', (
+    tester,
+  ) async {
+    Future<void> render(bool solid) => tester.pumpWidget(
+      MaterialApp(
+        home: KgGlassSettings(
+          solid: solid,
+          child: Center(
+            child: KgGlass(
+              child: TextButton(onPressed: () {}, child: const Text('操作')),
+            ),
+          ),
+        ),
+      ),
+    );
+    await render(false);
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    await render(true);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.text('操作').hitTestable(), findsOneWidget);
+  });
+}

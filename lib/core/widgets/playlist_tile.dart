@@ -54,7 +54,9 @@ class PlaylistTile extends StatelessWidget {
           fontSize: 16,
           height: 1.4,
           fontWeight: FontWeight.w500,
-          color: enabled ? KgColors.textPrimary : KgColors.disabled,
+          color: enabled
+              ? KgColors.of(context).textPrimary
+              : KgColors.of(context).disabled,
         ),
       ),
       subtitle: subtitle == null && badge == null
@@ -66,13 +68,17 @@ class PlaylistTile extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 height: 1.4,
-                color: enabled ? KgColors.textMuted : KgColors.disabled,
+                color: enabled
+                    ? KgColors.of(context).textMuted
+                    : KgColors.of(context).disabled,
               ),
             ),
       trailing: Icon(
         Icons.chevron_right_rounded,
         size: 20,
-        color: enabled ? KgColors.textMuted : KgColors.disabled,
+        color: enabled
+            ? KgColors.of(context).textMuted
+            : KgColors.of(context).disabled,
       ),
     ),
   );

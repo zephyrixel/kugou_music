@@ -40,10 +40,10 @@ class PlayerQualitySelector extends StatelessWidget {
                           ? Icons.check_circle_rounded
                           : Icons.radio_button_unchecked_rounded,
                       color: !quality.isAvailableFor(song)
-                          ? KgColors.disabled
+                          ? KgColors.of(context).disabled
                           : state.requested == quality
-                          ? KgColors.accent
-                          : KgColors.textMuted,
+                          ? KgColors.of(context).accent
+                          : KgColors.of(context).textMuted,
                     ),
                     const SizedBox(width: 8),
                     Flexible(child: Text(quality.label)),
@@ -56,9 +56,9 @@ class PlayerQualitySelector extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: KgColors.borderSubtle,
+            color: KgColors.of(context).borderSubtle,
             borderRadius: BorderRadius.circular(KgRadii.pill),
-            border: Border.all(color: KgColors.borderSubtle),
+            border: Border.all(color: KgColors.of(context).borderSubtle),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

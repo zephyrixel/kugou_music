@@ -50,7 +50,10 @@ class KgLoadingView extends StatelessWidget {
           ),
           if (label != null) ...[
             const SizedBox(height: KgSpacing.sm),
-            Text(label!, style: const TextStyle(color: KgColors.textMuted)),
+            Text(
+              label!,
+              style: TextStyle(color: KgColors.of(context).textMuted),
+            ),
           ],
         ],
       ),
@@ -77,7 +80,7 @@ class KgSkeleton extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: KgColors.elevatedHigh.withValues(alpha: 0.6),
+        color: KgColors.of(context).elevatedHigh.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(radius),
       ),
     ),
@@ -207,7 +210,7 @@ class KgEmptyView extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: KgColors.textMuted),
+              style: TextStyle(color: KgColors.of(context).textMuted),
             ),
             if (action != null) ...[const SizedBox(height: 18), action!],
           ],
@@ -227,9 +230,9 @@ class _StatusIcon extends StatelessWidget {
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       gradient: KgGradients.warm,
-      border: Border.all(color: KgColors.borderSubtle),
+      border: Border.all(color: KgColors.of(context).borderSubtle),
     ),
-    child: Icon(icon, color: KgColors.accentSecondary, size: 32),
+    child: Icon(icon, color: KgColors.of(context).accentSecondary, size: 32),
   );
 }
 
@@ -268,8 +271,8 @@ void showAppMessage(BuildContext context, String message) {
     context,
     message: message,
     icon: Icons.info_outline_rounded,
-    backgroundColor: KgColors.elevatedHigh,
-    foregroundColor: KgColors.textPrimary,
+    backgroundColor: KgColors.of(context).elevatedHigh,
+    foregroundColor: KgColors.of(context).textPrimary,
   );
 }
 

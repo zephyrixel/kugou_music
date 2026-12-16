@@ -92,11 +92,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
     return Scaffold(
       body: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: RadialGradient(
             center: Alignment(-0.8, -0.9),
             radius: 1.3,
-            colors: [Color(0xFF28241F), KgColors.background],
+            colors: [Color(0xFF28241F), KgColors.of(context).background],
           ),
         ),
         child: SafeArea(
@@ -113,12 +113,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   32,
                 ),
                 children: [
-                  const Align(
+                  Align(
                     alignment: Alignment.centerLeft,
                     child: Icon(
                       Icons.graphic_eq_rounded,
                       size: 40,
-                      color: KgColors.accent,
+                      color: KgColors.of(context).accent,
                     ),
                   ),
                   const SizedBox(height: 28),
@@ -127,9 +127,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     style: Theme.of(context).textTheme.headlineLarge,
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     '使用酷狗账号的手机号登录',
-                    style: TextStyle(color: KgColors.textMuted),
+                    style: TextStyle(color: KgColors.of(context).textMuted),
                   ),
                   const SizedBox(height: 36),
                   TextField(
@@ -180,7 +180,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             padding: const EdgeInsets.only(top: 16),
                             child: Text(
                               auth.message!,
-                              style: const TextStyle(color: KgColors.warning),
+                              style: TextStyle(
+                                color: KgColors.of(context).warning,
+                              ),
                             ),
                           ),
                   ),
@@ -191,12 +193,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       minimumSize: const Size.fromHeight(56),
                     ),
                     child: auth.status == AuthStatus.signingIn
-                        ? const Row(
+                        ? Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               KgBusyIndicator(
                                 size: 20,
-                                color: KgColors.onAccent,
+                                color: KgColors.of(context).onAccent,
                               ),
                               SizedBox(width: 10),
                               Text('正在登录'),

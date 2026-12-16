@@ -35,7 +35,7 @@ class LibraryHeader extends ConsumerWidget {
               profile?.displayName ?? '账号与会员',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: KgColors.textMuted),
+              style: TextStyle(color: KgColors.of(context).textMuted),
             ),
             onTap: () => context.push('/account'),
           ),
@@ -70,7 +70,7 @@ class LibraryCollectionCard extends StatelessWidget {
     gradient: KgGradients.warm,
     child: Row(
       children: [
-        Icon(icon, color: KgColors.accentSecondary, size: 24),
+        Icon(icon, color: KgColors.of(context).accentSecondary, size: 24),
         const SizedBox(width: 12),
         Expanded(
           child: Column(

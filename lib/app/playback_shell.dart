@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
@@ -26,11 +27,9 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell> {
   double _playerHeight = 68;
   bool _measurementPending = false;
 
-  bool get _hasNavigation =>
-      widget.location == '/' ||
-      widget.location == '/search' ||
-      widget.location == '/library' ||
-      widget.location.startsWith('/library/');
+  bool get _hasNavigation => MusicDestination.values.any(
+    (destination) => destination.matches(widget.location),
+  );
 
   void _measurePlayer() {
     if (_measurementPending) return;
@@ -58,7 +57,7 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell> {
             ? KgNavigation.railWidthOf(context) + 1
             : 0.0;
         final navigationHeight = !wide && _hasNavigation
-            ? KgNavigation.barHeight
+            ? KgNavigation.barHeightOf(context)
             : 0.0;
         final safeArea = MediaQuery.viewPaddingOf(context);
         return StreamBuilder<MediaItem?>(
@@ -98,7 +97,7 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell> {
                               constraints.maxWidth -
                                   safeArea.horizontal -
                                   railWidth -
-                                  24,
+                                  32,
                             ),
                           ),
                           child:
@@ -118,13 +117,11 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell> {
                                     ),
                                     curve: KgMotion.standard,
                                     child: MiniPlayer(key: _playerKey),
-                                    builder: (context, value, child) => Opacity(
-                                      opacity: value,
-                                      child: Transform.translate(
-                                        offset: Offset(0, 8 * (1 - value)),
-                                        child: child,
-                                      ),
-                                    ),
+                                    builder: (context, value, child) =>
+                                        Transform.translate(
+                                          offset: Offset(0, 8 * (1 - value)),
+                                          child: child,
+                                        ),
                                   ),
                                 ),
                               ),

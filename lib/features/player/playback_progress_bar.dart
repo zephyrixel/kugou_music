@@ -123,7 +123,7 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
                           fontSize: 12,
                           fontFeatures: const [FontFeature.tabularFigures()],
                           color: _dragging
-                              ? KgColors.accent
+                              ? KgColors.of(context).accent
                               : Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),

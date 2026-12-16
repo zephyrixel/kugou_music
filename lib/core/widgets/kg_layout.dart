@@ -35,7 +35,7 @@ class KgPageHeader extends StatelessWidget {
                 subtitleWidget ??
                     Text(
                       subtitle!,
-                      style: const TextStyle(color: KgColors.textMuted),
+                      style: TextStyle(color: KgColors.of(context).textMuted),
                     ),
               ],
             ],
@@ -71,7 +71,10 @@ class KgSectionHeader extends StatelessWidget {
               const SizedBox(height: 3),
               Text(
                 subtitle!,
-                style: const TextStyle(color: KgColors.textMuted, fontSize: 13),
+                style: TextStyle(
+                  color: KgColors.of(context).textMuted,
+                  fontSize: 13,
+                ),
               ),
             ],
           ],
@@ -87,23 +90,23 @@ class KgSurface extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(KgSpacing.lg),
-    this.color = KgColors.surface,
+    this.color,
     this.radius = KgRadii.large,
     this.gradient = KgGradients.surface,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final Color color;
+  final Color? color;
   final double radius;
   final Gradient? gradient;
 
   @override
   Widget build(BuildContext context) => Material(
-    color: color,
+    color: color ?? KgColors.of(context).surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
-      side: const BorderSide(color: KgColors.borderSubtle),
+      side: BorderSide(color: KgColors.of(context).borderSubtle),
     ),
     clipBehavior: Clip.antiAlias,
     child: Ink(
@@ -143,10 +146,10 @@ class _KgInteractiveSurfaceState extends State<KgInteractiveSurface> {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: KgColors.surface,
+    color: KgColors.of(context).surface,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(KgRadii.large),
-      side: const BorderSide(color: KgColors.borderSubtle),
+      side: BorderSide(color: KgColors.of(context).borderSubtle),
     ),
     clipBehavior: Clip.antiAlias,
     child: InkWell(

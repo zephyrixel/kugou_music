@@ -56,11 +56,12 @@ class _KgMusicAppState extends ConsumerState<KgMusicApp> {
     title: 'KGMusic',
     debugShowCheckedModeBanner: false,
     theme: buildKgTheme(),
+    darkTheme: buildKgTheme(brightness: Brightness.dark),
     scaffoldMessengerKey: _scaffoldMessengerKey,
     routerConfig: _router,
     builder: (context, child) {
       final content = AnnotatedRegion<SystemUiOverlayStyle>(
-        value: kgSystemUiOverlayStyle,
+        value: kgSystemUiOverlayFor(Theme.of(context).brightness),
         child: AppErrorListener(
           bus: ref.watch(appErrorBusProvider),
           messengerKey: _scaffoldMessengerKey,

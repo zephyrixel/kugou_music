@@ -5,7 +5,7 @@ const kgMusicAudioServiceConfig = AudioServiceConfig(
   androidNotificationChannelId: 'com.zephyrixel.kgmusic.playback',
   androidNotificationChannelName: 'KGMusic 播放',
   androidNotificationChannelDescription: '显示当前歌曲并提供后台播放控制',
-  notificationColor: KgColors.accent,
+  notificationColor: KgColors.brand,
   androidNotificationIcon: 'drawable/ic_stat_kgmusic',
   androidShowNotificationBadge: false,
   androidNotificationClickStartsActivity: true,

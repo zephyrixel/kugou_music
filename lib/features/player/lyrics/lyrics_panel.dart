@@ -283,7 +283,9 @@ class _LyricLineTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: active ? Colors.white70 : KgColors.textMuted,
+                    color: active
+                        ? Colors.white70
+                        : KgColors.of(context).textMuted,
                     fontSize: 13,
                   ),
                 ),
@@ -310,7 +312,7 @@ class _PrimaryLyricText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final baseStyle = TextStyle(
-      color: active ? Colors.white : KgColors.textMuted,
+      color: active ? Colors.white : KgColors.of(context).textMuted,
       fontSize: 20,
       fontWeight: active ? FontWeight.w600 : FontWeight.w400,
       height: 1.25,
@@ -318,7 +320,9 @@ class _PrimaryLyricText extends StatelessWidget {
     if (!active || line.words.isEmpty) {
       return AnimatedDefaultTextStyle(
         duration: KgMotion.resolve(context, KgMotion.fast),
-        style: active ? baseStyle.copyWith(color: KgColors.accent) : baseStyle,
+        style: active
+            ? baseStyle.copyWith(color: KgColors.of(context).accent)
+            : baseStyle,
         child: Text(
           line.text,
           maxLines: 2,
@@ -334,7 +338,9 @@ class _PrimaryLyricText extends StatelessWidget {
             TextSpan(
               text: line.words[index].text,
               style: baseStyle.copyWith(
-                color: index < playedWords ? KgColors.accent : Colors.white70,
+                color: index < playedWords
+                    ? KgColors.of(context).accent
+                    : Colors.white70,
               ),
             ),
         ],
@@ -364,9 +370,9 @@ class _LyricsMessage extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 34, color: KgColors.textMuted),
+        Icon(icon, size: 34, color: KgColors.of(context).textMuted),
         const SizedBox(height: 10),
-        Text(title, style: const TextStyle(color: KgColors.textMuted)),
+        Text(title, style: TextStyle(color: KgColors.of(context).textMuted)),
         if (actionLabel != null) ...[
           const SizedBox(height: 12),
           TextButton(onPressed: onAction, child: Text(actionLabel!)),

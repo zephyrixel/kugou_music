@@ -51,7 +51,7 @@ class _PlayerQueueSheet extends StatelessWidget {
                       return Transform.scale(
                         scale: 1 + 0.015 * lift,
                         child: Material(
-                          color: KgColors.elevatedHigh,
+                          color: KgColors.of(context).elevatedHigh,
                           elevation: 8 * lift,
                           shadowColor: Colors.black38,
                           borderRadius: BorderRadius.circular(KgRadii.medium),
@@ -120,7 +120,7 @@ class _QueueHeader extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     '${state.songs.length}${state.origin.totalCount == null ? '' : ' / ${state.origin.totalCount}'} 首 · ${state.order.label}',
-                    style: const TextStyle(color: KgColors.textMuted),
+                    style: TextStyle(color: KgColors.of(context).textMuted),
                   ),
                 ],
               ),
@@ -142,8 +142,8 @@ class _QueueHeader extends StatelessWidget {
                                 ? Icons.radio_button_checked_rounded
                                 : Icons.radio_button_unchecked_rounded,
                             color: order == state.order
-                                ? KgColors.accent
-                                : KgColors.textMuted,
+                                ? KgColors.of(context).accent
+                                : KgColors.of(context).textMuted,
                           ),
                           const SizedBox(width: 10),
                           Flexible(child: Text(order.label)),
@@ -172,7 +172,10 @@ class _QueueHeader extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               '更多歌曲加载失败，请稍后重试',
-              style: const TextStyle(color: KgColors.warning, fontSize: 12),
+              style: TextStyle(
+                color: KgColors.of(context).warning,
+                fontSize: 12,
+              ),
             ),
           ),
       ],
@@ -209,7 +212,7 @@ class _QueueSongRow extends StatelessWidget {
               child: Icon(
                 playing ? Icons.graphic_eq_rounded : Icons.pause_rounded,
                 size: 22,
-                color: KgColors.accent,
+                color: KgColors.of(context).accent,
               ),
             )
           : IconButton(

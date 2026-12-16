@@ -2,16 +2,16 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/app/player_navigation.dart';
-import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
-import 'package:kgmusic/core/widgets/artwork_backdrop.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/player/player_queue_sheet.dart';
 import 'package:kgmusic/features/player/player_transport_state.dart';
+import 'package:kgmusic/features/player/track_swipe.dart';
 
 class MiniPlayer extends ConsumerWidget {
   const MiniPlayer({super.key});
@@ -25,106 +25,65 @@ class MiniPlayer extends ConsumerWidget {
       builder: (context, snapshot) {
         final item = snapshot.data;
         if (item == null) return const SizedBox.shrink();
-        final shape = RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(KgRadii.hero),
-          side: const BorderSide(color: KgColors.borderHighlight),
-        );
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(KgRadii.hero),
-            boxShadow: KgShadows.floating,
-          ),
-          child: Material(
-            color: KgColors.elevated,
-            shape: shape,
-            clipBehavior: Clip.antiAlias,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: ArtworkBackdrop(
-                      url: item.artUri?.toString(),
-                      cacheId: 'song:${item.id}',
-                      opacity: 0.48,
-                      scrim: 0.60,
-                      blurSigma: 20,
+        final hasTracks = handler.songs.isNotEmpty;
+        return KgGlass(
+          clear: true,
+          child: Stack(
+            alignment: Alignment.centerRight,
+            children: [
+              ExcludeSemantics(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 54),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 110, 6),
+                    child: _MiniTrackInfo(item: item),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: TrackSwipe(
+                  onPrevious: handler.skipToPrevious,
+                  onNext: handler.skipToNext,
+                  child: Semantics(
+                    button: true,
+                    label: '打开播放器，${item.title}，${item.artist ?? '未知歌手'}',
+                    child: InkWell(
+                      key: const ValueKey('mini-player-open'),
+                      customBorder: const StadiumBorder(),
+                      onTap: () => openPlayer(GoRouter.of(context)),
                     ),
                   ),
                 ),
-                const Positioned.fill(
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(gradient: KgGradients.surface),
+              ),
+              Positioned(
+                right: 8,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox.square(
+                      dimension: 48,
+                      child: _MiniTransport(handler: handler),
                     ),
-                  ),
-                ),
-                ExcludeSemantics(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 68),
-                        child: Padding(
-                          // Reserve two independent 48dp buttons and the
-                          // trailing inset, without splitting the tap surface.
-                          padding: const EdgeInsets.fromLTRB(12, 10, 104, 10),
-                          child: _MiniTrackInfo(item: item),
+                    Semantics(
+                      hint: '长按打开播放队列',
+                      child: SizedBox.square(
+                        dimension: 48,
+                        child: IconButton(
+                          tooltip: '下一首',
+                          onPressed: hasTracks ? handler.skipToNext : null,
+                          onLongPress: () =>
+                              showPlayerQueueSheet(context, handler),
+                          icon: const Icon(
+                            Icons.fast_forward_rounded,
+                            size: 24,
+                          ),
                         ),
                       ),
-                      _MiniProgress(handler: handler),
-                    ],
-                  ),
-                ),
-                // Paint ink above artwork and progress. Buttons are siblings
-                // of the opening surface, so their gestures never open it.
-                Positioned.fill(
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: Semantics(
-                            button: true,
-                            label:
-                                '打开播放器，${item.title}，${item.artist ?? '未知歌手'}',
-                            child: InkWell(
-                              key: const ValueKey('mini-player-open'),
-                              customBorder: shape,
-                              onTap: () => openPlayer(GoRouter.of(context)),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          top: 0,
-                          bottom: 2,
-                          right: 4,
-                          child: Row(
-                            children: [
-                              SizedBox.square(
-                                dimension: 48,
-                                child: _MiniTransport(handler: handler),
-                              ),
-                              SizedBox.square(
-                                dimension: 48,
-                                child: IconButton(
-                                  tooltip: '播放队列',
-                                  onPressed: () =>
-                                      showPlayerQueueSheet(context, handler),
-                                  icon: const Icon(
-                                    Icons.queue_music_rounded,
-                                    size: 22,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },
@@ -145,7 +104,6 @@ class _MiniTrackInfo extends StatelessWidget {
         createRectTween: (begin, end) =>
             MaterialRectCenterArcTween(begin: begin, end: end),
         child: AnimatedSwitcher(
-          // Preserve the tight Hero flight bounds in both directions.
           layoutBuilder: (child, previous) => Stack(
             fit: StackFit.passthrough,
             alignment: Alignment.center,
@@ -156,14 +114,19 @@ class _MiniTrackInfo extends StatelessWidget {
             key: ValueKey(item.id),
             url: item.artUri?.toString(),
             cacheId: 'song:${item.id}',
-            size: 44,
+            size: 34,
+            radius: 7,
           ),
         ),
       ),
-      const SizedBox(width: 12),
+      const SizedBox(width: 9),
       Expanded(
         child: AnimatedSwitcher(
           duration: KgMotion.resolve(context, KgMotion.medium),
+          layoutBuilder: (child, previous) => Stack(
+            alignment: Alignment.centerLeft,
+            children: [...previous, ?child],
+          ),
           child: Column(
             key: ValueKey(item.id),
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,14 +138,9 @@ class _MiniTrackInfo extends StatelessWidget {
                   item.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    height: 1.4,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),
-              const SizedBox(height: 2),
               Text(
                 item.artist ?? '未知歌手',
                 maxLines: 1,
@@ -213,7 +171,7 @@ class _MiniTransport extends StatelessWidget {
         tooltip: transport.actionLabel,
         onPressed: transport.pauseAction ? handler.pause : handler.play,
         icon: transport.buffering
-            ? const KgBusyIndicator(size: 20)
+            ? const KgBusyIndicator(size: 18)
             : AnimatedSwitcher(
                 duration: KgMotion.resolve(context, KgMotion.fast),
                 child: Icon(
@@ -226,71 +184,5 @@ class _MiniTransport extends StatelessWidget {
               ),
       );
     },
-  );
-}
-
-/// The floating player survives navigation between content screens, and
-/// `positionStream` ticks up to 62 Hz on short previews. A 2px bar cannot show
-/// more than whole percent steps, so collapse to that before rebuilding.
-class _MiniProgress extends StatelessWidget {
-  const _MiniProgress({required this.handler});
-
-  final MusicAudioHandler handler;
-
-  @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: StreamBuilder<Duration?>(
-      stream: handler.durationStream,
-      initialData: handler.mediaItem.value?.duration,
-      builder: (context, durationSnapshot) {
-        final duration = durationSnapshot.data?.inMilliseconds ?? 0;
-        if (duration <= 0) {
-          return const _MiniProgressBars(value: 0, buffered: 0);
-        }
-        return StreamBuilder<int>(
-          stream: handler.playbackState
-              .map((state) => _percent(state.bufferedPosition, duration))
-              .distinct(),
-          builder: (context, bufferedSnapshot) => StreamBuilder<int>(
-            initialData: _percent(handler.position, duration),
-            stream: handler.positionStream
-                .map((position) => _percent(position, duration))
-                .distinct(),
-            builder: (context, positionSnapshot) => _MiniProgressBars(
-              value: (positionSnapshot.data ?? 0) / 100,
-              buffered: (bufferedSnapshot.data ?? 0) / 100,
-            ),
-          ),
-        );
-      },
-    ),
-  );
-
-  static int _percent(Duration position, int durationMs) =>
-      (position.inMilliseconds * 100 / durationMs).clamp(0, 100).round();
-}
-
-class _MiniProgressBars extends StatelessWidget {
-  const _MiniProgressBars({required this.value, required this.buffered});
-
-  final double value;
-  final double buffered;
-
-  @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      LinearProgressIndicator(
-        value: buffered,
-        minHeight: 2,
-        backgroundColor: KgColors.divider,
-        color: Colors.white30,
-      ),
-      LinearProgressIndicator(
-        value: value,
-        minHeight: 2,
-        backgroundColor: Colors.transparent,
-        color: KgColors.accent,
-      ),
-    ],
   );
 }

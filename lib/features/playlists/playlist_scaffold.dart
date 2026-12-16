@@ -81,13 +81,13 @@ class PlaylistSongsView extends ConsumerWidget {
               url: artwork,
               cacheId: cacheId,
               opacity: 0.78,
-              overlayGradient: const LinearGradient(
+              overlayGradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
                   Color(0x55101012),
                   Color(0x99101012),
-                  KgColors.background,
+                  KgColors.of(context).background,
                 ],
                 stops: [0, 0.4, 1],
               ),
@@ -104,7 +104,7 @@ class PlaylistSongsView extends ConsumerWidget {
                 SliverLayoutBuilder(
                   builder: (context, constraints) => SliverAppBar(
                     pinned: true,
-                    backgroundColor: KgColors.background.withValues(
+                    backgroundColor: KgColors.of(context).background.withValues(
                       alpha: (constraints.scrollOffset / 120).clamp(0, 1),
                     ),
                     actions: appBarActions,
@@ -120,11 +120,14 @@ class PlaylistSongsView extends ConsumerWidget {
                 ),
                 SliverToBoxAdapter(
                   child: DecoratedBox(
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Colors.transparent, KgColors.background],
+                        colors: [
+                          Colors.transparent,
+                          KgColors.of(context).background,
+                        ],
                       ),
                     ),
                     child: PlaylistHeader(
@@ -171,7 +174,9 @@ class PlaylistSongsView extends ConsumerWidget {
                   )
                 else
                   DecoratedSliver(
-                    decoration: const BoxDecoration(color: KgColors.background),
+                    decoration: BoxDecoration(
+                      color: KgColors.of(context).background,
+                    ),
                     sliver: SliverList.builder(
                       itemCount: songs.length,
                       itemBuilder: (context, index) {
@@ -228,7 +233,7 @@ class _PlaylistControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: KgColors.background,
+    color: KgColors.of(context).background,
     child: Padding(
       padding: const EdgeInsets.fromLTRB(KgSpacing.lg, 8, KgSpacing.lg, 12),
       child: Wrap(

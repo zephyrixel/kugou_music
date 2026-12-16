@@ -46,22 +46,26 @@ class SongArtwork extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [KgColors.elevatedHigh, KgColors.surface],
+          colors: [
+            KgColors.of(context).elevatedHigh,
+            KgColors.of(context).surface,
+          ],
         ),
       ),
       child: Icon(
         placeholderIcon,
         size: (size * 0.36).clamp(16, 40),
-        color: KgColors.textMuted,
+        color: KgColors.of(context).textMuted,
       ),
     );
     final localUri = Uri.tryParse(url ?? '');
     if (localUri?.scheme == 'file') {
       final file = File.fromUri(localUri!);
       return _frame(
+        context,
         Image.file(
           file,
           width: size,
@@ -75,13 +79,14 @@ class SongArtwork extends StatelessWidget {
         ),
       );
     }
-    if (imageUrl == null) return _frame(placeholder);
+    if (imageUrl == null) return _frame(context, placeholder);
     final cacheKey = ArtworkCacheService.instance.cacheKey(
       url: imageUrl,
       cacheId: cacheId,
       pixelSize: pixelSize,
     );
     return _frame(
+      context,
       CachedNetworkImage(
         key: ValueKey(cacheKey),
         imageUrl: imageUrl,
@@ -102,11 +107,11 @@ class SongArtwork extends StatelessWidget {
     );
   }
 
-  Widget _frame(Widget child) => DecoratedBox(
+  Widget _frame(BuildContext context, Widget child) => DecoratedBox(
     position: DecorationPosition.foreground,
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: KgColors.borderSubtle),
+      border: Border.all(color: KgColors.of(context).borderSubtle),
     ),
     child: ClipRRect(borderRadius: BorderRadius.circular(radius), child: child),
   );

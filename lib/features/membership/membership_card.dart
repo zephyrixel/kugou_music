@@ -70,14 +70,14 @@ class MembershipCard extends ConsumerWidget {
                             width: 44,
                             height: 44,
                             decoration: BoxDecoration(
-                              color: KgColors.accentSoft,
+                              color: KgColors.of(context).accentSoft,
                               borderRadius: BorderRadius.circular(
                                 KgRadii.medium,
                               ),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.workspace_premium_rounded,
-                              color: KgColors.accent,
+                              color: KgColors.of(context).accent,
                             ),
                           ),
                           const SizedBox(width: KgSpacing.sm),
@@ -94,8 +94,8 @@ class MembershipCard extends ConsumerWidget {
                                 const SizedBox(height: KgSpacing.xxs),
                                 Text(
                                   summary.statusLabel,
-                                  style: const TextStyle(
-                                    color: KgColors.textMuted,
+                                  style: TextStyle(
+                                    color: KgColors.of(context).textMuted,
                                   ),
                                 ),
                               ],
@@ -137,8 +137,8 @@ class MembershipCard extends ConsumerWidget {
                           item.endTime == null
                               ? '有效'
                               : formatVipDate(item.endTime!),
-                          style: const TextStyle(
-                            color: KgColors.textMuted,
+                          style: TextStyle(
+                            color: KgColors.of(context).textMuted,
                             fontSize: 13,
                           ),
                         ),
@@ -164,13 +164,13 @@ class _MemberTag extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
     decoration: BoxDecoration(
-      color: KgColors.accent.withValues(alpha: 0.12),
+      color: KgColors.of(context).accent.withValues(alpha: 0.12),
       borderRadius: BorderRadius.circular(8),
     ),
     child: Text(
       label,
-      style: const TextStyle(
-        color: KgColors.accent,
+      style: TextStyle(
+        color: KgColors.of(context).accent,
         fontSize: 11,
         fontWeight: FontWeight.w700,
       ),

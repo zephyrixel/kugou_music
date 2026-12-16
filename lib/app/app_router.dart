@@ -6,6 +6,7 @@ import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/app/playback_shell.dart';
 import 'package:kgmusic/app/delegated_transition_page.dart';
 import 'package:kgmusic/app/navigation_focus_policy.dart';
+import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/features/account/account_screen.dart';
 import 'package:kgmusic/features/auth/auth_controller.dart';
@@ -13,6 +14,7 @@ import 'package:kgmusic/features/auth/auth_route_policy.dart';
 import 'package:kgmusic/features/auth/launch_placeholder.dart';
 import 'package:kgmusic/features/auth/login_screen.dart';
 import 'package:kgmusic/features/home/home_screen.dart';
+import 'package:kgmusic/features/home/discover_screen.dart';
 import 'package:kgmusic/features/library/library_collection_screen.dart';
 import 'package:kgmusic/features/library/library_screen.dart';
 import 'package:kgmusic/features/logging/log_settings_screen.dart';
@@ -60,52 +62,56 @@ GoRouter createAppRouter(AuthController auth) => GoRouter(
                 children: children,
               ),
           branches: [
-            StatefulShellBranch(
-              observers: [KeyboardDismissNavigatorObserver()],
-              routes: [
-                GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
-              ],
-            ),
-            StatefulShellBranch(
-              observers: [KeyboardDismissNavigatorObserver()],
-              routes: [
-                GoRoute(
-                  path: '/search',
-                  builder: (_, _) => const SearchScreen(),
-                ),
-              ],
-            ),
-            StatefulShellBranch(
-              observers: [KeyboardDismissNavigatorObserver()],
-              routes: [
-                GoRoute(
-                  path: '/library',
-                  builder: (_, _) => const LibraryScreen(),
-                  routes: [
-                    GoRoute(
-                      path: 'favorites',
-                      pageBuilder: (context, state) => _contentPage(
-                        context: context,
-                        state: state,
-                        child: const LibraryCollectionScreen(
-                          kind: LibraryCollectionKind.favorites,
-                        ),
-                      ),
+            for (final destination in MusicDestination.values)
+              StatefulShellBranch(
+                observers: [KeyboardDismissNavigatorObserver()],
+                routes: [
+                  switch (destination) {
+                    MusicDestination.home => GoRoute(
+                      path: destination.path,
+                      builder: (_, _) => const HomeScreen(),
                     ),
-                    GoRoute(
-                      path: 'history',
-                      pageBuilder: (context, state) => _contentPage(
-                        context: context,
-                        state: state,
-                        child: const LibraryCollectionScreen(
-                          kind: LibraryCollectionKind.history,
-                        ),
-                      ),
+                    MusicDestination.discover => GoRoute(
+                      path: destination.path,
+                      builder: (_, _) => const DiscoverScreen(),
                     ),
-                  ],
-                ),
-              ],
-            ),
+                    MusicDestination.radio => GoRoute(
+                      path: destination.path,
+                      builder: (_, _) => const RadioScreen(),
+                    ),
+                    MusicDestination.search => GoRoute(
+                      path: destination.path,
+                      builder: (_, _) => const SearchScreen(),
+                    ),
+                    MusicDestination.library => GoRoute(
+                      path: destination.path,
+                      builder: (_, _) => const LibraryScreen(),
+                      routes: [
+                        GoRoute(
+                          path: 'favorites',
+                          pageBuilder: (context, state) => _contentPage(
+                            context: context,
+                            state: state,
+                            child: const LibraryCollectionScreen(
+                              kind: LibraryCollectionKind.favorites,
+                            ),
+                          ),
+                        ),
+                        GoRoute(
+                          path: 'history',
+                          pageBuilder: (context, state) => _contentPage(
+                            context: context,
+                            state: state,
+                            child: const LibraryCollectionScreen(
+                              kind: LibraryCollectionKind.history,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  },
+                ],
+              ),
           ],
         ),
         GoRoute(

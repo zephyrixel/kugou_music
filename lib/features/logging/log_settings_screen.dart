@@ -98,7 +98,7 @@ class _LogSettingsScreenState extends ConsumerState<LogSettingsScreen> {
                       const SizedBox(height: 8),
                       Text(
                         '显示 ${entries.length} 条，页面最多读取最近 1000 条',
-                        style: const TextStyle(color: KgColors.textMuted),
+                        style: TextStyle(color: KgColors.of(context).textMuted),
                       ),
                     ],
                   ),

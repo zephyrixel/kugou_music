@@ -48,7 +48,10 @@ class PlaylistHeader extends StatelessWidget {
                 subtitle!,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: KgColors.textMuted, fontSize: 13),
+                style: TextStyle(
+                  color: KgColors.of(context).textMuted,
+                  fontSize: 13,
+                ),
               ),
             ],
             const SizedBox(height: 8),
@@ -96,9 +99,9 @@ class _PlaylistDescriptionState extends State<_PlaylistDescription> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      const style = TextStyle(
+      final style = TextStyle(
         fontSize: 13,
-        color: KgColors.textMuted,
+        color: KgColors.of(context).textMuted,
         height: 1.6,
       );
       final painter = TextPainter(
@@ -127,7 +130,7 @@ class _PlaylistDescriptionState extends State<_PlaylistDescription> {
               onPressed: () => setState(() => _expanded = !_expanded),
               style: TextButton.styleFrom(
                 padding: EdgeInsets.zero,
-                foregroundColor: KgColors.textMuted,
+                foregroundColor: KgColors.of(context).textMuted,
               ),
               child: Text(_expanded ? '收起简介' : '展开简介'),
             ),

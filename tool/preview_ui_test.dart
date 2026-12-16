@@ -211,7 +211,7 @@ void main() {
           await record(42);
           await tester.tap(find.byTooltip('收起播放器'));
           await record(36);
-          await tester.tap(find.byTooltip('播放队列'));
+          await tester.longPress(find.byTooltip('下一首'));
           await record(28);
           Navigator.of(
             tester.element(find.text('播放队列')),
@@ -247,7 +247,7 @@ void main() {
           await tester.pumpAndSettle();
         }
         {
-          await tester.tap(find.byTooltip('播放队列'));
+          await tester.longPress(find.byTooltip('下一首'));
           await capture('queue');
           Navigator.of(
             tester.element(find.text('播放队列')),

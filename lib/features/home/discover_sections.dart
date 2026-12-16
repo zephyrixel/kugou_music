@@ -68,15 +68,18 @@ class DailyRecommendationHero extends StatelessWidget {
                 : songs.isEmpty
                 ? '暂无推荐'
                 : '${songs.length} 首歌曲',
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: KgColors.textMuted),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: KgColors.of(context).textMuted,
+            ),
           ),
           const SizedBox(height: KgSpacing.lg),
           FilledButton.icon(
             onPressed: failed ? onRetry : onPlay,
             icon: loading
-                ? const KgBusyIndicator(size: 18, color: KgColors.onAccent)
+                ? KgBusyIndicator(
+                    size: 18,
+                    color: KgColors.of(context).onAccent,
+                  )
                 : Icon(
                     failed ? Icons.refresh_rounded : Icons.play_arrow_rounded,
                     size: 22,

@@ -48,9 +48,9 @@ class _MembershipActionsSheetState
             children: [
               Text('每日权益', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 '每天可领取一次，领取后可升级畅听权益。',
-                style: TextStyle(color: KgColors.textMuted),
+                style: TextStyle(color: KgColors.of(context).textMuted),
               ),
               const SizedBox(height: 18),
               _RecordStatus(controller: controller),
@@ -75,10 +75,13 @@ class _MembershipActionsSheetState
                 label: Text(controller.upgradedToday ? '今日已升级' : '升级畅听 VIP'),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 '请先领取当日会员权益，再进行畅听升级。',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: KgColors.textMuted, fontSize: 12),
+                style: TextStyle(
+                  color: KgColors.of(context).textMuted,
+                  fontSize: 12,
+                ),
               ),
             ],
           ),
@@ -163,17 +166,17 @@ class _RecordStatus extends StatelessWidget {
       );
     }
     if (controller.recordUnavailable) {
-      return const Text(
+      return Text(
         '本月领取记录暂时无法读取',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: KgColors.warning),
+        style: TextStyle(color: KgColors.of(context).warning),
       );
     }
     final count = controller.record?.claimedDays;
     return Text(
       count == null ? '本月领取情况以账号权益记录为准' : '本月已领取 $count 天',
-      style: const TextStyle(color: KgColors.textMuted),
+      style: TextStyle(color: KgColors.of(context).textMuted),
     );
   }
 }

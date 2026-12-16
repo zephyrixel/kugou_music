@@ -168,7 +168,7 @@ class _ResultsSummary extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
     child: Text(
       '找到 $count 个结果',
-      style: const TextStyle(color: KgColors.textMuted, fontSize: 13),
+      style: TextStyle(color: KgColors.of(context).textMuted, fontSize: 13),
     ),
   );
 }

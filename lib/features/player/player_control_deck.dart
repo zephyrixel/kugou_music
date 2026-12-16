@@ -151,8 +151,8 @@ class _TrackHeading extends StatelessWidget {
                 item.artist ?? '未知歌手',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: KgColors.textMuted,
+                style: TextStyle(
+                  color: KgColors.of(context).textMuted,
                   fontSize: 14,
                   height: 1.4,
                 ),

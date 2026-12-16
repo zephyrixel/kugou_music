@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/physics.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 
@@ -62,16 +63,21 @@ class PlayerDismissRegion extends StatelessWidget {
     final route = context
         .dependOnInheritedWidgetOfExactType<_PlayerRouteScope>()
         ?.route;
-    if (route == null) return child;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onVerticalDragStart: (_) =>
-          route.beginDrag(MediaQuery.sizeOf(context).height),
-      onVerticalDragUpdate: (details) => route.updateDrag(details.delta.dy),
-      onVerticalDragEnd: (details) =>
-          route.endDrag(details.primaryVelocity ?? 0),
-      onVerticalDragCancel: () => route.endDrag(0, cancelled: true),
-      child: child,
+    if (route == null || MediaQuery.disableAnimationsOf(context)) return child;
+    return Listener(
+      // DragGestureRecognizer reports onEnd for a pointer cancellation after
+      // accepting the arena. Treat a system/OS cancellation as a real cancel.
+      onPointerCancel: (_) => route.endDrag(0, cancelled: true),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: (_) =>
+            route.beginDrag(MediaQuery.sizeOf(context).height),
+        onVerticalDragUpdate: (details) => route.updateDrag(details.delta.dy),
+        onVerticalDragEnd: (details) =>
+            route.endDrag(details.primaryVelocity ?? 0),
+        onVerticalDragCancel: () => route.endDrag(0, cancelled: true),
+        child: child,
+      ),
     );
   }
 }
@@ -89,20 +95,44 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
   _PlayerPageRoute(super.page);
 
   double _dragExtent = 1;
+  double _dragStartProgress = 1;
+  double _dismissVelocity = 0;
   bool _dragging = false;
   NavigatorState? _gestureNavigator;
 
+  // The route, Hero and underlay now see the same progress. Applying another
+  // easing to the SlideTransition would jump when the finger took over.
+  @override
+  Simulation? createSimulation({required bool forward}) {
+    if (transitionDuration == Duration.zero) return null;
+    return _settle(
+      controller!.value,
+      forward ? 1 : 0,
+      forward ? 0 : _dismissVelocity,
+    );
+  }
+
   void beginDrag(double height) {
-    if (!isCurrent ||
-        controller!.isAnimating ||
-        _gestureNavigator != null ||
-        popDisposition != RoutePopDisposition.pop) {
+    if (!isCurrent || _dragging || popDisposition != RoutePopDisposition.pop) {
       return;
     }
     _dragExtent = height.clamp(1, double.infinity);
+    _dragStartProgress = controller!.value;
     _dragging = true;
-    _gestureNavigator = navigator;
-    _gestureNavigator!.didStartUserGesture();
+    controller!
+      ..removeStatusListener(_finishGesture)
+      // Complete the route's push Future if we interrupt its entrance.
+      ..stop(canceled: false);
+    if (_gestureNavigator == null) {
+      final progress = controller!.value;
+      // HeroController diverts a still-open push flight only when the route
+      // reports reverse. Establish direction without advancing a frame.
+      controller!
+        ..animateBackWith(_settle(progress, 0, 0))
+        ..stop(canceled: false);
+      _gestureNavigator = navigator;
+      _gestureNavigator!.didStartUserGesture();
+    }
   }
 
   void updateDrag(double delta) {
@@ -114,22 +144,40 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
   void endDrag(double velocity, {bool cancelled = false}) {
     if (!_dragging) return;
     _dragging = false;
-    final dismiss =
-        !cancelled &&
-        (velocity > 900 || (velocity >= -900 && controller!.value < 0.8));
+    final startingVelocity = cancelled ? 0.0 : -velocity / _dragExtent;
+    final progress = controller!.value;
+    final projected = progress + startingVelocity * 0.13;
     controller!.addStatusListener(_finishGesture);
-    if (dismiss && isCurrent) {
+    if (!cancelled && _dragStartProgress - projected > 0.21 && isCurrent) {
+      _dismissVelocity = startingVelocity;
       navigator!.pop();
-    } else {
-      controller!.animateTo(
-        1,
-        duration: MediaQuery.disableAnimationsOf(navigator!.context)
-            ? Duration.zero
-            : KgMotion.medium,
-        curve: KgMotion.standard,
-      );
+    } else if (progress < 1) {
+      controller!.animateWith(_settle(progress, 1, startingVelocity));
     }
     if (!controller!.isAnimating) _stopGesture();
+  }
+
+  static SpringSimulation _settle(
+    double value,
+    double target,
+    double velocity,
+  ) {
+    const angularRate = 23.0;
+    // A critically damped return stays on the same side of the target.
+    // Bound velocity by remaining distance so it doesn't overshoot near rest.
+    final distance = target - value;
+    final speed = (angularRate * distance.abs()).clamp(0.0, 7.0);
+    return SpringSimulation(
+      SpringDescription.withDampingRatio(
+        mass: 1,
+        stiffness: angularRate * angularRate,
+      ),
+      value,
+      target,
+      velocity.clamp(-speed, speed),
+      tolerance: const Tolerance(distance: 0.0005, velocity: 0.01),
+      snapToEnd: true,
+    );
   }
 
   void _finishGesture(AnimationStatus status) {
@@ -170,26 +218,21 @@ Widget _buildPlayerTransition(
   Widget child,
 ) {
   if (MediaQuery.disableAnimationsOf(context)) return child;
-  final navigator = Navigator.of(context);
-  return ListenableBuilder(
-    listenable: navigator.userGestureInProgressNotifier,
-    child: child,
-    builder: (context, child) {
-      final progress = animation.drive(
-        CurveTween(
-          curve: navigator.userGestureInProgress
-              ? Curves.linear
-              : KgMotion.standard,
+  return SlideTransition(
+    position: Tween(
+      begin: const Offset(0, 1),
+      end: Offset.zero,
+    ).animate(animation),
+    child: AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) => ClipRRect(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(26 * (1 - animation.value)),
         ),
-      );
-      return SlideTransition(
-        position: Tween(
-          begin: const Offset(0, 1),
-          end: Offset.zero,
-        ).animate(progress),
         child: child,
-      );
-    },
+      ),
+    ),
   );
 }
 

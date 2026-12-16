@@ -80,8 +80,10 @@ class ArtworkBackdrop extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      KgColors.background.withValues(alpha: scrim * 0.62),
-                      KgColors.background.withValues(alpha: scrim),
+                      KgColors.of(
+                        context,
+                      ).background.withValues(alpha: scrim * 0.62),
+                      KgColors.of(context).background.withValues(alpha: scrim),
                     ],
                   ),
             ),

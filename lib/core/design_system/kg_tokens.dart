@@ -73,7 +73,13 @@ abstract final class KgBreakpoints {
 }
 
 abstract final class KgNavigation {
-  static const barHeight = 64.0;
+  static const bottomGap = 6.0;
+
+  static double contentHeightOf(BuildContext context) =>
+      49 + (MediaQuery.textScalerOf(context).scale(10) - 10).clamp(0, 14);
+
+  static double barHeightOf(BuildContext context) =>
+      contentHeightOf(context) + 8 + bottomGap;
 
   static double railWidthOf(BuildContext context) =>
       (MediaQuery.textScalerOf(context).scale(12) * 2 + 32).clamp(

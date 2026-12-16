@@ -50,14 +50,16 @@ class KgChoiceTabs<T> extends StatelessWidget {
                   heightFactor: 1,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: pill ? KgColors.elevatedHigh : null,
+                      color: pill ? KgColors.of(context).elevatedHigh : null,
                       gradient: pill ? KgGradients.warm : null,
                       borderRadius: pill ? radius : null,
                       border: pill
-                          ? Border.all(color: KgColors.borderHighlight)
-                          : const Border(
+                          ? Border.all(
+                              color: KgColors.of(context).borderHighlight,
+                            )
+                          : Border(
                               bottom: BorderSide(
-                                color: KgColors.accent,
+                                color: KgColors.of(context).accent,
                                 width: 2,
                               ),
                             ),
@@ -104,8 +106,8 @@ class KgChoiceTabs<T> extends StatelessWidget {
                                       ? FontWeight.w600
                                       : FontWeight.w400,
                                   color: entry.key == value
-                                      ? KgColors.textPrimary
-                                      : KgColors.textMuted,
+                                      ? KgColors.of(context).textPrimary
+                                      : KgColors.of(context).textMuted,
                                 ),
                             child: Text(
                               entry.value,

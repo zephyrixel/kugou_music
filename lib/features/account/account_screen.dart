@@ -62,12 +62,12 @@ class AccountScreen extends ConsumerWidget {
                   padding: EdgeInsets.zero,
                   radius: KgRadii.medium,
                   child: ListTile(
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.info_outline_rounded,
-                      color: KgColors.warning,
+                      color: KgColors.of(context).warning,
                     ),
                     title: Text(auth.message!),
-                    textColor: KgColors.warning,
+                    textColor: KgColors.of(context).warning,
                   ),
                 ),
               ],
@@ -153,7 +153,7 @@ class _ProfileCard extends StatelessWidget {
                   const SizedBox(height: 5),
                   Text(
                     '账号 ${user.userId ?? '-'} · ${fingerprint ? '当前设备已验证' : '当前设备待验证'}',
-                    style: const TextStyle(color: KgColors.textMuted),
+                    style: TextStyle(color: KgColors.of(context).textMuted),
                   ),
                   if (!fingerprint) ...[
                     const SizedBox(height: 4),
@@ -221,7 +221,9 @@ class _SyncCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final color = status.failed ? KgColors.warning : KgColors.textMuted;
+    final color = status.failed
+        ? KgColors.of(context).warning
+        : KgColors.of(context).textMuted;
     final text = switch (status.phase) {
       LibrarySyncPhase.syncing => '正在同步音乐库…',
       LibrarySyncPhase.failed => '音乐库同步失败，请重试',

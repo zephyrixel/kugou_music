@@ -35,7 +35,7 @@ void main() {
       expect(ink.bounds.last.width, lessThanOrEqualTo(48));
       expect(harness.handler.playCalls, 1);
       expect(find.byType(PlayerScreen), findsNothing);
-      await tester.tap(find.byTooltip('播放队列'));
+      await tester.longPress(find.byTooltip('下一首'));
       await tester.pumpAndSettle();
       expect(find.text('播放队列'), findsOneWidget);
       expect(find.byType(PlayerScreen), findsNothing);

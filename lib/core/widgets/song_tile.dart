@@ -51,7 +51,7 @@ class SongTile extends StatelessWidget {
             child: ListTile(
               minTileHeight: style == SongTileVariant.compact ? 64 : 72,
               selected: current,
-              selectedColor: KgColors.accent,
+              selectedColor: KgColors.of(context).accent,
               selectedTileColor: Colors.transparent,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: KgSpacing.sm,
@@ -61,8 +61,8 @@ class SongTile extends StatelessWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(KgRadii.medium),
               ),
-              hoverColor: KgColors.hover,
-              splashColor: KgColors.pressed,
+              hoverColor: KgColors.of(context).hover,
+              splashColor: KgColors.of(context).pressed,
               onTap: onTap,
               leading: switch (style) {
                 SongTileVariant.artwork => SongArtwork(
@@ -77,14 +77,14 @@ class SongTile extends StatelessWidget {
                               ? Icons.graphic_eq_rounded
                               : Icons.pause_rounded,
                           size: 20,
-                          color: KgColors.accent,
+                          color: KgColors.of(context).accent,
                         )
                       : Text(
                           index.toString(),
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.labelLarge
                               ?.copyWith(
-                                color: KgColors.textMuted,
+                                color: KgColors.of(context).textMuted,
                                 fontWeight: FontWeight.w400,
                               ),
                         ),
@@ -99,17 +99,19 @@ class SongTile extends StatelessWidget {
                   fontSize: 16,
                   height: 1.4,
                   fontWeight: FontWeight.w500,
-                  color: current ? KgColors.accent : KgColors.textPrimary,
+                  color: current
+                      ? KgColors.of(context).accent
+                      : KgColors.of(context).textPrimary,
                 ),
               ),
               subtitle: Text(
                 '${song.artistLabel}${song.album == null ? '' : ' · ${song.album}'}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   height: 1.4,
-                  color: KgColors.textMuted,
+                  color: KgColors.of(context).textMuted,
                 ),
               ),
               trailing:
