@@ -391,10 +391,14 @@ class LibraryRepository {
           ),
         );
       } else {
-        final fileId =
-            snapshot.fileId ?? await _remote.findTrackFileId(listId, song);
+        final storedFileId = snapshot.fileId;
+        final fileId = storedFileId != null && storedFileId > 0
+            ? storedFileId
+            : await _remote.findTrackFileId(listId, song, isCurrent: isCurrent);
         if (!isCurrent()) return;
-        if (fileId == null) throw StateError('无法取得删除所需的 fileId');
+        if (fileId == null) {
+          throw const MusicSdkException('无法在当前歌单确认要移除的歌曲，请刷新后重试');
+        }
         await _remote.removeSong(listId, fileId);
       }
       if (isCurrent()) _reporter?.reportFavoriteChanged(song, liked: present);

@@ -110,33 +110,77 @@ class LibraryRemote {
   Future<void> removeSong(int listId, int fileId) =>
       _sdk.removeSongFromPlaylist(listId, fileId);
 
-  /// Locate fileId via listid physical order (oldest-first). Delete-only helper.
-  Future<int?> findTrackFileId(int listId, Song target) async {
-    var page = 1;
+  /// Resolve a single playlist entry. A shared audio hash does not identify
+  /// which entry to remove, and one mix ID may occur in multiple entries.
+  Future<int?> findTrackFileId(
+    int listId,
+    Song target, {
+    required bool Function() isCurrent,
+  }) async {
+    final mixId = target.mixSongId;
+    if (mixId == null || mixId <= 0) return null;
+
+    const maxPages = 200;
     var loaded = 0;
-    while (true) {
+    var expectedPageSize = 0;
+    int? expectedTotal;
+    int? match;
+    final seenFileIds = <int>{};
+    final seenPages = <String>{};
+
+    for (var page = 1; page <= maxPages; page++) {
+      if (!isCurrent()) throw const StaleSessionException();
       final response = await _sdk.playlistTracksByListId(
         listId,
         page: page,
         pageSize: pageSize,
       );
-      if (response.songs.isEmpty) return null;
-      loaded += response.songs.length;
-      final fileId = response.songs
-          .where((song) => _sameSong(song, target) && song.fileId != null)
-          .map((song) => song.fileId!)
-          .firstOrNull;
-      if (fileId != null) return fileId;
-      if (!canLoadNextPage(
-        loadedItemCount: loaded,
-        lastPageItemCount: response.songs.length,
-        pageSize: response.pageSize,
-        total: response.total,
-      )) {
-        return null;
+      if (!isCurrent()) throw const StaleSessionException();
+
+      final size = response.pageSize;
+      final total = response.total;
+      final items = response.songs;
+      if (response.page != page ||
+          size <= 0 ||
+          size > pageSize ||
+          (expectedPageSize != 0 && expectedPageSize != size) ||
+          items.length > size ||
+          (total != null &&
+              (total < 0 ||
+                  (expectedTotal != null && expectedTotal != total)))) {
+        throw const MusicSdkException('歌单分页已变化，无法确认要移除的歌曲，请刷新后重试');
       }
-      page += 1;
+      expectedPageSize = size;
+      expectedTotal ??= total;
+      loaded += items.length;
+      final knownTotal = expectedTotal;
+      if (knownTotal != null &&
+          (loaded > knownTotal ||
+              (items.length < size && loaded < knownTotal))) {
+        throw const MusicSdkException('歌单分页不完整，无法确认要移除的歌曲，请刷新后重试');
+      }
+      if (items.isNotEmpty &&
+          !seenPages.add(
+            items.map((song) => song.fileId ?? song.id).join(','),
+          )) {
+        throw const MusicSdkException('歌单分页重复，无法确认要移除的歌曲，请刷新后重试');
+      }
+
+      for (final song in items) {
+        final fileId = song.fileId;
+        final validFileId = fileId != null && fileId > 0;
+        if (validFileId && !seenFileIds.add(fileId)) {
+          throw const MusicSdkException('歌单曲目已变化，无法确认要移除的歌曲，请刷新后重试');
+        }
+        if (song.mixSongId != mixId) continue;
+        if (!validFileId || match != null) {
+          throw const MusicSdkException('无法在当前歌单唯一确认要移除的歌曲，请刷新后重试');
+        }
+        match = fileId;
+      }
+      if (items.length < size || loaded == knownTotal) return match;
     }
+    throw const MusicSdkException('歌单范围过大，无法确认要移除的歌曲，请刷新后重试');
   }
 
   Future<void> uploadHistory(List<HistoryUpload> items) =>
@@ -157,24 +201,3 @@ class LibraryRemote {
     throw StateError('云端歌单缺少 listId 与 globalCollectionId');
   }
 }
-
-bool _sameSong(Song left, Song right) {
-  if (left.id == right.id) return true;
-  if (left.mixSongId != null && left.mixSongId == right.mixSongId) return true;
-  final hashes = _songHashes(left);
-  return hashes.isNotEmpty &&
-      hashes.intersection(_songHashes(right)).isNotEmpty;
-}
-
-Set<String> _songHashes(Song song) =>
-    [
-          song.hashes.standard,
-          song.hashes.high,
-          song.hashes.flac,
-          song.hashes.hiRes,
-          song.hashes.superHash,
-        ]
-        .whereType<String>()
-        .map((hash) => hash.trim().toLowerCase())
-        .where((hash) => hash.isNotEmpty)
-        .toSet();

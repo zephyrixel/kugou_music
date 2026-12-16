@@ -154,6 +154,120 @@ void main() {
     },
   );
 
+  group('safe removal without a stored fileId', () {
+    const target = Song(
+      id: 'mix:420',
+      title: 'Target',
+      mixSongId: 420,
+      hashes: AudioHashes(standard: 'shared-audio-hash'),
+    );
+    const otherEntry = Song(
+      id: 'mix:419',
+      title: 'Other mix with the same audio',
+      mixSongId: 419,
+      fileId: 419,
+      hashes: AudioHashes(standard: 'shared-audio-hash'),
+    );
+    const correctEntry = Song(
+      id: 'mix:420',
+      title: 'Target',
+      mixSongId: 420,
+      fileId: 420,
+      hashes: AudioHashes(standard: 'shared-audio-hash'),
+    );
+
+    Future<void> seed(Song song, List<Song> remote) async {
+      sdk.playlists = [_customPlaylist.copyWith(count: remote.length)];
+      sdk.tracksByListId[4] = remote;
+      await library.activate(99);
+      await store.replacePlaylistTracksAtomic('remote:4', [song]);
+    }
+
+    Future<void> expectSafeFailure(Song song) async {
+      await expectLater(
+        library.removeSong('remote:4', song),
+        throwsA(isA<MusicSdkException>()),
+      );
+      expect(sdk.calls.where((call) => call.startsWith('remove:')), isEmpty);
+      final tracks = await store.watchPlaylistTracks('remote:4').first;
+      expect(tracks.map((song) => song.id), [song.id]);
+    }
+
+    test('scans past an audio alias and deletes only the exact mix', () async {
+      sdk.tracksPageSize = 1;
+      await seed(target, [otherEntry, correctEntry]);
+      await library.removeSong('remote:4', target);
+
+      expect(sdk.trackCalls, ['listid:4:1', 'listid:4:2']);
+      expect(sdk.calls, ['remove:4:420']);
+    });
+
+    test(
+      'a different mix sharing the hash does not authorize deletion',
+      () async {
+        await seed(target, [otherEntry]);
+
+        await expectSafeFailure(target);
+      },
+    );
+
+    test('a second entry for the same mix makes deletion ambiguous', () async {
+      sdk.tracksPageSize = 1;
+      await seed(target, [
+        correctEntry,
+        const Song(
+          id: 'mix:420',
+          title: 'Target duplicate',
+          mixSongId: 420,
+          fileId: 421,
+          hashes: AudioHashes(standard: 'shared-audio-hash'),
+        ),
+      ]);
+
+      await expectSafeFailure(target);
+      expect(sdk.trackCalls, ['listid:4:1', 'listid:4:2']);
+    });
+
+    test('without a usable mix ID a hash alone never sends a delete', () async {
+      const hashOnly = Song(
+        id: 'hash:shared-audio-hash',
+        title: 'Unidentified mix',
+        hashes: AudioHashes(standard: 'shared-audio-hash'),
+      );
+      await seed(hashOnly, [correctEntry]);
+
+      await expectSafeFailure(hashOnly);
+      expect(sdk.trackCalls, isEmpty);
+    });
+
+    test(
+      'a repeated page does not authorize deletion of the first candidate',
+      () async {
+        sdk.tracksPageSize = 1;
+        sdk.listIdPageOverrides[(4, 2)] = const SearchPage(
+          songs: [correctEntry],
+          page: 2,
+          pageSize: 1,
+          total: 3,
+        );
+        await seed(target, [correctEntry, otherEntry, otherEntry]);
+
+        await expectSafeFailure(target);
+        expect(sdk.trackCalls, ['listid:4:1', 'listid:4:2']);
+      },
+    );
+
+    test(
+      'a short response contradicting the total is not enough to delete',
+      () async {
+        sdk.trackTotalOverride = 2;
+        await seed(target, [correctEntry]);
+
+        await expectSafeFailure(target);
+      },
+    );
+  });
+
   test('first activation replaces local state with cloud baseline', () async {
     sdk.playlists = const [_favoritePlaylist];
     sdk.tracksByListId[2] = const [remoteSong];
@@ -597,6 +711,7 @@ class _FakeMusicSdk implements LibrarySdk {
   /// When set, [playlistTracks] slices [tracksByListId] into pages of this size.
   int? tracksPageSize;
   int? trackTotalOverride;
+  final listIdPageOverrides = <(int, int), SearchPage>{};
   Completer<void>? nextCloudPlaylistsGate;
   Completer<void>? nextCloudPlaylistsStarted;
   Completer<void>? nextPlaylistTracksGate;
@@ -666,7 +781,8 @@ class _FakeMusicSdk implements LibrarySdk {
     int pageSize = 50,
   }) async {
     trackCalls.add('listid:$listId:$page');
-    return _pageTracks(listId, page: page, pageSize: pageSize);
+    return listIdPageOverrides[(listId, page)] ??
+        _pageTracks(listId, page: page, pageSize: pageSize);
   }
 
   SearchPage _pageTracks(
