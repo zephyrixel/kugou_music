@@ -709,6 +709,13 @@ class _FakeAudioPlayer implements AudioPlayerPort {
   Duration get position => positionValue;
   @override
   double get speed => 1;
+  double _volume = 1;
+  @override
+  double get volume => _volume;
+  @override
+  Stream<double> get volumeStream => const Stream.empty();
+  @override
+  Future<void> setVolume(double volume) async => _volume = volume;
 
   @override
   Future<Duration?> setAudioSource(

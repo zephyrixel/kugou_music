@@ -7,12 +7,14 @@ abstract interface class AudioPlayerPort {
   Stream<Duration> get positionStream;
   Stream<Duration?> get durationStream;
   Stream<Duration> get bufferedPositionStream;
+  Stream<double> get volumeStream;
 
   PlaybackEvent get playbackEvent;
   ProcessingState get processingState;
   bool get playing;
   Duration get position;
   double get speed;
+  double get volume;
 
   Future<Duration?> setAudioSource(
     AudioSource source, {
@@ -20,6 +22,7 @@ abstract interface class AudioPlayerPort {
   });
   Future<void> play();
   Future<void> pause();
+  Future<void> setVolume(double volume);
   Future<void> seek(Duration position);
   Future<void> stop();
   Future<void> dispose();
@@ -52,6 +55,12 @@ class JustAudioPlayerPort implements AudioPlayerPort {
   Duration get position => _player.position;
   @override
   double get speed => _player.speed;
+  @override
+  double get volume => _player.volume;
+  @override
+  Stream<double> get volumeStream => _player.volumeStream;
+  @override
+  Future<void> setVolume(double volume) => _player.setVolume(volume);
 
   @override
   Future<Duration?> setAudioSource(

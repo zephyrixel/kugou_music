@@ -129,6 +129,13 @@ class MusicAudioHandler extends BaseAudioHandler
   bool _observingLifecycle = false;
   bool _disposed = false;
 
+  double get volume => _player.volume;
+  Stream<double> get volumeStream => _player.volumeStream;
+
+  Future<void> setVolume(double gain) async {
+    if (!_disposed && gain.isFinite) await _player.setVolume(gain.clamp(0, 1));
+  }
+
   Stream<Duration> get positionStream => _positions.stream;
   Stream<Duration?> get durationStream => _player.durationStream;
   Stream<Duration> get bufferedPositionStream => _player.bufferedPositionStream;

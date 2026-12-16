@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -86,6 +88,24 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
   int playCalls = 0;
   int pauseCalls = 0;
   int nextCalls = 0;
+  int previousCalls = 0;
+  double _volume = 1;
+  final _volumes = StreamController<double>.broadcast();
+  @override
+  double get volume => _volume;
+  @override
+  Stream<double> get volumeStream => _volumes.stream;
+  @override
+  Future<void> setVolume(double volume) async {
+    _volume = volume;
+    _volumes.add(volume);
+  }
+
+  @override
+  Future<void> skipToPrevious() async {
+    previousCalls++;
+  }
+
   @override
   Future<void> play() async {
     playCalls++;
@@ -111,6 +131,7 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
   Future<void> close() async {
     await mediaItem.close();
     await playbackState.close();
+    await _volumes.close();
   }
 
   @override

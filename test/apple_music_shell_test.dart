@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/app_shell.dart';
-import 'package:kgmusic/app/delegated_transition_page.dart';
 import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
@@ -48,7 +47,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('mini-player-open')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 115));
-    final grab = find.byType(PlayerDismissRegion).first;
+    final grab = find.byKey(const ValueKey('player-grabber'));
     final before = tester.getCenter(grab);
     final gesture = await tester.startGesture(before);
     await gesture.moveBy(const Offset(0, 20));

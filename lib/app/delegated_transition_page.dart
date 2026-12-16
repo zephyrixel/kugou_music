@@ -127,9 +127,11 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
       final progress = controller!.value;
       // HeroController diverts a still-open push flight only when the route
       // reports reverse. Establish direction without advancing a frame.
-      controller!
-        ..animateBackWith(_settle(progress, 0, 0))
-        ..stop(canceled: false);
+      if (progress < 1 && controller!.status == AnimationStatus.forward) {
+        controller!
+          ..animateBackWith(_settle(progress, 0, 0))
+          ..stop(canceled: false);
+      }
       _gestureNavigator = navigator;
       _gestureNavigator!.didStartUserGesture();
     }
@@ -153,6 +155,10 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
       navigator!.pop();
     } else if (progress < 1) {
       controller!.animateWith(_settle(progress, 1, startingVelocity));
+    } else {
+      // A cancellation before the first delta can leave the value at 1
+      // with a reverse status. Restore completed so ModalRoute accepts taps.
+      controller!.value = 1;
     }
     if (!controller!.isAnimating) _stopGesture();
   }

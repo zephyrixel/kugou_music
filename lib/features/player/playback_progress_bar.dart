@@ -15,6 +15,7 @@ class PlaybackProgressBar extends StatefulWidget {
     this.initialDuration,
     this.initialPosition = Duration.zero,
     this.initialBufferedPosition = Duration.zero,
+    this.compactTrack = false,
   });
 
   final Stream<Duration?> durationStream;
@@ -24,6 +25,7 @@ class PlaybackProgressBar extends StatefulWidget {
   final Duration? initialDuration;
   final Duration initialPosition;
   final Duration initialBufferedPosition;
+  final bool compactTrack;
 
   @override
   State<PlaybackProgressBar> createState() => _PlaybackProgressBarState();
@@ -72,14 +74,22 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
                       duration: KgMotion.resolve(context, KgMotion.press),
                       builder: (context, emphasis, child) => SliderTheme(
                         data: SliderTheme.of(context).copyWith(
-                          trackHeight: 3 + emphasis,
+                          trackHeight: widget.compactTrack
+                              ? 5 + emphasis * 3
+                              : 3 + emphasis,
+                          activeTrackColor: widget.compactTrack
+                              ? KgColors.of(context).textPrimary
+                              : null,
                           thumbShape: RoundSliderThumbShape(
-                            enabledThumbRadius: 5 + emphasis * 3,
+                            enabledThumbRadius: widget.compactTrack
+                                ? 1.5 + emphasis * 5
+                                : 5 + emphasis * 3,
                           ),
                         ),
                         child: child!,
                       ),
                       child: Slider(
+                        padding: widget.compactTrack ? EdgeInsets.zero : null,
                         semanticFormatterCallback: (value) => formatDuration(
                           Duration(milliseconds: value.round()),
                         ),
@@ -128,7 +138,9 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
                         ),
                       ),
                       Text(
-                        formatDuration(duration),
+                        widget.compactTrack
+                            ? '−${formatDuration(Duration(milliseconds: (max - value).round()))}'
+                            : formatDuration(duration),
                         style: TextStyle(
                           fontSize: 12,
                           fontFeatures: const [FontFeature.tabularFigures()],

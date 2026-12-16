@@ -12,9 +12,13 @@ class SongFavoriteButton extends ConsumerStatefulWidget {
     super.key,
     required this.song,
     this.compact = false,
+    this.activeIcon = Icons.favorite_rounded,
+    this.inactiveIcon = Icons.favorite_border_rounded,
   });
   final Song song;
   final bool compact;
+  final IconData activeIcon;
+  final IconData inactiveIcon;
 
   @override
   ConsumerState<SongFavoriteButton> createState() => _SongFavoriteButtonState();
@@ -98,7 +102,7 @@ class _SongFavoriteButtonState extends ConsumerState<SongFavoriteButton>
         child: AnimatedSwitcher(
           duration: KgMotion.resolve(context, KgMotion.fast),
           child: Icon(
-            liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            liked ? widget.activeIcon : widget.inactiveIcon,
             key: ValueKey(liked),
           ),
         ),

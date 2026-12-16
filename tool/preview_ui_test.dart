@@ -257,10 +257,10 @@ void main() {
         }
         harness.router.push<void>('/player');
         await capture('player');
-        if (configuration.name == 'phone') {
-          await tester.tap(find.text('歌词'));
-          await capture('lyrics');
-        }
+        await tester.tap(find.byTooltip('歌词'));
+        await capture('lyrics');
+        await tester.tap(find.byTooltip('播放队列'));
+        await capture('inline-queue');
         harness.router.go('/library');
         await capture('library');
         await Scrollable.ensureVisible(

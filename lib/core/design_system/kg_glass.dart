@@ -47,7 +47,8 @@ class _KgGlassState extends State<KgGlass> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_solid &&
+    if (widget.clear &&
+        !_solid &&
         !_requestedShader &&
         ui.ImageFilter.isShaderFilterSupported) {
       _requestedShader = true;
@@ -85,17 +86,14 @@ class _KgGlassState extends State<KgGlass> {
     // The parent clip constrains the sampled backdrop to the surface bounds.
     final radius = BorderRadius.circular(widget.radius);
     final tint = dark ? const Color(0xFF202024) : const Color(0xFFFAFAFD);
+    final tintAlpha = solid
+        ? 1.0
+        : widget.clear && shader == null
+        ? 0.70
+        : 0.84;
     final surface = DecoratedBox(
+      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
-        color: tint.withValues(
-          // The shader kernel is deliberately small. Its stronger tint keeps
-          // small labels legible over high-frequency content underneath.
-          alpha: solid
-              ? 1
-              : widget.clear && shader == null
-              ? 0.70
-              : 0.84,
-        ),
         borderRadius: radius,
         border: Border.all(
           color: solid
@@ -103,20 +101,27 @@ class _KgGlassState extends State<KgGlass> {
               : Colors.white.withValues(alpha: dark ? 0.24 : 0.80),
           width: 0.75,
         ),
-        gradient: solid
-            ? null
-            : LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                stops: const [0, 0.42, 1],
-                colors: [
-                  Colors.white.withValues(alpha: dark ? 0.17 : 0.52),
-                  Colors.transparent,
-                  Colors.black.withValues(alpha: dark ? 0.12 : 0.04),
-                ],
-              ),
       ),
-      child: Material(type: MaterialType.transparency, child: widget.child),
+      child: ColoredBox(
+        color: tint.withValues(alpha: tintAlpha),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: solid
+                ? null
+                : LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    stops: const [0, 0.42, 1],
+                    colors: [
+                      Colors.white.withValues(alpha: dark ? 0.17 : 0.52),
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: dark ? 0.12 : 0.04),
+                    ],
+                  ),
+          ),
+          child: Material(type: MaterialType.transparency, child: widget.child),
+        ),
+      ),
     );
     final ui.ImageFilter? filter;
     if (solid) {

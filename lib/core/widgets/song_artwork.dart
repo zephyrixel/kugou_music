@@ -13,6 +13,7 @@ class SongArtwork extends StatelessWidget {
     this.url,
     this.cacheId,
     this.size = 48,
+    this.displayHeight,
     this.radius = KgRadii.medium,
     this.decodePixelSize,
     this.filterQuality = FilterQuality.low,
@@ -22,6 +23,7 @@ class SongArtwork extends StatelessWidget {
   final String? url;
   final String? cacheId;
   final double size;
+  final double? displayHeight;
   final double radius;
 
   /// Overrides the decoded texture size without changing layout dimensions.
@@ -43,7 +45,7 @@ class SongArtwork extends StatelessWidget {
     final imageUrl = normalizeArtworkUrl(url, size: pixelSize);
     final placeholder = Container(
       width: size,
-      height: size,
+      height: displayHeight ?? size,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
         gradient: LinearGradient(
@@ -69,7 +71,7 @@ class SongArtwork extends StatelessWidget {
         Image.file(
           file,
           width: size,
-          height: size,
+          height: displayHeight ?? size,
           fit: BoxFit.cover,
           // The player rewrites artUri to the 720px prefetch file, so without
           // this the mini player and backdrop decode it at full resolution.
@@ -91,7 +93,7 @@ class SongArtwork extends StatelessWidget {
         key: ValueKey(cacheKey),
         imageUrl: imageUrl,
         width: size,
-        height: size,
+        height: displayHeight ?? size,
         fit: BoxFit.cover,
         cacheManager: ArtworkCacheService.instance.manager,
         cacheKey: cacheKey,

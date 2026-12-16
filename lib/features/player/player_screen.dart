@@ -6,179 +6,209 @@ import 'package:kgmusic/app/delegated_transition_page.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
-import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
-import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/features/player/player_backdrop.dart';
 import 'package:kgmusic/features/player/player_control_deck.dart';
-import 'package:kgmusic/features/player/player_visual_pager.dart';
+import 'package:kgmusic/features/player/player_pane.dart';
+import 'package:kgmusic/features/player/player_visual.dart';
 
-class PlayerScreen extends ConsumerWidget {
+class PlayerScreen extends ConsumerStatefulWidget {
   const PlayerScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final handler = ref.watch(audioHandlerProvider);
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: kgSystemUiOverlayStyle,
-      child: Scaffold(
-        extendBodyBehindAppBar: true,
-        backgroundColor: KgColors.of(context).background,
-        appBar: AppBar(
-          forceMaterialTransparency: true,
-          systemOverlayStyle: kgSystemUiOverlayStyle,
-          leading: IconButton(
-            tooltip: '收起播放器',
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
-          ),
-          titleSpacing: 0,
-          title: PlayerDismissRegion(
-            child: SizedBox(
-              width: double.infinity,
-              child: StreamBuilder<PlaybackQueueState?>(
-                stream: handler.queueStateStream,
-                initialData: handler.queueState,
-                builder: (context, snapshot) => Text(
-                  snapshot.data?.origin.displayTitle ?? '正在播放',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: KgColors.of(context).textMuted,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        body: StreamBuilder<MediaItem?>(
-          stream: handler.mediaItem,
-          initialData: handler.mediaItem.value,
-          builder: (context, snapshot) {
-            final item = snapshot.data;
-            if (item == null) return const Center(child: Text('暂无正在播放的歌曲'));
-            final index = handler.currentIndex;
-            final song = index >= 0 && index < handler.songs.length
-                ? handler.songs[index]
-                : null;
-            return _PlayerBody(handler: handler, item: item, song: song);
-          },
-        ),
-      ),
-    );
-  }
+  ConsumerState<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerBody extends StatelessWidget {
-  const _PlayerBody({
-    required this.handler,
-    required this.item,
-    required this.song,
-  });
-  final MusicAudioHandler handler;
-  final MediaItem item;
-  final Song? song;
+class _PlayerScreenState extends ConsumerState<PlayerScreen> {
+  PlayerPane _pane = PlayerPane.artwork;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      PlayerBackdrop(handler: handler, item: item),
-      const DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0x18101012), Color(0x18101012), Color(0xDB101012)],
-            stops: [0, 0.45, 1],
+  Widget build(BuildContext context) {
+    final handler = ref.watch(audioHandlerProvider);
+    final outerTheme = Theme.of(context);
+    final dark = buildKgTheme(brightness: Brightness.dark);
+    // An immersive player always uses legible light glyphs above the artwork.
+    final font = outerTheme.textTheme.bodyMedium?.fontFamily;
+    return Theme(
+      data: font == null
+          ? dark
+          : dark.copyWith(
+              textTheme: dark.textTheme.apply(fontFamily: font),
+              primaryTextTheme: dark.primaryTextTheme.apply(fontFamily: font),
+            ),
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: kgSystemUiOverlayStyle,
+        child: Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            forceMaterialTransparency: true,
+            systemOverlayStyle: kgSystemUiOverlayStyle,
+            toolbarHeight: 48,
+            centerTitle: true,
+            title: const _PlayerGrabber(),
           ),
-        ),
-      ),
-      Padding(
-        padding: EdgeInsets.only(
-          top: MediaQuery.paddingOf(context).top + kToolbarHeight,
-        ),
-        child: SafeArea(
-          top: false,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final landscape =
-                  constraints.maxWidth >= 600 &&
-                  constraints.maxWidth > constraints.maxHeight;
-              final compact = constraints.maxHeight < (landscape ? 410 : 650);
-              final visual = PlayerVisualPager(
-                handler: handler,
-                item: item,
-                song: song,
-                compact: compact,
-              );
-              final controls = Padding(
-                padding: EdgeInsets.fromLTRB(24, compact ? 8 : 16, 24, 16),
-                child: RepaintBoundary(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      PlayerControlDeck(
-                        handler: handler,
-                        item: item,
-                        song: song,
-                        compact: compact,
-                      ),
-                      _PlayerMessageBanner(handler: handler),
-                    ],
-                  ),
-                ),
-              );
-              if (landscape) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(child: visual),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: (constraints.maxWidth * 0.44).clamp(320, 480),
-                        child: Center(
-                          child: SingleChildScrollView(child: controls),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
-              if (largeText || constraints.maxHeight < 500) {
-                return SingleChildScrollView(
-                  child: Column(
-                    children: [
-                      SizedBox(height: largeText ? 320 : 240, child: visual),
-                      controls,
-                    ],
-                  ),
-                );
-              }
-              return Column(
+          body: StreamBuilder<MediaItem?>(
+            stream: handler.mediaItem,
+            initialData: handler.mediaItem.value,
+            builder: (context, snapshot) {
+              final item = snapshot.data;
+              return Stack(
+                fit: StackFit.expand,
                 children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: visual,
+                  if (item case final playing?) ...[
+                    PlayerBackdrop(handler: handler, item: playing),
+                    _PlayerContent(
+                      handler: handler,
+                      item: playing,
+                      pane: _pane,
+                      onPaneChanged: (pane) => setState(() => _pane = pane),
                     ),
-                  ),
-                  controls,
+                  ] else
+                    const Center(child: Text('暂无正在播放的歌曲')),
                 ],
               );
             },
           ),
         ),
       ),
-    ],
+    );
+  }
+}
+
+class _PlayerGrabber extends StatelessWidget {
+  const _PlayerGrabber();
+
+  @override
+  Widget build(BuildContext context) => PlayerDismissRegion(
+    key: const ValueKey('player-grabber'),
+    child: SizedBox(
+      width: 112,
+      height: 48,
+      child: Tooltip(
+        message: '收起播放器',
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: () => Navigator.of(context).maybePop(),
+          child: const Center(
+            child: SizedBox(
+              width: 36,
+              height: 4,
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: Color(0xADFFFFFF),
+                  shape: StadiumBorder(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
+}
+
+class _PlayerContent extends StatelessWidget {
+  const _PlayerContent({
+    required this.handler,
+    required this.item,
+    required this.pane,
+    required this.onPaneChanged,
+  });
+  final MusicAudioHandler handler;
+  final MediaItem item;
+  final PlayerPane pane;
+  final ValueChanged<PlayerPane> onPaneChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final safe = MediaQuery.viewPaddingOf(context);
+    final index = handler.currentIndex;
+    final current = index >= 0 && index < handler.songs.length
+        ? handler.songs[index]
+        : null;
+    final song = current?.id == item.id ? current : null;
+    final textLarge = MediaQuery.textScalerOf(context).scale(14) > 21;
+    return SafeArea(
+      top: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide =
+              constraints.maxWidth >= 620 &&
+              constraints.maxWidth > constraints.maxHeight;
+          final roomy = constraints.maxHeight >= 680 && !textLarge;
+          final immersive = !wide && roomy && pane == PlayerPane.artwork;
+          final visual = PlayerVisual(
+            handler: handler,
+            item: item,
+            song: song,
+            pane: pane,
+            immersive: immersive,
+          );
+          final controls = Padding(
+            padding: EdgeInsets.fromLTRB(
+              wide ? 18 : 26,
+              6,
+              wide ? 18 : 26,
+              roomy ? 18 : 8,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PlayerControlDeck(
+                  handler: handler,
+                  item: item,
+                  song: song,
+                  pane: pane,
+                  onPaneChanged: onPaneChanged,
+                  compact: !roomy,
+                ),
+                _PlayerMessageBanner(handler: handler),
+              ],
+            ),
+          );
+          final headerPadding = safe.top + 44;
+          if (wide) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(12, headerPadding, 18, 10),
+              child: Row(
+                children: [
+                  Expanded(child: visual),
+                  SizedBox(
+                    width: (constraints.maxWidth * 0.43).clamp(280, 510),
+                    child: Center(
+                      child: SingleChildScrollView(child: controls),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+          if (!roomy) {
+            return SingleChildScrollView(
+              padding: EdgeInsets.only(top: headerPadding),
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: pane == PlayerPane.artwork ? 230 : 368,
+                    child: visual,
+                  ),
+                  controls,
+                ],
+              ),
+            );
+          }
+          return Column(
+            children: [
+              if (!immersive) SizedBox(height: headerPadding),
+              Expanded(child: visual),
+              controls,
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _PlayerMessageBanner extends StatelessWidget {

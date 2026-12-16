@@ -10,6 +10,9 @@ import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
 import 'package:kgmusic/features/player/player_backdrop.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
+import 'package:kgmusic/features/player/playback_progress_bar.dart';
+import 'package:kgmusic/features/player/lyrics/lyrics_panel.dart';
+import 'package:kgmusic/app/music_destination.dart';
 
 import 'support/player_ui_harness.dart';
 
@@ -74,11 +77,11 @@ void main() {
               child: AppShell(navigationShell: shell),
             ),
             branches: [
-              for (final path in ['/', '/search', '/library'])
+              for (final destination in MusicDestination.values)
                 StatefulShellBranch(
                   routes: [
                     GoRoute(
-                      path: path,
+                      path: destination.path,
                       builder: (_, _) => const Scaffold(body: Text('内容')),
                     ),
                   ],
@@ -104,14 +107,14 @@ void main() {
       await tester.pumpAndSettle();
       handler.mediaItem.add(item);
       await tester.pumpAndSettle();
-      expect(find.byTooltip('播放队列'), findsOneWidget);
+      expect(find.byTooltip('下一首'), findsOneWidget);
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
-      expect(find.byTooltip('播放队列'), findsNothing);
+      expect(find.byTooltip('下一首'), findsNothing);
       expect(handler.mediaItem.value, item);
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
-      expect(find.byTooltip('播放队列'), findsOneWidget);
+      expect(find.byTooltip('下一首'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -171,7 +174,7 @@ void main() {
       await tester.tap(find.text('打开播放器'));
       await tester.pumpAndSettle();
 
-      final region = find.byType(PlayerDismissRegion).last;
+      final region = find.byKey(const ValueKey('player-grabber'));
       final gesture = await tester.startGesture(tester.getCenter(region));
       await gesture.moveBy(const Offset(0, 70));
       await gesture.cancel();
@@ -218,7 +221,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final slider = find.byType(Slider);
+    final slider = find.descendant(
+      of: find.byType(PlaybackProgressBar),
+      matching: find.byType(Slider),
+    );
     final drag = await tester.startGesture(tester.getCenter(slider));
     await drag.moveBy(const Offset(60, 0));
     await tester.pump();
@@ -277,11 +283,23 @@ void main() {
     );
     await tester.tap(find.text('打开播放器'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('歌词'));
+    await tester.tap(find.byTooltip('歌词'));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView), const Offset(0, -200));
+    await tester.drag(
+      find.descendant(
+        of: find.byType(LyricsPanel),
+        matching: find.byType(ListView),
+      ),
+      const Offset(0, -200),
+    );
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(Slider), const Offset(60, 0));
+    await tester.drag(
+      find.descendant(
+        of: find.byType(PlaybackProgressBar),
+        matching: find.byType(Slider),
+      ),
+      const Offset(60, 0),
+    );
     await tester.pumpAndSettle();
     expect(handler.lastSeek, isNotNull);
     expect(find.byType(PlayerScreen), findsOneWidget);

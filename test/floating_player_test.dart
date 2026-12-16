@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
-import 'package:kgmusic/app/delegated_transition_page.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
 import 'package:kgmusic/features/playlists/playlist_scaffold.dart';
@@ -65,7 +64,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(PlayerScreen), findsOneWidget);
         if (cycle.isEven) {
-          final region = find.byType(PlayerDismissRegion).last;
+          final region = find.byKey(const ValueKey('player-grabber'));
           final gesture = await tester.startGesture(tester.getCenter(region));
           await gesture.moveBy(const Offset(0, 70));
           await gesture.cancel();

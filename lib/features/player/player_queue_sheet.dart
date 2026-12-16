@@ -15,95 +15,105 @@ Future<void> showPlayerQueueSheet(
   await showKgModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (context) => _PlayerQueueSheet(handler: handler),
-  );
-}
-
-class _PlayerQueueSheet extends StatelessWidget {
-  const _PlayerQueueSheet({required this.handler});
-
-  final MusicAudioHandler handler;
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.78,
-      child: StreamBuilder<PlaybackQueueState?>(
-        stream: handler.queueStateStream,
-        initialData: handler.queueState,
-        builder: (context, snapshot) {
-          final state = snapshot.data;
-          if (state == null) {
-            return const Center(child: Text('当前没有播放队列'));
-          }
-          return Column(
-            children: [
-              _QueueHeader(handler: handler, state: state),
-              Expanded(
-                child: ReorderableListView.builder(
-                  proxyDecorator: (child, index, animation) => AnimatedBuilder(
-                    animation: animation,
-                    child: child,
-                    builder: (context, child) {
-                      final lift = MediaQuery.disableAnimationsOf(context)
-                          ? 0.0
-                          : KgMotion.standard.transform(animation.value);
-                      return Transform.scale(
-                        scale: 1 + 0.015 * lift,
-                        child: Material(
-                          color: KgColors.of(context).elevatedHigh,
-                          elevation: 8 * lift,
-                          shadowColor: Colors.black38,
-                          borderRadius: BorderRadius.circular(KgRadii.medium),
-                          clipBehavior: Clip.antiAlias,
-                          child: child,
-                        ),
-                      );
-                    },
-                  ),
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
-                  itemCount: state.songs.length,
-                  onReorderItem: (oldIndex, newIndex) => handler.moveQueueItem(
-                    oldIndex,
-                    newIndex > oldIndex ? newIndex + 1 : newIndex,
-                  ),
-                  itemBuilder: (context, index) {
-                    final song = state.songs[index];
-                    final current = index == state.currentIndex;
-                    return _QueueSongRow(
-                      key: ValueKey('${song.id}:$index'),
-                      handler: handler,
-                      state: state,
-                      index: index,
-                      current: current,
-                    );
-                  },
-                ),
-              ),
-              if (state.hasMore || state.loadingMore)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                  child: OutlinedButton.icon(
-                    onPressed: state.loadingMore ? null : handler.loadMoreQueue,
-                    icon: state.loadingMore
-                        ? const KgBusyIndicator(size: 16)
-                        : const Icon(Icons.expand_more_rounded),
-                    label: Text(state.loadingMore ? '正在加载' : '加载更多歌曲'),
-                  ),
-                ),
-            ],
-          );
-        },
+    builder: (context) => SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.78,
+        child: PlayerQueuePanel(handler: handler),
       ),
     ),
   );
 }
 
+class PlayerQueuePanel extends StatelessWidget {
+  const PlayerQueuePanel({
+    super.key,
+    required this.handler,
+    this.inline = false,
+  });
+
+  final MusicAudioHandler handler;
+  final bool inline;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<PlaybackQueueState?>(
+    stream: handler.queueStateStream,
+    initialData: handler.queueState,
+    builder: (context, snapshot) {
+      final state = snapshot.data;
+      if (state == null) {
+        return const Center(child: Text('当前没有播放队列'));
+      }
+      return Column(
+        children: [
+          _QueueHeader(handler: handler, state: state, inline: inline),
+          Expanded(
+            child: ReorderableListView.builder(
+              proxyDecorator: (child, index, animation) => AnimatedBuilder(
+                animation: animation,
+                child: child,
+                builder: (context, child) {
+                  final lift = MediaQuery.disableAnimationsOf(context)
+                      ? 0.0
+                      : KgMotion.standard.transform(animation.value);
+                  return Transform.scale(
+                    scale: 1 + 0.015 * lift,
+                    child: Material(
+                      color: KgColors.of(context).elevatedHigh,
+                      elevation: 8 * lift,
+                      shadowColor: Colors.black38,
+                      borderRadius: BorderRadius.circular(KgRadii.medium),
+                      clipBehavior: Clip.antiAlias,
+                      child: child,
+                    ),
+                  );
+                },
+              ),
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
+              itemCount: state.songs.length,
+              onReorderItem: (oldIndex, newIndex) => handler.moveQueueItem(
+                oldIndex,
+                newIndex > oldIndex ? newIndex + 1 : newIndex,
+              ),
+              itemBuilder: (context, index) {
+                final song = state.songs[index];
+                final current = index == state.currentIndex;
+                return _QueueSongRow(
+                  key: ValueKey('${song.id}:$index'),
+                  handler: handler,
+                  state: state,
+                  index: index,
+                  current: current,
+                );
+              },
+            ),
+          ),
+          if (state.hasMore || state.loadingMore)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: OutlinedButton.icon(
+                onPressed: state.loadingMore ? null : handler.loadMoreQueue,
+                icon: state.loadingMore
+                    ? const KgBusyIndicator(size: 16)
+                    : const Icon(Icons.expand_more_rounded),
+                label: Text(state.loadingMore ? '正在加载' : '加载更多歌曲'),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
 class _QueueHeader extends StatelessWidget {
-  const _QueueHeader({required this.handler, required this.state});
+  const _QueueHeader({
+    required this.handler,
+    required this.state,
+    required this.inline,
+  });
 
   final MusicAudioHandler handler;
   final PlaybackQueueState state;
+  final bool inline;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -116,7 +126,10 @@ class _QueueHeader extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('播放队列', style: Theme.of(context).textTheme.titleLarge),
+                  Text(
+                    inline ? '待播清单' : '播放队列',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                   const SizedBox(height: 3),
                   Text(
                     '${state.songs.length}${state.origin.totalCount == null ? '' : ' / ${state.origin.totalCount}'} 首 · ${state.order.label}',
