@@ -528,12 +528,12 @@ void main() {
     ];
     await library.activate(99);
 
-    final first = await library.playbackQueuePage(
+    final first = await library.loadPlaylistPage(
       'remote:4',
       page: 1,
       pageSize: 2,
     );
-    final second = await library.playbackQueuePage(
+    final second = await library.loadPlaylistPage(
       'remote:4',
       page: 1,
       pageSize: 2,
@@ -698,6 +698,94 @@ void main() {
     expect((await store.syncState)?.userId, 2);
   });
 
+  test(
+    'a pending favorite write does not invalidate another playlist read',
+    () async {
+      sdk.playlists = const [_favoritePlaylist, _customPlaylist];
+      sdk.tracksByListId[4] = const [remoteSong];
+      await library.activate(99);
+      await library.ensureFavoriteIndex();
+      final readGate = Completer<void>();
+      final readStarted = Completer<void>();
+      sdk.nextPlaylistTracksGate = readGate;
+      sdk.nextPlaylistTracksStarted = readStarted;
+      final read = library.loadPlaylistPage('remote:4', page: 1);
+      await readStarted.future;
+      final writeGate = Completer<void>();
+      sdk.addGate = writeGate;
+      sdk.addStarted = Completer<void>();
+      final write = library.setFavorite(localSong, liked: true);
+      await sdk.addStarted!.future;
+
+      readGate.complete();
+      try {
+        expect((await read).songs.single.id, remoteSong.id);
+      } finally {
+        writeGate.complete();
+        await write;
+      }
+    },
+  );
+
+  test(
+    'a forced refresh does not reuse a read from before a track edit',
+    () async {
+      sdk.playlists = const [_customPlaylist];
+      sdk.tracksByListId[4] = const [remoteSong];
+      await library.activate(99);
+      final priorGate = Completer<void>();
+      final priorStarted = Completer<void>();
+      sdk.nextPlaylistTracksGate = priorGate;
+      sdk.nextPlaylistTracksStarted = priorStarted;
+      final oldRead = library.loadPlaylistPage('remote:4', page: 1);
+      final rejected = expectLater(oldRead, throwsA(isA<MusicSdkException>()));
+      await priorStarted.future;
+
+      await library.addSong('remote:4', localSong);
+      sdk.tracksByListId[4] = const [localSong, remoteSong];
+      final freshRead = library.loadPlaylistPage(
+        'remote:4',
+        page: 1,
+        forceRefresh: true,
+      );
+      priorGate.complete();
+
+      await rejected;
+      expect((await freshRead).songs.map((song) => song.id), [
+        localSong.id,
+        remoteSong.id,
+      ]);
+      expect(_callsForList(sdk, 4), ['gid:4:1', 'gid:4:1']);
+      expect(
+        (await store.watchPlaylistTracks('remote:4').first).map(
+          (song) => song.id,
+        ),
+        [localSong.id, remoteSong.id],
+      );
+    },
+  );
+
+  test(
+    'a rejected refresh keeps cached songs and returns the real error',
+    () async {
+      sdk.playlists = const [_customPlaylist];
+      sdk.tracksByListId[4] = const [remoteSong];
+      await library.activate(99);
+      await library.refreshPlaylistSnapshot('remote:4');
+      const networkError = MusicSdkException('offline', retryable: true);
+      sdk.trackError = networkError;
+
+      await expectLater(
+        library.loadPlaylistPage('remote:4', page: 1, forceRefresh: true),
+        throwsA(same(networkError)),
+      );
+      expect(
+        (await store.watchPlaylistTracks('remote:4').first).single.id,
+        remoteSong.id,
+      );
+    },
+  );
+
   test('recordPlayed uploads history when mixSongId present', () async {
     sdk.playlists = const [_favoritePlaylist];
     await library.activate(99);
@@ -746,7 +834,7 @@ void main() {
     sdk.tracksPageSize = 2;
 
     await library.activate(99);
-    await library.loadPlaylistPage('remote:4', page: 2, pageSize: 2).toList();
+    await library.loadPlaylistPage('remote:4', page: 2, pageSize: 2);
 
     expect((await store.playlist('remote:4'))?.tracksLoaded, isFalse);
   });
@@ -831,6 +919,7 @@ class _FakeMusicSdk implements LibrarySdk {
   /// When set, [playlistTracks] slices [tracksByListId] into pages of this size.
   int? tracksPageSize;
   int? trackTotalOverride;
+  Object? trackError;
   final listIdPageOverrides = <(int, int), SearchPage>{};
   Completer<void>? nextCloudPlaylistsGate;
   Completer<void>? nextCloudPlaylistsStarted;
@@ -885,6 +974,8 @@ class _FakeMusicSdk implements LibrarySdk {
   }) async {
     final listId = playlist.listId;
     trackCalls.add('gid:${listId ?? playlist.globalCollectionId}:$page');
+    if (trackError case final error?) throw error;
+    final response = _pageTracks(listId, page: page, pageSize: pageSize);
     final gate = nextPlaylistTracksGate;
     if (gate != null) {
       nextPlaylistTracksGate = null;
@@ -893,7 +984,7 @@ class _FakeMusicSdk implements LibrarySdk {
       started?.complete();
       await gate.future;
     }
-    return _pageTracks(listId, page: page, pageSize: pageSize);
+    return response;
   }
 
   @override

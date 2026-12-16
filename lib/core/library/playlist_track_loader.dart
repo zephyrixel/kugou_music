@@ -5,216 +5,243 @@ import 'package:kgmusic/core/library/library_store.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 
-/// Local-first page cache for owned playlist tracks.
+/// Owns validation and in-flight work for one account's playlist windows.
 class PlaylistTrackLoader {
   PlaylistTrackLoader(this._store, this._remote, {DateTime Function()? now})
     : _now = now ?? _store.database.now;
 
   static const freshFor = Duration(minutes: 15);
+  static const _maxSnapshotPages = 200;
 
   final LibraryStore _store;
   final LibraryRemote _remote;
   final DateTime Function() _now;
-  final Map<String, Future<SearchPage>> _pageLoads = {};
-  final Map<String, Future<bool>> _fullLoads = {};
-  final Map<String, DateTime> _validatedPages = {};
-  int _generation = 0;
+  final _scopes = <String, _TrackLoadScope>{};
 
-  Stream<SearchPage> page(
+  _TrackLoadScope _scope(String id) =>
+      _scopes.putIfAbsent(id, _TrackLoadScope.new);
+
+  bool isWriting(String id) => _scopes[id]?.isWriting ?? false;
+
+  Future<void> duringWrite(String id, Future<void> Function() write) async {
+    final scope = _scope(id);
+    scope.isWriting = true;
+    scope.invalidate();
+    try {
+      await write();
+    } finally {
+      scope.isWriting = false;
+      scope.invalidate();
+    }
+  }
+
+  Future<SearchPage> page(
     String localId, {
     required int page,
     required int pageSize,
     required bool forceRefresh,
     required bool Function() isCurrent,
-    bool Function()? canCommit,
-  }) async* {
-    final playlist = await _store.playlist(localId);
-    if (!isCurrent() || playlist == null) return;
+  }) async {
+    final scope = _scope(localId);
+    if (!isCurrent()) throw const StaleSessionException();
+    if (scope.isWriting) throw _pageSuperseded;
+    if (forceRefresh) {
+      scope.invalidate();
+    } else if (scope.snapshot case final snapshot?) {
+      await snapshot;
+      if (!isCurrent()) throw const StaleSessionException();
+      if (scope.isWriting || !identical(_scopes[localId], scope)) {
+        throw _pageSuperseded;
+      }
+    }
 
+    final key = (page, pageSize);
+    final existing = scope.pages[key];
+    if (existing != null) return existing;
+    final revision = scope.revision;
+    bool canCommit() => isCurrent() && scope.revision == revision;
+    late final Future<SearchPage> tracked;
+    tracked =
+        _loadPage(
+          localId,
+          page: page,
+          pageSize: pageSize,
+          scope: scope,
+          forceRefresh: forceRefresh,
+          canCommit: canCommit,
+        ).whenComplete(() {
+          if (identical(scope.pages[key], tracked)) scope.pages.remove(key);
+        });
+    scope.pages[key] = tracked;
+    return tracked;
+  }
+
+  Future<SearchPage> _loadPage(
+    String localId, {
+    required int page,
+    required int pageSize,
+    required _TrackLoadScope scope,
+    required bool forceRefresh,
+    required bool Function() canCommit,
+  }) async {
+    final playlist = await _store.playlist(localId);
+    if (!canCommit()) throw _pageSuperseded;
+    if (playlist == null) throw const MusicSdkException('歌单已不存在');
     final local = await _store.playlistTracksPage(
       localId,
       page: page,
       pageSize: pageSize,
       completeSnapshot: playlist.tracksLoaded,
     );
-    if (!isCurrent()) return;
-    final localPage = SearchPage(
-      songs: local,
+    if (!canCommit()) throw _pageSuperseded;
+
+    final key = (page, pageSize);
+    final verified = scope.validated[key];
+    final fullUpdated = playlist.fullSnapshotUpdatedAt;
+    if (!forceRefresh &&
+        (_fresh(verified) ||
+            (playlist.tracksLoaded &&
+                (_fresh(fullUpdated) || playlist.count == 0)))) {
+      return SearchPage(
+        songs: local,
+        page: page,
+        pageSize: pageSize,
+        total: playlist.tracksLoaded
+            ? playlist.trackSnapshotCount ?? playlist.count
+            : playlist.count,
+      );
+    }
+
+    final remote = await _remote.fetchTracksPage(
+      playlist,
       page: page,
       pageSize: pageSize,
-      total: playlist.tracksLoaded
-          ? playlist.trackSnapshotCount ?? local.length
-          : playlist.count,
     );
-    if (playlist.count == 0 && playlist.tracksLoaded && !forceRefresh) {
-      yield localPage;
-      return;
-    }
-    if (!forceRefresh && (local.isNotEmpty || playlist.tracksLoaded)) {
-      yield localPage;
-    }
-
-    final start = (page - 1) * pageSize;
-    final key = '$localId/$page/$pageSize';
-    final validatedAt = _validatedPages[key];
-    if (!forceRefresh &&
-        validatedAt != null &&
-        _now().difference(validatedAt) < freshFor) {
-      if (local.isEmpty && !playlist.tracksLoaded) yield localPage;
-      return;
-    }
-    final updatedAt = playlist.tracksUpdatedAt;
-    final cacheFresh =
-        updatedAt != null && _now().difference(updatedAt) < freshFor;
-    if (!forceRefresh && playlist.tracksLoaded && cacheFresh) return;
-
-    try {
-      final remote = await _coalescedPage(
-        '$localId/$page/$pageSize',
-        () => _remote.fetchTracksPage(playlist, page: page, pageSize: pageSize),
+    if (!canCommit()) throw _pageSuperseded;
+    _validatePage(remote, page, pageSize);
+    final committed = await _store.database.transaction(() async {
+      if (!canCommit()) return false;
+      await _store.replacePlaylistTrackPage(
+        localId,
+        remote.songs,
+        startPosition: (remote.page - 1) * remote.pageSize,
+        pageSize: remote.pageSize,
+        totalCount: remote.total,
       );
-      if (!isCurrent() || canCommit?.call() == false) return;
-      await _store.database.transaction(() async {
-        if (!isCurrent() || canCommit?.call() == false) return;
-        await _store.replacePlaylistTrackPage(
-          localId,
-          remote.songs,
-          startPosition: start,
-          pageSize: pageSize,
-          totalCount: remote.total,
-        );
-      });
-      if (!isCurrent()) return;
-      _validatedPages[key] = _now();
-      final hasMore = _remoteHasNextPage(remote);
-      // A terminal response for an arbitrary page is not proof that earlier
-      // pages are present. Only page one (or an already complete snapshot)
-      // may close the snapshot here; the full-index path walks every page.
-      if (!hasMore && (page == 1 || playlist.tracksLoaded)) {
+      if (!_remoteHasNextPage(remote) && (page == 1 || playlist.tracksLoaded)) {
         await _store.finishPlaylistSnapshot(
           localId,
           remoteTotalCount: remote.total,
         );
       }
-      if (hasMore) {
-        yield remote;
-      } else {
-        final completed = await _store.playlist(localId);
-        yield SearchPage(
-          songs: remote.songs,
-          page: remote.page,
-          pageSize: remote.pageSize,
-          total: completed?.trackSnapshotCount ?? remote.total,
-        );
-      }
-    } on MusicSdkException catch (error) {
-      if (local.isNotEmpty && error.retryable) return;
-      rethrow;
-    }
+      if (!canCommit()) throw _pageSuperseded;
+      return true;
+    });
+    if (!committed || !canCommit()) throw _pageSuperseded;
+    scope.validated[key] = _now();
+    return remote;
   }
 
   Future<bool> refreshAll(
     String localId, {
     required bool Function() isCurrent,
-    bool Function()? canCommit,
-  }) async {
-    final existing = _fullLoads[localId];
+  }) {
+    final scope = _scope(localId);
+    if (scope.isWriting || !isCurrent()) return Future.value(false);
+    final existing = scope.snapshot;
     if (existing != null) return existing;
-    final generation = _generation;
-
+    scope.invalidate();
+    final revision = scope.revision;
+    bool canCommit() => isCurrent() && scope.revision == revision;
     late final Future<bool> tracked;
-    tracked = () async {
-      final playlist = await _store.playlist(localId);
-      if (playlist == null || !isCurrent() || generation != _generation) {
-        return false;
-      }
+    tracked = _loadSnapshot(localId, canCommit: canCommit).whenComplete(() {
+      if (identical(scope.snapshot, tracked)) scope.snapshot = null;
+    });
+    scope.snapshot = tracked;
+    return tracked;
+  }
 
-      final songs = <Song>[];
-      final known = <String>{};
-      var page = 1;
-      var total = playlist.count;
-      while (isCurrent() && generation == _generation) {
-        final response = await _coalescedPage(
-          '$localId/$page/${LibraryRemote.pageSize}',
-          () => _remote.fetchTracksPage(
-            playlist,
-            page: page,
-            pageSize: LibraryRemote.pageSize,
-          ),
-        );
-        if (!isCurrent() || generation != _generation) return false;
-        total = response.total ?? total;
-        final previousCount = songs.length;
-        for (final song in response.songs) {
-          if (known.add(song.id)) songs.add(song);
-        }
-        if (!_remoteHasNextPage(response)) {
-          break;
-        }
-        if (songs.length == previousCount) {
-          throw StateError('歌单分页未取得新数据');
-        }
-        page += 1;
+  Future<bool> _loadSnapshot(
+    String localId, {
+    required bool Function() canCommit,
+  }) async {
+    final playlist = await _store.playlist(localId);
+    if (playlist == null || !canCommit()) return false;
+    final songs = <Song>[];
+    final known = <String>{};
+    for (var page = 1; page <= _maxSnapshotPages; page += 1) {
+      final remote = await _remote.fetchTracksPage(playlist, page: page);
+      if (!canCommit()) return false;
+      _validatePage(remote, page, LibraryRemote.pageSize);
+      final previousCount = songs.length;
+      songs.addAll(remote.songs.where((song) => known.add(song.id)));
+      if (remote.songs.isNotEmpty && songs.length == previousCount) {
+        throw const MusicSdkException('歌单分页重复，请刷新后重试');
       }
-      if (!isCurrent() ||
-          generation != _generation ||
-          canCommit?.call() == false) {
-        return false;
+      if (_remoteHasNextPage(remote)) continue;
+      try {
+        return await _store.database.transaction(() async {
+          if (!canCommit()) return false;
+          await _store.replacePlaylistTracksAtomic(
+            localId,
+            songs,
+            remoteTotalCount: remote.total,
+          );
+          if (!canCommit()) throw _pageSuperseded;
+          return true;
+        });
+      } on MusicSdkException catch (error) {
+        if (identical(error, _pageSuperseded)) return false;
+        rethrow;
       }
-      return _store.database.transaction(() async {
-        if (!isCurrent() ||
-            generation != _generation ||
-            canCommit?.call() == false) {
-          return false;
-        }
-        await _store.replacePlaylistTracksAtomic(
-          localId,
-          songs,
-          remoteTotalCount: total,
-        );
-        return true;
-      });
-    }();
-    _fullLoads[localId] = tracked;
-    try {
-      return await tracked;
-    } finally {
-      if (identical(_fullLoads[localId], tracked)) {
-        _fullLoads.remove(localId);
-      }
+    }
+    throw const MusicSdkException('歌单分页未完成，请刷新后重试');
+  }
+
+  bool _fresh(DateTime? date) =>
+      date != null && _now().difference(date) < freshFor;
+
+  static void _validatePage(SearchPage result, int page, int pageSize) {
+    if (result.page != page ||
+        result.pageSize < 1 ||
+        result.pageSize > pageSize ||
+        result.songs.length > result.pageSize ||
+        (result.total ?? 0) < 0) {
+      throw const MusicSdkException('歌单分页数据无效，请刷新后重试');
     }
   }
 
-  bool _remoteHasNextPage(SearchPage page) {
+  static bool _remoteHasNextPage(SearchPage page) {
     if (page.songs.isEmpty) return false;
     final total = page.total;
     if (total == null) return page.songs.length >= page.pageSize;
     return page.page * page.pageSize < total;
   }
 
-  Future<SearchPage> _coalescedPage(
-    String key,
-    Future<SearchPage> Function() load,
-  ) {
-    final existing = _pageLoads[key];
-    if (existing != null) return existing;
-    late final Future<SearchPage> tracked;
-    tracked = Future<SearchPage>.sync(load).whenComplete(() {
-      if (identical(_pageLoads[key], tracked)) _pageLoads.remove(key);
-    });
-    _pageLoads[key] = tracked;
-    return tracked;
-  }
-
   void cancelAll() {
-    _generation += 1;
-    _pageLoads.clear();
-    _fullLoads.clear();
-    _validatedPages.clear();
+    for (final scope in _scopes.values) {
+      scope.invalidate();
+    }
+    _scopes.clear();
   }
 
   void invalidatePlaylistPages(String localId) =>
-      _validatedPages.removeWhere((key, _) => key.startsWith('$localId/'));
+      _scopes[localId]?.invalidate();
+}
 
-  void invalidatePages() => _validatedPages.clear();
+const _pageSuperseded = MusicSdkException('歌单已变化，请重试加载', retryable: true);
+
+class _TrackLoadScope {
+  int revision = 0;
+  bool isWriting = false;
+  Future<bool>? snapshot;
+  final pages = <(int, int), Future<SearchPage>>{};
+  final validated = <(int, int), DateTime>{};
+
+  void invalidate() {
+    revision++;
+    snapshot = null;
+    pages.clear();
+    validated.clear();
+  }
 }

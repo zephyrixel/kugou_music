@@ -41,6 +41,7 @@ class LibraryRepository {
   LibrarySyncStatus _status = const LibrarySyncStatus.idle();
   int _generation = 0;
   int? _userId;
+  int? _accountGeneration;
   int _membershipVersion = 0;
   Future<void>? _running;
   int? _runningGeneration;
@@ -61,15 +62,7 @@ class LibraryRepository {
   Stream<List<Song>> watchPlaylistTracks(String localId) =>
       _store.watchPlaylistTracks(localId);
 
-  Future<SearchPage> playbackQueuePage(
-    String localId, {
-    required int page,
-    int pageSize = LibraryRemote.pageSize,
-  }) async {
-    return loadPlaylistPage(localId, page: page, pageSize: pageSize).last;
-  }
-
-  Stream<SearchPage> loadPlaylistPage(
+  Future<SearchPage> loadPlaylistPage(
     String localId, {
     required int page,
     int pageSize = LibraryRemote.pageSize,
@@ -77,15 +70,13 @@ class LibraryRepository {
   }) {
     final generation = _generation;
     final userId = _userId;
-    if (userId == null) return const Stream.empty();
-    final version = _membershipVersion;
+    if (userId == null) return Future.error(const StaleSessionException());
     return _trackLoader.page(
       localId,
       page: page,
       pageSize: pageSize,
       forceRefresh: forceRefresh,
       isCurrent: () => _isCurrent(generation, userId),
-      canCommit: () => version == _membershipVersion && _activeMutations == 0,
     );
   }
 
@@ -106,6 +97,7 @@ class LibraryRepository {
     _mutations.clear();
     _resyncRequested = false;
     _userId = userId;
+    _accountGeneration = _session?.generation;
     final state = await _store.syncState;
     if (!_isCurrent(generation, userId)) return;
     if (state != null && state.userId != userId) {
@@ -153,15 +145,16 @@ class LibraryRepository {
 
   Future<void> syncIfDue() async {
     final userId = _userId;
+    final generation = _generation;
     if (userId == null) return;
     final state = await _store.syncState;
-    if (!_isCurrent(_generation, userId)) return;
+    if (!_isCurrent(generation, userId)) return;
     if (state?.userId == userId &&
         state?.baselineComplete == true &&
         !_syncDue(state?.lastSyncedAt)) {
       return;
     }
-    await _sync(_generation, userId, wipe: state?.userId != userId);
+    await _sync(generation, userId, wipe: state?.userId != userId);
   }
 
   Future<void> _sync(int generation, int userId, {required bool wipe}) {
@@ -248,11 +241,9 @@ class LibraryRepository {
     final generation = _generation;
     final userId = _userId;
     if (userId == null) return;
-    final membershipVersion = _membershipVersion;
     final committed = await _trackLoader.refreshAll(
       localId,
       isCurrent: () => _isCurrent(generation, userId),
-      canCommit: () => membershipVersion == _membershipVersion,
     );
     if (committed) {
       final playlist = await _store.playlist(localId);
@@ -275,12 +266,14 @@ class LibraryRepository {
     final userId = _userId;
     final generation = _generation;
     if (userId == null) return false;
-    var favorite = await _store.favoritePlaylist();
+    final favorite = await _store.favoritePlaylist();
     if (!_isCurrent(generation, userId)) return false;
     if (favorite == null) {
       _reporter?.notifyProfileReady();
       return true;
     }
+    final localId = favorite.localId!;
+    if (_trackLoader.isWriting(localId)) return false;
     if (!force &&
         favorite.tracksLoaded &&
         _sameDay(favorite.fullSnapshotUpdatedAt, _now())) {
@@ -288,20 +281,13 @@ class LibraryRepository {
       return true;
     }
 
-    for (var attempt = 0; attempt < 2; attempt += 1) {
-      final membershipVersion = _membershipVersion;
-      final committed = await _trackLoader.refreshAll(
-        favorite!.localId!,
-        isCurrent: () => _isCurrent(generation, userId),
-        canCommit: () => membershipVersion == _membershipVersion,
-      );
-      if (!_isCurrent(generation, userId)) return false;
-      if (committed) {
-        _reporter?.notifyProfileReady();
-        return true;
-      }
-      favorite = await _store.favoritePlaylist();
-      if (favorite == null) return true;
+    final committed = await _trackLoader.refreshAll(
+      localId,
+      isCurrent: () => _isCurrent(generation, userId),
+    );
+    if (committed && _isCurrent(generation, userId)) {
+      _reporter?.notifyProfileReady();
+      return true;
     }
     return false;
   }
@@ -372,7 +358,7 @@ class LibraryRepository {
     Song song, {
     required bool present,
     required bool Function() isCurrent,
-  }) async {
+  }) => _trackLoader.duringWrite(playlist.localId!, () async {
     final localId = playlist.localId!;
     final listId = playlist.listId;
     if (listId == null || !playlist.isWritable) throw StateError('歌单不可修改');
@@ -440,7 +426,7 @@ class LibraryRepository {
       }
     }
     if (isCurrent()) _reporter?.reportFavoriteChanged(song, liked: present);
-  }
+  });
 
   Future<void> _markPlaylistStale(
     String localId,
@@ -571,19 +557,21 @@ class LibraryRepository {
     }
   });
 
-  Future<void> deletePlaylist(String localId) =>
-      _mutate(localId, (isCurrent) async {
-        final playlist = await _store.playlist(localId);
-        if (!isCurrent() || playlist == null || playlist.isSystem) return;
-        final listId = playlist.listId;
-        if (listId != null) {
-          await _remote.deletePlaylist(
-            listId: listId,
-            collected: playlist.isCollected,
-          );
-        }
-        await _write(isCurrent, () => _store.deletePlaylistLocal(localId));
-      });
+  Future<void> deletePlaylist(String localId) => _mutate(
+    localId,
+    (isCurrent) => _trackLoader.duringWrite(localId, () async {
+      final playlist = await _store.playlist(localId);
+      if (!isCurrent() || playlist == null || playlist.isSystem) return;
+      final listId = playlist.listId;
+      if (listId != null) {
+        await _remote.deletePlaylist(
+          listId: listId,
+          collected: playlist.isCollected,
+        );
+      }
+      await _write(isCurrent, () => _store.deletePlaylistLocal(localId));
+    }),
+  );
 
   Future<void> recordPlayed(Song song) async {
     final userId = _userId;
@@ -626,7 +614,6 @@ class LibraryRepository {
       if (!isCurrent()) throw StateError('账号已切换');
       _activeMutations += 1;
       _membershipVersion += 1;
-      _trackLoader.invalidatePages();
       try {
         return await operation(isCurrent);
       } finally {
@@ -662,7 +649,10 @@ class LibraryRepository {
       !_disposed &&
       _generation == generation &&
       _userId == userId &&
-      (_session == null || _session.userId == userId);
+      (_session == null ||
+          (_session.userId == userId &&
+              _accountGeneration != null &&
+              _session.isCurrent(_accountGeneration!)));
 
   bool _syncDue(DateTime? lastSyncedAt) =>
       lastSyncedAt == null || _now().difference(lastSyncedAt) >= syncCooldown;

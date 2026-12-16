@@ -228,7 +228,7 @@ class LibraryPlaylistPlaybackQueueSource implements PlaybackQueueSource {
   @override
   Future<PlaybackQueuePage> loadPage(PlaybackQueueLoadRequest request) async {
     final page = request.page;
-    final value = await repository.playbackQueuePage(
+    final value = await repository.loadPlaylistPage(
       localId,
       page: page,
       pageSize: pageSize,

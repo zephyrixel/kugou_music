@@ -49,14 +49,12 @@ class LibraryPlaylistPager extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final page = await repository
-          .loadPlaylistPage(
-            localId,
-            page: requestedPage,
-            pageSize: pageSize,
-            forceRefresh: forceRefresh,
-          )
-          .last;
+      final page = await repository.loadPlaylistPage(
+        localId,
+        page: requestedPage,
+        pageSize: pageSize,
+        forceRefresh: forceRefresh,
+      );
       if (_disposed || generation != _generation) return;
       final signature = page.songs.map((song) => song.id).join('\u0000');
       hasMore =

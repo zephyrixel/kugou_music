@@ -231,18 +231,16 @@ class _UiLibrary extends Fake implements LibraryRepository {
   _UiLibrary(this.songs);
   final List<Song> songs;
   @override
-  Stream<SearchPage> loadPlaylistPage(
+  Future<SearchPage> loadPlaylistPage(
     String localId, {
     int page = 1,
     int pageSize = 100,
     bool forceRefresh = false,
-  }) => Stream.value(
-    SearchPage(
-      songs: songs,
-      page: page,
-      pageSize: pageSize,
-      total: songs.length,
-    ),
+  }) async => SearchPage(
+    songs: songs,
+    page: page,
+    pageSize: pageSize,
+    total: songs.length,
   );
 }
 
