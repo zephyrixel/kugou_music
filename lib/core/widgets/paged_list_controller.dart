@@ -72,16 +72,20 @@ class PagedListController<T> extends ChangeNotifier {
   Future<void> reset({bool forceRefresh = false, bool keepItems = false}) =>
       loadMore(reset: true, forceRefresh: forceRefresh, keepItems: keepItems);
 
-  Future<void> retry() => _nextPage == 1
-      ? reset(keepItems: _items.isNotEmpty, forceRefresh: true)
-      : loadMore();
+  Future<void> retry() {
+    if (_disposed || _loading) return Future.value();
+    return _nextPage == 1
+        ? reset(keepItems: _items.isNotEmpty, forceRefresh: true)
+        : loadMore(forceRefresh: true);
+  }
 
   Future<void> loadMore({
     bool reset = false,
     bool forceRefresh = false,
     bool keepItems = false,
   }) async {
-    if (_disposed || (!reset && (_loading || !_hasMore))) return;
+    final retrying = forceRefresh && _loadMoreError != null;
+    if (_disposed || (!reset && (_loading || (!_hasMore && !retrying)))) return;
     final generation = reset ? ++_generation : _generation;
     final requestedPage = reset ? 1 : _nextPage;
     if (reset) {
@@ -95,6 +99,7 @@ class PagedListController<T> extends ChangeNotifier {
     _started = _loading = true;
     notifyListeners();
     var received = false;
+    var stalled = false;
     try {
       await for (final page in fetchPage(
         requestedPage,
@@ -124,20 +129,21 @@ class PagedListController<T> extends ChangeNotifier {
         ]);
         _total = page.total ?? _total;
         _nextPage = requestedPage + 1;
-        _hasMore =
-            progressed &&
-            canLoadNextPage(
-              loadedItemCount: _items.length,
-              lastPageItemCount: page.items.length,
-              page: requestedPage,
-              pageSize: page.pageSize,
-              total: _total,
-              hasMore: page.hasMore,
-            );
+        final hasNext = canLoadNextPage(
+          loadedItemCount: _items.length,
+          lastPageItemCount: page.items.length,
+          pageSize: page.pageSize,
+          page: requestedPage,
+          total: _total,
+          hasMore: page.hasMore,
+        );
+        stalled = hasNext && !progressed;
+        _hasMore = hasNext && !stalled;
         notifyListeners();
       }
-      if (!_disposed && generation == _generation && !received) {
-        _hasMore = false;
+      if (!_disposed && generation == _generation) {
+        if (!received) throw const FormatException('Missing page response');
+        if (stalled) throw const FormatException('Repeated page response');
       }
     } catch (error) {
       if (_disposed || generation != _generation) return;

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/native.dart';
 import 'package:kgmusic/core/auth/account_session.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kgmusic/core/cache/cache_policy.dart';
 import 'package:kgmusic/core/cache/music_repository.dart';
 import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/models/account.dart';
@@ -113,6 +114,40 @@ void main() {
 
     expect(values.single.single.title, 'Cached');
   });
+
+  test(
+    'explicit refresh keeps cached data but reports its network failure',
+    () async {
+      final database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      var fail = false;
+      const error = MusicSdkException('offline', retryable: true);
+      final remote = _FakeMusicSdk(() async {
+        if (fail) throw error;
+        return const [cachedSong];
+      });
+      final repository = MusicRepository(remote, database);
+      await repository.everydayRecommendations(userId: 42).last;
+      fail = true;
+
+      await expectLater(
+        repository.everydayRecommendations(
+          userId: 42,
+          mode: CacheLoadMode.forceRefresh,
+        ),
+        emitsInOrder([
+          predicate<List<Song>>((songs) => songs.single.id == cachedSong.id),
+          emitsError(same(error)),
+          emitsDone,
+        ]),
+      );
+      expect(remote.dailyCalls, 2);
+      expect(
+        (await repository.everydayRecommendations(userId: 42).last).single.id,
+        cachedSong.id,
+      );
+    },
+  );
 
   test('authentication failures are not hidden by cached data', () async {
     final database = AppDatabase.forTesting(NativeDatabase.memory());

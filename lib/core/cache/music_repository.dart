@@ -180,6 +180,7 @@ class MusicRepository {
 
     final lastRequest = _lastRemoteRequestAt[key];
     if (cached != null &&
+        mode == CacheLoadMode.normal &&
         lastRequest != null &&
         now.difference(lastRequest) < policy.minimumRequestGap) {
       return;
@@ -210,7 +211,9 @@ class MusicRepository {
       }
       if (isCurrent()) yield fresh;
     } on MusicSdkException catch (error) {
-      if (cached != null && error.retryable) return;
+      if (cached != null && error.retryable && mode == CacheLoadMode.normal) {
+        return;
+      }
       rethrow;
     }
   }

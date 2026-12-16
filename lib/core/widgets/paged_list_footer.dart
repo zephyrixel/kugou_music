@@ -50,7 +50,7 @@ List<Widget> pagedListFooters(
 }) => loadMoreFooters(
   loading: controller.loadingMore,
   error: controller.loadMoreError,
-  onRetry: onRetryMore ?? () => controller.loadMore(),
+  onRetry: onRetryMore ?? controller.retry,
   errorMessage: errorMessage,
 );
 
@@ -61,6 +61,6 @@ List<Widget> pagedListFooterSlivers(
 }) => loadMoreFooterSlivers(
   loading: controller.loadingMore,
   error: controller.loadMoreError,
-  onRetry: onRetryMore ?? () => controller.loadMore(),
+  onRetry: onRetryMore ?? controller.retry,
   errorMessage: errorMessage,
 );

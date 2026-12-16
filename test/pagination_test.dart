@@ -164,6 +164,39 @@ void main() {
       controller.dispose();
     });
 
+    test(
+      'a cached terminal page does not block retry of its failed refresh',
+      () async {
+        final requests = <(int, bool)>[];
+        final controller = PagedListController<int>(
+          pageSize: 1,
+          itemId: (item) => item.toString(),
+          fetchPage: (page, size, forceRefresh) async* {
+            requests.add((page, forceRefresh));
+            yield PageSnapshot(
+              items: [page],
+              page: page,
+              pageSize: size,
+              total: 2,
+            );
+            if (page == 2 && !forceRefresh) throw StateError('Offline');
+          },
+        );
+        addTearDown(controller.dispose);
+        await controller.reset();
+        await controller.loadMore();
+        expect(controller.items, [1, 2]);
+        expect(controller.hasMore, isFalse);
+        expect(controller.loadMoreError, isA<StateError>());
+
+        await controller.retry();
+
+        expect(requests, [(1, false), (2, false), (2, true)]);
+        expect(controller.items, [1, 2]);
+        expect(controller.loadMoreError, isNull);
+      },
+    );
+
     test('reset invalidates in-flight pages', () async {
       final gate = Completer<void>();
       var page1Calls = 0;
