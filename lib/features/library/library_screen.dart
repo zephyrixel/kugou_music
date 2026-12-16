@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:kgmusic/core/widgets/kg_motion.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -18,12 +17,18 @@ class LibraryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final playlists = ref.watch(libraryPlaylistsProvider);
-    final historyCount = ref.watch(historyEntriesProvider).value?.length ?? 0;
+    final historyCount = ref.watch(historyEntriesProvider).value?.length;
     final sync = ref.watch(librarySyncStatusProvider).value;
     final ready = ref.watch(libraryReadyProvider);
     final favorite = playlists.value
         ?.where((playlist) => playlist.isMyFavorite)
         .firstOrNull;
+    final preview =
+        playlists.value
+            ?.where((playlist) => !playlist.isMyFavorite)
+            .take(3)
+            .toList(growable: false) ??
+        const <Playlist>[];
     final content = SafeArea(
       bottom: false,
       child: KgContentWidth(
@@ -44,75 +49,37 @@ class LibraryScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const KgEntrance(child: LibraryHeader()),
-                      const SizedBox(height: KgSpacing.xl),
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final stacked =
-                              MediaQuery.textScalerOf(context).scale(14) > 21;
-                          final favorites = KgEntrance(
-                            order: 1,
-                            child: LibraryCollectionCard(
-                              icon: Icons.favorite_rounded,
-                              title: '我喜欢',
-                              subtitle:
-                                  '${favorite?.availableTrackCount ?? 0} 首歌曲',
-                              onTap: () => context.go('/library/favorites'),
-                            ),
-                          );
-                          final history = KgEntrance(
-                            order: 2,
-                            child: LibraryCollectionCard(
-                              icon: Icons.history_rounded,
-                              title: '最近播放',
-                              subtitle: '$historyCount 条记录',
-                              onTap: () => context.go('/library/history'),
-                            ),
-                          );
-                          if (stacked) {
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                favorites,
-                                const SizedBox(height: KgSpacing.sm),
-                                history,
-                              ],
-                            );
-                          }
-                          return Row(
-                            children: [
-                              Expanded(child: favorites),
-                              const SizedBox(width: KgSpacing.sm),
-                              Expanded(child: history),
-                            ],
-                          );
-                        },
+                      LibraryHeader(
+                        canCreate: ready,
+                        onCreate: () => _createPlaylist(context, ref),
+                        syncing: sync?.syncing ?? false,
+                        onSync: () => syncLibrary(context, ref),
                       ),
-                      const SizedBox(height: KgSpacing.section),
-                      KgSectionHeader(
-                        title: '我的歌单',
-                        action: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: sync?.failed == true ? '重试同步' : '同步音乐库',
-                              onPressed: sync?.syncing == true
-                                  ? null
-                                  : () => syncLibrary(context, ref),
-                              icon: sync?.syncing == true
-                                  ? const KgBusyIndicator(size: 20)
-                                  : const Icon(Icons.sync_rounded, size: 22),
-                            ),
-                            IconButton(
-                              tooltip: '创建歌单',
-                              onPressed: ready
-                                  ? () => _createPlaylist(context, ref)
-                                  : null,
-                              icon: const Icon(Icons.add_rounded),
-                            ),
-                          ],
-                        ),
+                      if (preview.isNotEmpty) ...[
+                        const SizedBox(height: 18),
+                        LibraryPlaylistPreview(playlists: preview),
+                      ],
+                      const SizedBox(height: 20),
+                      LibraryCollectionLink(
+                        icon: Icons.star_border_rounded,
+                        title: '我喜欢',
+                        subtitle: favorite == null
+                            ? null
+                            : '${favorite.availableTrackCount} 首歌曲',
+                        onTap: () => context.go('/library/favorites'),
                       ),
+                      const Divider(height: 1, indent: 42),
+                      LibraryCollectionLink(
+                        icon: Icons.history_rounded,
+                        title: '最近播放',
+                        subtitle: historyCount == null
+                            ? null
+                            : '$historyCount 条记录',
+                        onTap: () => context.go('/library/history'),
+                      ),
+                      const Divider(height: 1, indent: 42),
+                      const SizedBox(height: 28),
+                      const KgSectionHeader(title: '我的歌单'),
                     ],
                   ),
                 ),

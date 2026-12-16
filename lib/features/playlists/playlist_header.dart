@@ -27,21 +27,24 @@ class PlaylistHeader extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
     child: LayoutBuilder(
       builder: (context, constraints) {
-        final stacked = MediaQuery.textScalerOf(context).scale(14) > 21;
+        final wide =
+            constraints.maxWidth >= 620 &&
+            MediaQuery.textScalerOf(context).scale(14) <= 21;
+        final edge = wide ? 210.0 : constraints.maxWidth.clamp(110.0, 252.0);
         final cover = Hero(
           tag: 'playlist-artwork:$cacheId',
           child: SongArtwork(
             url: artwork,
             cacheId: cacheId,
-            size: constraints.maxWidth < 340 ? 108 : 152,
-            radius: KgRadii.large,
+            size: edge,
+            radius: 12,
           ),
         );
         final details = Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: Theme.of(context).textTheme.headlineSmall),
+            Text(title, style: Theme.of(context).textTheme.headlineMedium),
             if (subtitle?.trim().isNotEmpty == true) ...[
               const SizedBox(height: 8),
               Text(
@@ -58,12 +61,12 @@ class PlaylistHeader extends StatelessWidget {
             Text('$count 首歌曲', style: Theme.of(context).textTheme.bodySmall),
           ],
         );
-        return Column(
+        final content = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (stacked) ...[
-              cover,
-              const SizedBox(height: 16),
+            if (!wide) ...[
+              Center(child: cover),
+              const SizedBox(height: 18),
               details,
             ] else
               Row(
@@ -80,6 +83,9 @@ class PlaylistHeader extends StatelessWidget {
             ],
           ],
         );
+        return constraints.hasBoundedHeight
+            ? SingleChildScrollView(child: content)
+            : content;
       },
     ),
   );

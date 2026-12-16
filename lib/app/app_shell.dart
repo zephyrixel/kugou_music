@@ -6,33 +6,69 @@ import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 
-class AppShell extends StatelessWidget {
+class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
-  void _goBranch(int index) => navigationShell.goBranch(
-    index,
-    initialLocation: index == navigationShell.currentIndex,
-  );
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  bool _compressed = false;
+  double _travel = 0;
+
+  void _goBranch(int index) {
+    if (_compressed) setState(() => _compressed = false);
+    _travel = 0;
+    widget.navigationShell.goBranch(
+      index,
+      initialLocation: index == widget.navigationShell.currentIndex,
+    );
+  }
+
+  bool _trackContentScroll(ScrollUpdateNotification notification) {
+    final metrics = notification.metrics;
+    final delta = notification.scrollDelta;
+    if (notification.depth != 0 ||
+        notification.dragDetails == null ||
+        metrics.axis != Axis.vertical ||
+        metrics.outOfRange ||
+        delta == null) {
+      return false;
+    }
+    if ((_travel < 0) != (delta < 0)) _travel = 0;
+    _travel += delta;
+    final compress = metrics.extentBefore > 36 && _travel > 36;
+    final expand = metrics.extentBefore <= 8 || _travel < -24;
+    if ((compress && !_compressed) || (expand && _compressed)) {
+      setState(() => _compressed = compress);
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       if (constraints.maxWidth >= KgBreakpoints.navigationRail) {
         return _WideShell(
-          currentIndex: navigationShell.currentIndex,
+          currentIndex: widget.navigationShell.currentIndex,
           onDestinationSelected: _goBranch,
-          child: navigationShell,
+          child: widget.navigationShell,
         );
       }
       return Scaffold(
         extendBody: true,
-        body: navigationShell,
+        body: NotificationListener<ScrollUpdateNotification>(
+          onNotification: _trackContentScroll,
+          child: widget.navigationShell,
+        ),
         bottomNavigationBar: PlaybackInsets.keyboardVisibleOf(context)
             ? null
             : MusicTabBar(
-                selectedIndex: navigationShell.currentIndex,
+                selectedIndex: widget.navigationShell.currentIndex,
+                compressed: _compressed,
                 onDestinationSelected: _goBranch,
               ),
       );
@@ -45,10 +81,12 @@ class MusicTabBar extends StatelessWidget {
     super.key,
     required this.selectedIndex,
     required this.onDestinationSelected,
+    this.compressed = false,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
+  final bool compressed;
 
   @override
   Widget build(BuildContext context) {
@@ -117,15 +155,27 @@ class MusicTabBar extends StatelessWidget {
       minimum: const EdgeInsets.fromLTRB(16, 0, 16, KgNavigation.bottomGap),
       child: Padding(
         padding: const EdgeInsets.only(bottom: KgNavigation.bottomGap),
-        child: KgGlass(
-          clear: true,
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: SizedBox(
-              height: KgNavigation.contentHeightOf(context),
-              child: FocusTraversalGroup(child: content),
-            ),
-          ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final extra = compressed
+                ? ((constraints.maxWidth - 248) / 2).clamp(0.0, 12.0)
+                : 0.0;
+            return AnimatedPadding(
+              duration: KgMotion.resolve(context, KgMotion.navigation),
+              curve: KgMotion.standard,
+              padding: EdgeInsets.symmetric(horizontal: extra),
+              child: KgGlass(
+                clear: true,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: SizedBox(
+                    height: KgNavigation.contentHeightOf(context),
+                    child: FocusTraversalGroup(child: content),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

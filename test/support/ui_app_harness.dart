@@ -8,6 +8,7 @@ import 'package:kgmusic/core/cache/audio_cache.dart';
 import 'package:kgmusic/core/cache/cache_policy.dart';
 import 'package:kgmusic/core/cache/music_repository.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/library/library_repository.dart';
 import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/logging/app_log_entry.dart';
@@ -114,7 +115,16 @@ class UiAppHarness {
           disableAnimations: reduceMotion,
           textScaler: TextScaler.linear(textScale),
         ),
-        child: builder?.call(context, child!) ?? child!,
+        child: Consumer(
+          builder: (context, ref, _) => KgGlassSettings(
+            solid: ref.watch(
+              appSettingsControllerProvider.select(
+                (controller) => controller.settings.reduceTransparency,
+              ),
+            ),
+            child: builder?.call(context, child!) ?? child!,
+          ),
+        ),
       ),
     ),
   );

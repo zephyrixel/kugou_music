@@ -6,11 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/cache/cache_policy.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/models/pagination.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
+import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/core/widgets/paged_list_controller.dart';
 import 'package:kgmusic/features/search/search_results.dart';
 
@@ -23,6 +25,8 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _controller = TextEditingController();
+  final _focusNode = FocusNode(debugLabel: 'music-search');
+  final _recent = <String>[];
   final _songScrollController = ScrollController();
   final _playlistScrollController = ScrollController();
   ScrollController get _scrollController => _kind == SearchKind.songs
@@ -115,6 +119,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _songScrollController.dispose();
     _playlistScrollController.dispose();
     _controller.dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 
@@ -141,6 +146,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return;
     }
     setState(() {});
+    final composing = _controller.value.composing;
+    if (composing.isValid && !composing.isCollapsed) return;
     _debounce = Timer(
       const Duration(milliseconds: 350),
       () => unawaited(_runSearch(trimmed)),
@@ -170,6 +177,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     await _activePager.reset();
   }
 
+  Future<void> _submit(String input) async {
+    final query = input.trim();
+    if (query.isNotEmpty) {
+      _recent.remove(query);
+      _recent.insert(0, query);
+      if (_recent.length > 8) _recent.removeLast();
+    }
+    await _runSearch(query);
+  }
+
+  void _selectKind(SearchKind next) {
+    setState(() => _kind = next);
+    if (_keyword.isNotEmpty) _activePager.attach();
+  }
+
+  void _chooseCategory(SearchKind next) {
+    _selectKind(next);
+    _focusNode.requestFocus();
+  }
+
   @override
   Widget build(BuildContext context) => SafeArea(
     bottom: false,
@@ -177,14 +204,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final compact = constraints.maxHeight < 400;
+          final colors = KgColors.of(context);
           final search = TextField(
             controller: _controller,
+            focusNode: _focusNode,
             onChanged: _onChanged,
             textInputAction: TextInputAction.search,
-            onSubmitted: _runSearch,
+            onSubmitted: _submit,
             decoration: InputDecoration(
               hintText: _kind == SearchKind.songs ? '歌曲、歌手或专辑' : '搜索公开歌单',
-              prefixIcon: const Icon(Icons.search_rounded),
+              prefixIcon: const Icon(Icons.search_rounded, size: 21),
+              fillColor: colors.surface,
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide.none,
+              ),
               suffixIcon: KgStateTransition(
                 alignment: Alignment.center,
                 child: _controller.text.isEmpty
@@ -200,10 +234,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           final tabs = KgChoiceTabs<SearchKind>(
             options: const {SearchKind.songs: '歌曲', SearchKind.playlists: '歌单'},
             value: _kind,
-            onChanged: (next) {
-              setState(() => _kind = next);
-              if (_keyword.isNotEmpty) _activePager.attach();
-            },
+            pill: true,
+            onChanged: _selectKind,
           );
           final header = _SearchHeader(
             search: search,
@@ -230,14 +262,30 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   child: KgStateTransition(
                     retainOutgoing: false,
                     duration: KgMotion.resolve(context, KgMotion.medium),
-                    child: SearchResults(
-                      key: ValueKey(_bodyKey),
-                      kind: _kind,
-                      keyword: _keyword,
-                      songPager: _songPager,
-                      playlistPager: _playlistPager,
-                      scrollController: _scrollController,
-                    ),
+                    child: _keyword.isEmpty
+                        ? _SearchSuggestions(
+                            recent: _recent,
+                            onChoose: (query) {
+                              _controller.value = TextEditingValue(
+                                text: query,
+                                selection: TextSelection.collapsed(
+                                  offset: query.length,
+                                ),
+                              );
+                              _focusNode.unfocus();
+                              unawaited(_submit(query));
+                            },
+                            onClear: () => setState(_recent.clear),
+                            onCategory: _chooseCategory,
+                          )
+                        : SearchResults(
+                            key: ValueKey(_bodyKey),
+                            kind: _kind,
+                            keyword: _keyword,
+                            songPager: _songPager,
+                            playlistPager: _playlistPager,
+                            scrollController: _scrollController,
+                          ),
                   ),
                 ),
               ),
@@ -320,6 +368,129 @@ class _SearchHeader extends StatelessWidget {
           child: loading ? const LinearProgressIndicator(minHeight: 2) : null,
         ),
       ],
+    ),
+  );
+}
+
+/// Real KG search modes only; no genre or lyric search if the SDK cannot
+/// supply it. Recent terms are kept in memory for this search branch.
+class _SearchSuggestions extends StatelessWidget {
+  const _SearchSuggestions({
+    required this.recent,
+    required this.onChoose,
+    required this.onClear,
+    required this.onCategory,
+  });
+
+  final List<String> recent;
+  final ValueChanged<String> onChoose;
+  final VoidCallback onClear;
+  final ValueChanged<SearchKind> onCategory;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    key: const PageStorageKey('search-suggestions'),
+    padding: EdgeInsets.fromLTRB(
+      20,
+      14,
+      20,
+      PlaybackInsets.scrollPadding(context),
+    ),
+    children: [
+      if (recent.isNotEmpty) ...[
+        KgSectionHeader(
+          title: '最近搜索',
+          action: TextButton(onPressed: onClear, child: const Text('清除')),
+        ),
+        for (final query in recent)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.history_rounded),
+            title: Text(query, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: const Icon(Icons.north_west_rounded, size: 17),
+            onTap: () => onChoose(query),
+          ),
+        const SizedBox(height: 18),
+      ],
+      const KgSectionHeader(title: '浏览'),
+      const SizedBox(height: 12),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: _SearchCategory(
+              title: '找歌曲',
+              icon: Icons.music_note_rounded,
+              color: const Color(0xFF24488C),
+              onTap: () => onCategory(SearchKind.songs),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _SearchCategory(
+              title: '找歌单',
+              icon: Icons.library_music_rounded,
+              color: const Color(0xFF64345E),
+              onTap: () => onCategory(SearchKind.playlists),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+class _SearchCategory extends StatelessWidget {
+  const _SearchCategory({
+    required this.title,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String title;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: color,
+    borderRadius: BorderRadius.circular(11),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Stack(
+        children: [
+          Positioned(
+            right: -12,
+            bottom: -15,
+            child: ExcludeSemantics(
+              child: Transform.rotate(
+                angle: 0.25,
+                child: Icon(icon, size: 90, color: Colors.white24),
+              ),
+            ),
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: 90,
+              minWidth: double.infinity,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+              child: Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 17,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }

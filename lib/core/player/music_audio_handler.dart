@@ -162,6 +162,7 @@ class MusicAudioHandler extends BaseAudioHandler
     Song song, {
     List<Song>? queueSongs,
     PlaybackQueueRequest? queueRequest,
+    PlaybackOrder? startOrder,
   }) async {
     final request =
         queueRequest ??
@@ -177,6 +178,7 @@ class MusicAudioHandler extends BaseAudioHandler
     await _requestPlayback(
       request: request.copyWith(songs: nextQueue),
       index: nextIndex,
+      startOrder: startOrder,
       initialPosition: Duration.zero,
       autoPlay: true,
       recordHistory: true,

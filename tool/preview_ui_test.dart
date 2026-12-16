@@ -167,10 +167,14 @@ void main() {
         if (configuration.name == 'phone') {
           await tester.drag(
             find.byType(CustomScrollView).first,
-            const Offset(0, -900),
+            const Offset(0, -400),
           );
-          await capture('discovery');
+          await capture('home-scrolled');
         }
+        harness.router.go('/discover');
+        await capture('discovery');
+        harness.router.go('/radio');
+        await capture('radio');
         harness.router.push<void>('/playlist', extra: playlist);
         await capture('playlist');
         if (configuration.name == 'phone' &&
@@ -285,7 +289,7 @@ void main() {
         await tester.pumpAndSettle();
         {
           harness.router.go('/search');
-          await tester.pumpAndSettle();
+          await capture('search-browse');
           await tester.enterText(find.byType(TextField), '海');
           await tester.pump(const Duration(milliseconds: 500));
           FocusManager.instance.primaryFocus?.unfocus();
@@ -329,7 +333,10 @@ void main() {
 // Test bindings replace unspecified fonts with Ahem. Supply the review font to
 // both content and component typography without changing the production theme.
 ThemeData _reviewTheme() {
-  final theme = buildKgTheme();
+  const dark = bool.fromEnvironment('UI_REVIEW_DARK');
+  final theme = buildKgTheme(
+    brightness: dark ? Brightness.dark : Brightness.light,
+  );
   TextStyle font(TextStyle? style) =>
       (style ?? const TextStyle()).copyWith(fontFamily: 'ReviewFont');
   ButtonStyle? button(ButtonStyle? style) => style?.copyWith(

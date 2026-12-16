@@ -20,6 +20,33 @@ import 'package:kgmusic/core/player/playback_queue_store.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test(
+    'shuffle choice commits with its own source; a superseded load cannot apply it',
+    () async {
+      final sdk = _FakePlayerSdk();
+      final player = _FakeAudioPlayer();
+      final handler = _handler(sdk, player, []);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await handler.playSong(songA, startOrder: PlaybackOrder.sequential);
+      sdk.controlled = true;
+      final pending = handler.playSong(
+        songB,
+        startOrder: PlaybackOrder.shuffle,
+      );
+      expect(handler.queueState!.order, PlaybackOrder.sequential);
+      sdk.controlled = false;
+      await handler.playSong(songA, startOrder: PlaybackOrder.repeatAll);
+      sdk.complete(songB, AudioQuality.standard);
+      await pending;
+      expect(handler.mediaItem.value?.id, songA.id);
+      expect(handler.queueState!.order, PlaybackOrder.repeatAll);
+      await handler.playSong(songB, startOrder: PlaybackOrder.shuffle);
+      expect(handler.mediaItem.value?.id, songB.id);
+      expect(handler.queueState!.order, PlaybackOrder.shuffle);
+    },
+  );
+
   test('late song preparation preserves queue appends and edits', () async {
     final sdk = _FakePlayerSdk();
     final player = _FakeAudioPlayer();

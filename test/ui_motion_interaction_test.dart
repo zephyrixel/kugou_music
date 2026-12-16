@@ -200,7 +200,7 @@ void main() {
     expect(offset(), closeTo(before, 1));
     await tester.tap(find.byTooltip('清空搜索'));
     await tester.pumpAndSettle();
-    expect(find.text('输入歌曲、歌手或歌单名称'), findsOneWidget);
+    expect(find.text('找歌曲'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

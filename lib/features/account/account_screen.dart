@@ -26,6 +26,7 @@ class AccountScreen extends ConsumerWidget {
     final sync = ref.watch(librarySyncStatusProvider);
 
     return Scaffold(
+      backgroundColor: KgColors.of(context).surface,
       appBar: AppBar(title: const Text('账号与会员')),
       body: KgContentWidth(
         maxWidth: KgBreakpoints.readingMaxWidth,
@@ -117,6 +118,8 @@ class _ProfileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => KgSurface(
     padding: EdgeInsets.zero,
+    color: KgColors.of(context).elevated,
+    gradient: null,
     child: Container(
       padding: const EdgeInsets.all(20),
       child: profile.when(
@@ -132,8 +135,8 @@ class _ProfileCard extends StatelessWidget {
               placeholderIcon: Icons.person_outline_rounded,
               cacheId:
                   'user:${user.userId ?? user.username ?? user.displayName}',
-              size: 56,
-              radius: 28,
+              size: 64,
+              radius: 32,
             ),
             const SizedBox(width: 16),
             Expanded(

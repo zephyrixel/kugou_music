@@ -177,7 +177,7 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
     brightness: brightness,
     scaffoldBackgroundColor: colors.background,
     colorScheme: scheme,
-    splashFactory: InkRipple.splashFactory,
+    splashFactory: NoSplash.splashFactory,
     hoverColor: colors.hover,
     focusColor: colors.focus,
     splashColor: colors.pressed,

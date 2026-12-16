@@ -20,18 +20,22 @@ class AppSettings {
   const AppSettings({
     this.defaultPlaybackQuality = AudioQuality.standard,
     this.audioCacheMaxBytes = AudioCacheLimits.defaultBytes,
+    this.reduceTransparency = false,
   });
 
   final AudioQuality defaultPlaybackQuality;
   final int audioCacheMaxBytes;
+  final bool reduceTransparency;
 
   AppSettings copyWith({
     AudioQuality? defaultPlaybackQuality,
     int? audioCacheMaxBytes,
+    bool? reduceTransparency,
   }) => AppSettings(
     defaultPlaybackQuality:
         defaultPlaybackQuality ?? this.defaultPlaybackQuality,
     audioCacheMaxBytes: audioCacheMaxBytes ?? this.audioCacheMaxBytes,
+    reduceTransparency: reduceTransparency ?? this.reduceTransparency,
   );
 }
 
@@ -51,6 +55,13 @@ class AppSettingsController extends ChangeNotifier {
     encode: AudioCacheLimits.normalize,
   );
 
+  static final _transparencyKey = PreferenceKey<bool>(
+    name: 'appearance_reduce_transparency',
+    defaultValue: false,
+    decode: (value) => value is bool ? value : null,
+    encode: (value) => value,
+  );
+
   final PreferenceStore _store;
   AppSettings _settings;
 
@@ -59,13 +70,22 @@ class AppSettingsController extends ChangeNotifier {
   static Future<AppSettingsController> create(PreferenceStore store) async {
     final quality = _readOrDefault(store, _qualityKey);
     final audioCacheMaxBytes = _readOrDefault(store, _audioCacheMaxBytesKey);
+    final reduceTransparency = _readOrDefault(store, _transparencyKey);
     return AppSettingsController._(
       store,
       AppSettings(
         defaultPlaybackQuality: await quality,
         audioCacheMaxBytes: await audioCacheMaxBytes,
+        reduceTransparency: await reduceTransparency,
       ),
     );
+  }
+
+  Future<void> setReduceTransparency(bool reduce) async {
+    if (_settings.reduceTransparency == reduce) return;
+    await _store.write(_transparencyKey, reduce);
+    _settings = _settings.copyWith(reduceTransparency: reduce);
+    notifyListeners();
   }
 
   Future<void> setDefaultPlaybackQuality(AudioQuality quality) async {

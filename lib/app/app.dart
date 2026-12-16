@@ -10,6 +10,8 @@ import 'package:kgmusic/app/app_router.dart';
 import 'package:kgmusic/app/notification_navigation_controller.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/core/design_system/kg_scroll_behavior.dart';
 import 'package:kgmusic/core/widgets/app_error_bus.dart';
 
 class KgMusicApp extends ConsumerStatefulWidget {
@@ -54,6 +56,7 @@ class _KgMusicAppState extends ConsumerState<KgMusicApp> {
   @override
   Widget build(BuildContext context) => MaterialApp.router(
     title: 'KGMusic',
+    scrollBehavior: const KgScrollBehavior(),
     debugShowCheckedModeBanner: false,
     theme: buildKgTheme(),
     darkTheme: buildKgTheme(brightness: Brightness.dark),
@@ -62,10 +65,17 @@ class _KgMusicAppState extends ConsumerState<KgMusicApp> {
     builder: (context, child) {
       final content = AnnotatedRegion<SystemUiOverlayStyle>(
         value: kgSystemUiOverlayFor(Theme.of(context).brightness),
-        child: AppErrorListener(
-          bus: ref.watch(appErrorBusProvider),
-          messengerKey: _scaffoldMessengerKey,
-          child: child ?? const SizedBox.shrink(),
+        child: KgGlassSettings(
+          solid: ref.watch(
+            appSettingsControllerProvider.select(
+              (controller) => controller.settings.reduceTransparency,
+            ),
+          ),
+          child: AppErrorListener(
+            bus: ref.watch(appErrorBusProvider),
+            messengerKey: _scaffoldMessengerKey,
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
       );
       if (!_supportsDesktopShortcuts) return content;

@@ -12,11 +12,17 @@ Future<void> playSong(
   Song song, {
   List<Song>? queue,
   PlaybackQueueRequest? queueRequest,
+  PlaybackOrder? startOrder,
 }) async {
   try {
     await ref
         .read(audioHandlerProvider)
-        .playSong(song, queueSongs: queue, queueRequest: queueRequest);
+        .playSong(
+          song,
+          queueSongs: queue,
+          queueRequest: queueRequest,
+          startOrder: startOrder,
+        );
   } catch (_) {
     if (context.mounted) showAppError(context, '暂时无法播放这首歌曲，请稍后重试');
   }

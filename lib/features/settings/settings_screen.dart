@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/widgets/kg_settings_group.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 import 'package:kgmusic/core/preferences/app_settings.dart';
 import 'package:kgmusic/core/widgets/app_dialogs.dart';
@@ -26,6 +28,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _updatingLimit = false;
   bool _clearingCache = false;
   bool _loadingUsage = true;
+  bool _updatingTransparency = false;
 
   @override
   void initState() {
@@ -39,6 +42,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settings = controller.settings;
     final limitBytes = _draftLimitBytes ?? settings.audioCacheMaxBytes;
     return Scaffold(
+      backgroundColor: KgColors.of(context).surface,
       appBar: AppBar(title: const Text('设置')),
       body: KgContentWidth(
         maxWidth: KgBreakpoints.readingMaxWidth,
@@ -50,6 +54,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             PlaybackInsets.scrollPadding(context, extra: 32),
           ),
           children: [
+            const KgSectionHeader(title: '外观'),
+            const SizedBox(height: KgSpacing.sm),
+            KgSettingsGroup(
+              children: [
+                SwitchListTile.adaptive(
+                  title: const Text('降低透明度'),
+                  subtitle: const Text('用实色显示导航、迷你播放条和浮层，保留操作。'),
+                  value: settings.reduceTransparency,
+                  onChanged: _updatingTransparency ? null : _changeTransparency,
+                ),
+              ],
+            ),
+            const SizedBox(height: KgSpacing.section),
             const KgSectionHeader(title: '播放'),
             const SizedBox(height: KgSpacing.sm),
             PlaybackSettingsGroup(
@@ -82,6 +99,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _changeTransparency(bool reduce) async {
+    setState(() => _updatingTransparency = true);
+    try {
+      await ref
+          .read(appSettingsControllerProvider)
+          .setReduceTransparency(reduce);
+    } catch (_) {
+      if (mounted) showAppError(context, '未能保存外观设置');
+    } finally {
+      if (mounted) setState(() => _updatingTransparency = false);
+    }
   }
 
   Future<void> _chooseQuality(AudioQuality current) async {

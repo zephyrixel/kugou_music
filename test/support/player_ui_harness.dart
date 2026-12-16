@@ -138,20 +138,46 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Original sample lyric, with word times to exercise the real lyric painter.
 class UiLyricsRepository extends Fake implements LyricsRepository {
+  static const _sample = [
+    '把窗打开，让风进来',
+    '水面把余晖一点点收藏',
+    '远处传来火车的声响',
+    '没有急着追上谁的方向',
+    '路灯在身后渐渐亮起',
+    '山和海之间，还留着一小段路',
+    '原来慢一点，也可以到达',
+    '等到夜色落下来，再说声晚安',
+    '远方只是地图上的一个名字',
+    '而我听得见身旁的呼吸',
+    '愿那些没说出口的话',
+    '也能在风里找到归处',
+  ];
+
   @override
   Future<LyricDocument?> load(Song song, {bool forceRefresh = false}) async =>
       LyricDocument(
-        format: LyricFormat.lrc,
+        format: LyricFormat.krc,
         offsetMs: 0,
-        lines: List.generate(
-          20,
-          (index) => LyricLine(
-            startMs: index * 1000,
-            durationMs: 1000,
-            text: '歌词第 $index 行',
-          ),
-        ),
+        lines: List.generate(_sample.length, (index) {
+          final text = _sample[index];
+          final runes = text.runes.toList(growable: false);
+          final pace = 4300 ~/ runes.length;
+          return LyricLine(
+            startMs: index * 5000,
+            durationMs: 5000,
+            text: text,
+            words: [
+              for (var i = 0; i < runes.length; i++)
+                LyricWord(
+                  startMs: i * pace,
+                  durationMs: pace,
+                  text: String.fromCharCode(runes[i]),
+                ),
+            ],
+          );
+        }),
       );
 }
 

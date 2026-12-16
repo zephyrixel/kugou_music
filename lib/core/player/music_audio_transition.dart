@@ -9,6 +9,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     Duration? initialPosition,
     bool autoPlay = true,
     bool recordHistory = true,
+    PlaybackOrder? startOrder,
   }) async {
     if (_disposed || index < 0 || index >= request.songs.length) return;
     _loadGeneration++;
@@ -46,6 +47,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
             autoPlay: autoPlay,
             transportRevision: transportRevision,
             recordHistory: recordHistory,
+            startOrder: startOrder,
           );
           return;
         } on MusicSdkException catch (error) {
@@ -123,6 +125,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     required bool autoPlay,
     required int transportRevision,
     required bool recordHistory,
+    required PlaybackOrder? startOrder,
   }) => _serializeSourceChange(() async {
     if (!_isCurrentRequest(owner)) return;
     if (queueIdentity != null &&
@@ -188,6 +191,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     } else {
       _queueController.selectSong(prepared.song);
     }
+    if (startOrder != null) _queueController.setOrder(startOrder);
     _publishMediaQueue();
     mediaItem.add(
       _toMediaItem(prepared.song, actualDuration: _currentMediaDuration),

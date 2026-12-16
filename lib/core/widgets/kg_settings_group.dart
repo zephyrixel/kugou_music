@@ -81,6 +81,9 @@ class KgSettingsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => KgSurface(
     padding: EdgeInsets.zero,
+    color: KgColors.of(context).elevated,
+    gradient: null,
+    radius: 14,
     child: Column(
       children: [
         for (var index = 0; index < children.length; index++) ...[

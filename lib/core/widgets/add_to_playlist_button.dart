@@ -95,7 +95,7 @@ class _AddToPlaylistSheet extends ConsumerWidget {
                   return const SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(20, 8, 20, 24),
-                      child: Text('暂无可添加的歌单，请先在“我的”中新建歌单。'),
+                      child: Text('暂无可添加的歌单，请先在“资料库”中新建歌单。'),
                     ),
                   );
                 }

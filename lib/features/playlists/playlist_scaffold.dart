@@ -1,10 +1,10 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
-import 'package:kgmusic/core/widgets/artwork_backdrop.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
-import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
@@ -69,188 +69,189 @@ class PlaylistSongsView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Stack(
-      children: [
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 380,
-          child: IgnorePointer(
-            child: ArtworkBackdrop(
-              url: artwork,
-              cacheId: cacheId,
-              opacity: 0.78,
-              overlayGradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0x55101012),
-                  Color(0x99101012),
-                  KgColors.of(context).background,
-                ],
-                stops: [0, 0.4, 1],
+    PlaybackQueueRequest request() =>
+        queueRequest?.call(songs) ??
+        PlaybackQueueRequest.snapshot(title: title, songs: songs);
+    return KgContentWidth(
+      child: RefreshIndicator(
+        onRefresh: onRefresh,
+        child: CustomScrollView(
+          controller: scrollController,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverLayoutBuilder(
+              builder: (context, constraints) => SliverAppBar(
+                pinned: true,
+                backgroundColor: KgColors.of(context).background.withValues(
+                  alpha: (constraints.scrollOffset / 120).clamp(0, 1),
+                ),
+                actions: appBarActions,
+                title: Opacity(
+                  opacity: (constraints.scrollOffset / 120).clamp(0, 1),
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-        KgContentWidth(
-          child: RefreshIndicator(
-            onRefresh: onRefresh,
-            child: CustomScrollView(
-              controller: scrollController,
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverLayoutBuilder(
-                  builder: (context, constraints) => SliverAppBar(
-                    pinned: true,
-                    backgroundColor: KgColors.of(context).background.withValues(
-                      alpha: (constraints.scrollOffset / 120).clamp(0, 1),
-                    ),
-                    actions: appBarActions,
-                    title: Opacity(
-                      opacity: (constraints.scrollOffset / 120).clamp(0, 1),
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          KgColors.of(context).background,
-                        ],
-                      ),
-                    ),
-                    child: PlaylistHeader(
-                      title: title,
-                      subtitle: subtitle,
-                      description: description,
-                      artwork: artwork,
-                      cacheId: cacheId,
-                      count: count,
-                    ),
-                  ),
-                ),
-                PinnedHeaderSliver(
-                  child: _PlaylistControls(
-                    count: count,
-                    actions: actions,
-                    trailing: trailing,
-                    onPlay: songs.isEmpty
-                        ? null
-                        : () => playSong(
-                            context,
-                            ref,
-                            songs.first,
-                            queueRequest:
-                                queueRequest?.call(songs) ??
-                                PlaybackQueueRequest.snapshot(
-                                  title: title,
-                                  songs: songs,
-                                ),
-                          ),
-                  ),
-                ),
-                if (loading && songs.isEmpty)
-                  const SliverToBoxAdapter(child: KgSongListSkeleton())
-                else if (error != null && songs.isEmpty)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: KgErrorView(message: '歌单加载失败', onRetry: onRetry),
-                  )
-                else if (songs.isEmpty)
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: KgEmptyView('歌单中没有歌曲'),
-                  )
-                else
-                  DecoratedSliver(
-                    decoration: BoxDecoration(
-                      color: KgColors.of(context).background,
-                    ),
-                    sliver: SliverList.builder(
-                      itemCount: songs.length,
-                      itemBuilder: (context, index) {
-                        final song = songs[index];
-                        return PlaybackSongTile(
-                          song: song,
-                          index: index + 1,
-                          variant: SongTileVariant.indexed,
-                          onTap: () => playSong(
-                            context,
-                            ref,
-                            song,
-                            queueRequest:
-                                queueRequest?.call(songs) ??
-                                PlaybackQueueRequest.snapshot(
-                                  title: title,
-                                  songs: songs,
-                                ),
-                          ),
-                          trailing:
-                              songTrailing?.call(context, ref, song) ??
-                              SongTileActions(song: song),
-                        );
-                      },
-                    ),
-                  ),
-                ...footerSlivers,
-                SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: PlaybackInsets.scrollPadding(context),
-                  ),
-                ),
-              ],
+            SliverToBoxAdapter(
+              child: PlaylistHeader(
+                title: title,
+                subtitle: subtitle,
+                description: description,
+                artwork: artwork,
+                cacheId: cacheId,
+                count: count,
+              ),
             ),
-          ),
+            PinnedHeaderSliver(
+              child: _PlaylistControls(
+                actions: actions,
+                trailing: trailing,
+                onPlay: songs.isEmpty
+                    ? null
+                    : () => playSong(
+                        context,
+                        ref,
+                        songs.first,
+                        queueRequest: request(),
+                        startOrder: PlaybackOrder.sequential,
+                      ),
+                onShuffle: songs.isEmpty
+                    ? null
+                    : () => playSong(
+                        context,
+                        ref,
+                        songs[Random().nextInt(songs.length)],
+                        queueRequest: request(),
+                        startOrder: PlaybackOrder.shuffle,
+                      ),
+              ),
+            ),
+            if (loading && songs.isEmpty)
+              const SliverToBoxAdapter(child: KgSongListSkeleton())
+            else if (error != null && songs.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: KgErrorView(message: '歌单加载失败', onRetry: onRetry),
+              )
+            else if (songs.isEmpty)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: KgEmptyView('歌单中没有歌曲'),
+              )
+            else
+              DecoratedSliver(
+                decoration: BoxDecoration(
+                  color: KgColors.of(context).background,
+                ),
+                sliver: SliverList.builder(
+                  itemCount: songs.length,
+                  itemBuilder: (context, index) {
+                    final song = songs[index];
+                    return PlaybackSongTile(
+                      song: song,
+                      variant: SongTileVariant.artwork,
+                      onTap: () =>
+                          playSong(context, ref, song, queueRequest: request()),
+                      trailing:
+                          songTrailing?.call(context, ref, song) ??
+                          SongTileActions(song: song),
+                    );
+                  },
+                ),
+              ),
+            ...footerSlivers,
+            SliverToBoxAdapter(
+              child: SizedBox(height: PlaybackInsets.scrollPadding(context)),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
 
 class _PlaylistControls extends StatelessWidget {
   const _PlaylistControls({
-    required this.count,
     required this.onPlay,
+    required this.onShuffle,
     required this.actions,
     required this.trailing,
   });
 
-  final int count;
   final VoidCallback? onPlay;
+  final VoidCallback? onShuffle;
   final List<Widget>? actions;
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: KgColors.of(context).background,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(KgSpacing.lg, 8, KgSpacing.lg, 12),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          FilledButton.icon(
-            onPressed: onPlay,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('播放全部'),
-          ),
-          Text('$count 首', style: Theme.of(context).textTheme.bodySmall),
-          ...?actions,
-          ?trailing,
-        ],
+  Widget build(BuildContext context) {
+    final colors = KgColors.of(context);
+    return ColoredBox(
+      color: colors.background,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: _PlaylistAction(
+                    onPressed: onPlay,
+                    icon: Icons.play_arrow_rounded,
+                    label: '播放全部',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _PlaylistAction(
+                    onPressed: onShuffle,
+                    icon: Icons.shuffle_rounded,
+                    label: '随机播放',
+                  ),
+                ),
+              ],
+            ),
+            if (actions?.isNotEmpty == true || trailing != null)
+              Wrap(
+                spacing: 8,
+                runSpacing: 3,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [...?actions, ?trailing],
+              ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _PlaylistAction extends StatelessWidget {
+  const _PlaylistAction({
+    required this.onPressed,
+    required this.icon,
+    required this.label,
+  });
+  final VoidCallback? onPressed;
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KgColors.of(context);
+    return FilledButton.tonalIcon(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        foregroundColor: colors.accent,
+        backgroundColor: colors.surface,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      ),
+      icon: Icon(icon, size: 20),
+      label: Text(label, textAlign: TextAlign.center),
+    );
+  }
 }

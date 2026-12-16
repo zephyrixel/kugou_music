@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/core/design_system/kg_theme.dart';
 
 Future<T?> showKgModalBottomSheet<T>({
   required BuildContext context,
@@ -9,13 +11,40 @@ Future<T?> showKgModalBottomSheet<T>({
   context: context,
   useRootNavigator: true,
   isScrollControlled: isScrollControlled,
+  useSafeArea: true,
+  showDragHandle: false,
+  backgroundColor: Colors.transparent,
+  elevation: 0,
+  clipBehavior: Clip.none,
   sheetAnimationStyle: AnimationStyle(
     duration: KgMotion.resolve(context, KgMotion.sheetEnter),
     reverseDuration: KgMotion.resolve(context, KgMotion.sheetExit),
     curve: KgMotion.emphasized,
     reverseCurve: KgMotion.standard,
   ),
-  builder: builder,
+  builder: (context) => SafeArea(
+    top: false,
+    minimum: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+    child: KgGlass(
+      radius: 25,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: const StadiumBorder(),
+                color: KgColors.of(context).textMuted.withValues(alpha: 0.46),
+              ),
+              child: const SizedBox(width: 34, height: 4),
+            ),
+          ),
+          Flexible(child: Builder(builder: builder)),
+        ],
+      ),
+    ),
+  ),
 );
 
 /// Retains DialogRoute's safe area, focus traversal and barrier semantics.

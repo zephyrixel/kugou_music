@@ -133,10 +133,12 @@ void main() {
       await tester.pumpWidget(harness.app());
       harness.router.push<void>('/player');
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('添加到歌单'));
+      await tester.tap(find.byTooltip('更多播放操作'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('添加到歌单'));
       await tester.pumpAndSettle();
       expect(
-        find.text('暂无可添加的歌单，请先在“我的”中新建歌单。'),
+        find.text('暂无可添加的歌单，请先在“资料库”中新建歌单。'),
         findsOneWidget,
         reason: tester
             .widgetList<Text>(find.byType(Text))

@@ -1,57 +1,148 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/models/playlist.dart';
+import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
+import 'package:kgmusic/features/account/account_avatar_button.dart';
 
-class LibraryHeader extends ConsumerWidget {
-  const LibraryHeader({super.key});
+enum _LibraryAction { sync, settings }
+
+class LibraryHeader extends StatelessWidget {
+  const LibraryHeader({
+    super.key,
+    required this.canCreate,
+    required this.onCreate,
+    required this.syncing,
+    required this.onSync,
+  });
+
+  final bool canCreate;
+  final VoidCallback onCreate;
+  final bool syncing;
+  final VoidCallback onSync;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(userProfileProvider).value;
+  Widget build(BuildContext context) => KgPageHeader(
+    title: '资料库',
+    padding: EdgeInsets.zero,
+    actions: [
+      KgGlass(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: '创建歌单',
+              onPressed: canCreate ? onCreate : null,
+              icon: const Icon(Icons.playlist_add_rounded),
+            ),
+            PopupMenuButton<_LibraryAction>(
+              tooltip: '资料库操作',
+              useRootNavigator: true,
+              onSelected: (action) {
+                switch (action) {
+                  case _LibraryAction.sync:
+                    onSync();
+                  case _LibraryAction.settings:
+                    context.push('/account/settings');
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: _LibraryAction.sync,
+                  enabled: !syncing,
+                  child: Text(syncing ? '同步中' : '同步音乐库'),
+                ),
+                const PopupMenuItem(
+                  value: _LibraryAction.settings,
+                  child: Text('设置'),
+                ),
+              ],
+              icon: const Icon(Icons.more_horiz_rounded),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(width: 4),
+      const AccountAvatarButton(),
+    ],
+  );
+}
+
+class LibraryPlaylistPreview extends StatelessWidget {
+  const LibraryPlaylistPreview({super.key, required this.playlists});
+
+  final List<Playlist> playlists;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KgColors.of(context);
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: SongArtwork(
-              url: profile?.avatarUrl,
-              cacheId: 'user:${profile?.userId}',
-              placeholderIcon: Icons.person_outline_rounded,
-              size: 48,
-              radius: 24,
-            ),
-            title: Text(
-              '我的音乐',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            subtitle: Text(
-              profile?.displayName ?? '账号与会员',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: KgColors.of(context).textMuted),
-            ),
-            onTap: () => context.push('/account'),
+        for (var index = 0; index < 3; index++) ...[
+          if (index > 0) const SizedBox(width: 12),
+          Expanded(
+            child: index >= playlists.length
+                ? const SizedBox.shrink()
+                : Builder(
+                    builder: (context) {
+                      final playlist = playlists[index];
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => context.push(
+                          '/playlist',
+                          extra: PlaylistTarget.library(playlist),
+                        ),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final side = constraints.maxWidth.clamp(0.0, 170.0);
+                            return Align(
+                              alignment: Alignment.centerLeft,
+                              child: SizedBox(
+                                width: side,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SongArtwork(
+                                      url: playlist.artworkUrl,
+                                      cacheId: 'playlist:${playlist.localId}',
+                                      size: side,
+                                      radius: 9,
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      playlist.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: colors.textPrimary,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      );
+                    },
+                  ),
           ),
-        ),
-        IconButton(
-          tooltip: '设置',
-          onPressed: () => context.push('/account/settings'),
-          icon: const Icon(Icons.settings_outlined),
-        ),
+        ],
       ],
     );
   }
 }
 
-class LibraryCollectionCard extends StatelessWidget {
-  const LibraryCollectionCard({
+class LibraryCollectionLink extends StatelessWidget {
+  const LibraryCollectionLink({
     super.key,
     required this.icon,
     required this.title,
@@ -61,30 +152,20 @@ class LibraryCollectionCard extends StatelessWidget {
 
   final IconData icon;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => KgInteractiveSurface(
+  Widget build(BuildContext context) => ListTile(
+    horizontalTitleGap: 14,
+    minTileHeight: 54,
+    minLeadingWidth: 26,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+    leading: Icon(icon, color: KgColors.of(context).textPrimary, size: 23),
+    title: Text(title, style: Theme.of(context).textTheme.bodyLarge),
+    subtitle: subtitle == null ? null : Text(subtitle!),
+    trailing: const Icon(Icons.chevron_right_rounded, size: 19),
     onTap: onTap,
-    gradient: KgGradients.warm,
-    child: Row(
-      children: [
-        Icon(icon, color: KgColors.of(context).accentSecondary, size: 24),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 4),
-              Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
-        ),
-      ],
-    ),
   );
 }
 

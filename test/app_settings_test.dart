@@ -54,11 +54,17 @@ void main() {
 
     await controller.setDefaultPlaybackQuality(AudioQuality.high);
     await controller.setAudioCacheMaxBytes(2 * 1024 * 1024 * 1024);
+    await controller.setReduceTransparency(true);
 
     expect(store.values['playback_default_quality'], 'high');
     expect(store.values['audio_cache_max_bytes'], 2 * 1024 * 1024 * 1024);
     expect(controller.settings.defaultPlaybackQuality, AudioQuality.high);
-    expect(notifications, 2);
+    expect(store.values['appearance_reduce_transparency'], isTrue);
+    expect(
+      (await AppSettingsController.create(store)).settings.reduceTransparency,
+      isTrue,
+    );
+    expect(notifications, 3);
   });
 
   test('failed writes leave the published settings unchanged', () async {

@@ -80,6 +80,9 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
                           activeTrackColor: widget.compactTrack
                               ? KgColors.of(context).textPrimary
                               : null,
+                          thumbColor: widget.compactTrack
+                              ? KgColors.of(context).textPrimary
+                              : null,
                           thumbShape: RoundSliderThumbShape(
                             enabledThumbRadius: widget.compactTrack
                                 ? 1.5 + emphasis * 5
