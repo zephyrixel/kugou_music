@@ -132,6 +132,7 @@ class PlaybackQueueRequest {
     this.nextPage = 1,
     this.hasMore = false,
     this.pageSize = 50,
+    this.excludedSongIds = const {},
   });
 
   factory PlaybackQueueRequest.snapshot({
@@ -155,6 +156,7 @@ class PlaybackQueueRequest {
   final int nextPage;
   final bool hasMore;
   final int pageSize;
+  final Set<String> excludedSongIds;
 
   PlaybackQueueRequest copyWith({
     PlaybackQueueOrigin? origin,
@@ -163,6 +165,7 @@ class PlaybackQueueRequest {
     int? nextPage,
     bool? hasMore,
     int? pageSize,
+    Set<String>? excludedSongIds,
   }) => PlaybackQueueRequest(
     origin: origin ?? this.origin,
     songs: songs ?? this.songs,
@@ -170,6 +173,7 @@ class PlaybackQueueRequest {
     nextPage: nextPage ?? this.nextPage,
     hasMore: hasMore ?? this.hasMore,
     pageSize: pageSize ?? this.pageSize,
+    excludedSongIds: excludedSongIds ?? this.excludedSongIds,
   );
 }
 

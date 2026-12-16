@@ -72,12 +72,16 @@ class PlaybackQueueController {
     }
   }
 
-  void append(List<Song> songs) {
-    if (songs.isEmpty) return;
+  bool append(List<Song> pageSongs) {
+    final known = _songs.map((song) => song.id).toSet()
+      ..addAll(_request?.excludedSongIds ?? const {});
+    final songs = pageSongs.where((song) => known.add(song.id)).toList();
+    if (songs.isEmpty) return false;
     _songs = List.unmodifiable([..._songs, ...songs]);
     if (_order == PlaybackOrder.shuffle) {
       _shuffleRemaining.addAll(songs.map((song) => song.id));
     }
+    return true;
   }
 
   void setOrder(PlaybackOrder order) {
@@ -104,12 +108,22 @@ class PlaybackQueueController {
     if (index < 0 || index >= _songs.length || index == _currentIndex) {
       return false;
     }
-    final updated = [..._songs]..removeAt(index);
+    final updated = [..._songs];
+    final removed = updated.removeAt(index);
+    final request = _request!;
+    if (request.hasMore && request.source != null) {
+      _request = request.copyWith(
+        excludedSongIds: Set.unmodifiable({
+          ...request.excludedSongIds,
+          removed.id,
+        }),
+      );
+    }
     if (index < _currentIndex) _currentIndex -= 1;
     _songs = List.unmodifiable(updated);
-    _shuffleRemaining.removeWhere(
-      (id) => !updated.any((song) => song.id == id),
-    );
+    if (!updated.any((song) => song.id == removed.id)) {
+      _shuffleRemaining.remove(removed.id);
+    }
     return true;
   }
 

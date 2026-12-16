@@ -52,6 +52,7 @@ void main() {
       expect(restored!.order, PlaybackOrder.shuffle);
       expect(restored.request.origin.kind, PlaybackQueueOriginKind.search);
       expect(restored.positionMs, 3000);
+      expect(restored.request.excludedSongIds, isEmpty);
       await database.clearResponseCache();
       await database.pruneResponseCache(maxEntries: 0);
       expect(await store.read(7), isNotNull);
@@ -81,6 +82,7 @@ void main() {
         nextPage: 2,
         hasMore: true,
         pageSize: 20,
+        excludedSongIds: const {'removed'},
       );
 
       await store.write(
@@ -99,6 +101,7 @@ void main() {
       expect(restored.request.songs.single.title, song.title);
       expect(restored.request.nextPage, 2);
       expect(restored.request.hasMore, isTrue);
+      expect(restored.request.excludedSongIds, {'removed'});
       expect(restored.order, PlaybackOrder.shuffle);
       expect(restored.positionMs, 12345);
     },

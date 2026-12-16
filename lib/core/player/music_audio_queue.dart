@@ -57,6 +57,11 @@ extension MusicAudioQueueCommands on MusicAudioHandler {
     if (current != null && identical(_loadMoreIdentity, identity)) {
       return current;
     }
+    final generation = accountSession?.generation;
+    bool ownsLoad() =>
+        !_disposed &&
+        identical(_queueController.identity, identity) &&
+        (generation == null || accountSession!.isCurrent(generation));
     _loadMoreIdentity = identity;
     final request = _queueRequest;
     final source = request?.source;
@@ -69,56 +74,63 @@ extension MusicAudioQueueCommands on MusicAudioHandler {
           _loadingMore = true;
           _emitQueueState(clearError: true);
           Object? loadError;
+          var paginationChanged = false;
           try {
-            final page = await source.loadPage(
-              PlaybackQueueLoadRequest(
-                page: request.nextPage,
-                currentIndex: _index,
-                songs: _songs,
-                position: _player.position,
-              ),
-            );
-            final activeRequest = _queueRequest;
-            if (_disposed ||
-                activeRequest == null ||
-                !activeRequest.hasMore ||
-                !identical(_queueController.identity, identity)) {
-              return;
+            Set<String>? previousIds;
+            // Cached/local tracks can overlap several remote pages. Do not
+            // turn overlap into EOF or poll indefinitely on a broken source.
+            for (var attempt = 0; attempt < 4; attempt++) {
+              final nextPage = _queueRequest!.nextPage;
+              final page = await source.loadPage(
+                PlaybackQueueLoadRequest(
+                  page: nextPage,
+                  currentIndex: _index,
+                  songs: _songs,
+                  position: position,
+                ),
+              );
+              if (!ownsLoad() || _queueRequest?.hasMore != true) return;
+              if (page.page != nextPage ||
+                  page.pageSize < 1 ||
+                  (page.songs.isEmpty && page.hasMore == true)) {
+                throw const FormatException('Invalid playback queue page');
+              }
+              final ids = page.songs.map((song) => song.id).toSet();
+              if (previousIds != null &&
+                  previousIds.length == ids.length &&
+                  previousIds.containsAll(ids)) {
+                throw const FormatException('Repeated playback queue page');
+              }
+              final hasMore = canLoadNextPage(
+                loadedItemCount: 0,
+                lastPageItemCount: page.songs.length,
+                pageSize: page.pageSize,
+                page: page.page,
+                total: page.total,
+                hasMore: page.hasMore,
+              );
+              final appended = _queueController.append(page.songs);
+              _queueController.updatePagination(
+                nextPage: nextPage + 1,
+                hasMore: hasMore,
+                total: page.total,
+              );
+              paginationChanged = true;
+              if (appended) _publishMediaQueue();
+              if (appended || !hasMore) return;
+              previousIds = ids;
             }
-            final known = _songs.map((item) => item.id).toSet();
-            final appended = page.songs
-                .where((item) => known.add(item.id))
-                .toList();
-            final hasMore =
-                appended.isNotEmpty &&
-                canLoadNextPage(
-                  loadedItemCount: 0,
-                  lastPageItemCount: page.songs.length,
-                  pageSize: page.pageSize,
-                  page: page.page,
-                  total: page.total,
-                  hasMore: page.hasMore,
-                );
-            _queueController.append(appended);
-            _queueController.updatePagination(
-              nextPage: page.page + 1,
-              hasMore: hasMore,
-              total: page.total,
-            );
-            _publishMediaQueue();
-            _emitQueueState();
-            unawaited(_persistQueue());
+            throw const FormatException('Too many overlapping queue pages');
           } catch (error) {
-            if (_disposed || !identical(identity, _queueController.identity)) {
-              return;
-            }
+            if (!ownsLoad()) return;
             loadError = error;
             AppLog.warn('播放队列加载更多失败', target: 'player.queue', error: error);
             rethrow;
           } finally {
-            if (!_disposed && identical(identity, _queueController.identity)) {
+            if (ownsLoad()) {
               _loadingMore = false;
               _emitQueueState(error: loadError);
+              if (paginationChanged) unawaited(_persistQueue());
             }
           }
         }().whenComplete(() {

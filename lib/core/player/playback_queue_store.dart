@@ -58,6 +58,9 @@ class PlaybackQueueStore {
         nextPage: (_asInt(map['nextPage']) ?? 1).clamp(1, 1 << 31),
         hasMore: map['hasMore'] == true,
         pageSize: (_asInt(map['pageSize']) ?? 50).clamp(1, 100),
+        excludedSongIds: Set.unmodifiable(
+          (map['excludedSongIds'] as List? ?? const []).whereType<String>(),
+        ),
       );
       return PlaybackQueueSnapshot(
         request: request,
@@ -91,6 +94,8 @@ class PlaybackQueueStore {
       'nextPage': request.nextPage,
       'hasMore': request.hasMore,
       'pageSize': request.pageSize,
+      if (request.excludedSongIds.isNotEmpty)
+        'excludedSongIds': request.excludedSongIds.toList(growable: false),
     });
     return _database
         .into(_database.storedPlaybackQueues)

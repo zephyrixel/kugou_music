@@ -49,6 +49,52 @@ void main() {
     await player.close();
   });
 
+  test(
+    'overlapping remote pages preserve queue removals and find new songs',
+    () async {
+      final player = _FakeAudioPlayer();
+      final handler = _handler(_FakePlayerSdk(), player, []);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      final source = _QueueSource()
+        ..pages.addAll({
+          1: const PlaybackQueuePage(
+            page: 1,
+            pageSize: 2,
+            songs: [songA, songB],
+            hasMore: true,
+          ),
+          2: const PlaybackQueuePage(
+            page: 2,
+            pageSize: 2,
+            songs: [
+              songB,
+              Song(id: 'd', title: 'D', hashes: AudioHashes()),
+            ],
+            hasMore: false,
+          ),
+        });
+      await handler.playSong(
+        songA,
+        queueRequest: PlaybackQueueRequest(
+          origin: const PlaybackQueueOrigin(
+            kind: PlaybackQueueOriginKind.libraryPlaylist,
+            title: 'Library',
+          ),
+          songs: const [songA, songB],
+          source: source,
+          hasMore: true,
+          pageSize: 2,
+        ),
+      );
+      await handler.removeQueueItemAt(1);
+      await handler.loadMoreQueue();
+      expect(source.requestedPages, [1, 2]);
+      expect(handler.songs.map((song) => song.id), ['a', 'd']);
+      expect(handler.queueState?.hasMore, isFalse);
+    },
+  );
+
   test('failed end-of-queue prefetch stops until an explicit retry', () async {
     final player = _FakeAudioPlayer();
     final handler = _handler(_FakePlayerSdk(), player, []);
@@ -644,14 +690,17 @@ const songB = Song(
 );
 
 class _QueueSource implements PlaybackQueueSource {
-  int calls = 0;
+  final pages = <int, PlaybackQueuePage>{};
+  final requestedPages = <int>[];
+  int get calls => requestedPages.length;
   bool failure = false;
   Completer<PlaybackQueuePage>? gate;
   @override
   Future<PlaybackQueuePage> loadPage(PlaybackQueueLoadRequest request) async {
-    calls++;
+    requestedPages.add(request.page);
     if (failure) throw StateError('offline');
     if (gate case final pending?) return pending.future;
+    if (pages[request.page] case final page?) return page;
     return PlaybackQueuePage(
       page: request.page,
       pageSize: request.songs.length,
