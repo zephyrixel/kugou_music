@@ -140,18 +140,8 @@ class CargoKitPlugin implements Plugin<Project> {
             def jniLibs = project.android.sourceSets.maybeCreate(buildType).jniLibs;
             jniLibs.srcDir(new File(cargoOutputDir))
 
-            def List<String> platforms
-            try {
-                platforms = com.flutter.gradle.FlutterPluginUtils.getTargetPlatforms(project).collect()
-            } catch (Exception ignored) {
-                platforms = plugin.getTargetPlatforms().collect()
-            }
-
-            // Same thing addFlutterDependencies does in flutter.gradle
-            if (buildType == "debug") {
-                platforms.add("android-x86")
-                platforms.add("android-x64")
-            }
+            // Match the Flutter engine ABIs, including explicit single-target debug builds.
+            def platforms = com.flutter.gradle.FlutterPluginUtils.getTargetPlatforms(project)
 
             // The task name depends on plugin properties, which are not available
             // at this point
