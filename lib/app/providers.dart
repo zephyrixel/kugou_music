@@ -171,10 +171,11 @@ final libraryPlaylistsProvider = StreamProvider<List<Playlist>>(
   (ref) => ref.watch(libraryRepositoryProvider).watchPlaylists(),
 );
 
-final libraryPlaylistTracksProvider = StreamProvider.family<List<Song>, String>(
-  (ref, localId) =>
-      ref.watch(libraryRepositoryProvider).watchPlaylistTracks(localId),
-);
+final libraryPlaylistWindowProvider = StreamProvider.autoDispose
+    .family<LibraryPlaylistWindow, String>(
+      (ref, localId) =>
+          ref.watch(libraryRepositoryProvider).watchPlaylistWindow(localId),
+    );
 
 final librarySyncStatusProvider = StreamProvider<LibrarySyncStatus>(
   (ref) => ref.watch(libraryRepositoryProvider).syncStatuses,

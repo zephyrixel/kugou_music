@@ -22,33 +22,33 @@ class LibraryPlaylistPager extends ChangeNotifier {
   Object? error;
   int _generation = 0;
   bool _disposed = false;
-  String? _lastPageSignature;
 
   bool get initialLoading => loading && nextPage == 1;
   bool get loadingMore => loading && nextPage > 1;
   Object? get initialError => nextPage == 1 ? error : null;
-  Object? get loadMoreError => nextPage > 1 ? error : null;
 
   void attach() => unawaited(loadMore());
   Future<void> retry() => loadMore();
 
-  Future<void> reset({bool forceRefresh = false, bool keepItems = true}) {
+  Future<void> reset({bool forceRefresh = false}) {
     _generation += 1;
     nextPage = 1;
     hasMore = true;
     loading = false;
-    _lastPageSignature = null;
     return loadMore(forceRefresh: forceRefresh);
   }
 
   Future<void> loadMore({bool forceRefresh = false}) async {
     if (_disposed || loading || !hasMore) return;
     final generation = _generation;
-    final requestedPage = nextPage;
     loading = true;
     error = null;
     notifyListeners();
     try {
+      final requestedPage = forceRefresh || nextPage == 1
+          ? 1
+          : await repository.firstUncoveredPlaylistPage(localId, pageSize);
+      if (_disposed || generation != _generation) return;
       final page = await repository.loadPlaylistPage(
         localId,
         page: requestedPage,
@@ -56,17 +56,13 @@ class LibraryPlaylistPager extends ChangeNotifier {
         forceRefresh: forceRefresh,
       );
       if (_disposed || generation != _generation) return;
-      final signature = page.songs.map((song) => song.id).join('\u0000');
-      hasMore =
-          signature != _lastPageSignature &&
-          canLoadNextPage(
-            loadedItemCount: 0,
-            lastPageItemCount: page.songs.length,
-            pageSize: page.pageSize,
-            page: page.page,
-            total: page.total,
-          );
-      _lastPageSignature = signature;
+      hasMore = canLoadNextPage(
+        loadedItemCount: 0,
+        lastPageItemCount: page.songs.length,
+        pageSize: page.pageSize,
+        page: page.page,
+        total: page.total,
+      );
       nextPage = page.page + 1;
     } catch (failure) {
       if (_disposed || generation != _generation) return;

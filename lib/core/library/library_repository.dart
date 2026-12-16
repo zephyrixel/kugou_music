@@ -59,8 +59,17 @@ class LibraryRepository {
   Stream<List<Song>> watchFavorites() => _store.watchFavoriteSongs();
   Stream<Set<String>> watchFavoriteIds() => _store.watchFavoriteSongIds();
   Stream<List<HistoryEntry>> watchHistory() => _store.watchHistory();
-  Stream<List<Song>> watchPlaylistTracks(String localId) =>
-      _store.watchPlaylistTracks(localId);
+  Stream<LibraryPlaylistWindow> watchPlaylistWindow(String localId) =>
+      _store.watchPlaylistWindow(localId);
+
+  Future<int> firstUncoveredPlaylistPage(String localId, int pageSize) async {
+    final generation = _generation;
+    final userId = _userId;
+    if (userId == null) throw const StaleSessionException();
+    final prefix = await _store.contiguousTrackCount(localId);
+    if (!_isCurrent(generation, userId)) throw const StaleSessionException();
+    return _trackLoader.firstUncoveredPage(localId, prefix, pageSize);
+  }
 
   Future<SearchPage> loadPlaylistPage(
     String localId, {

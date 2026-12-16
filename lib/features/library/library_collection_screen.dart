@@ -94,6 +94,13 @@ class _FavoriteSongsState extends ConsumerState<_FavoriteSongs> {
         if (mounted) _bindPager(localId);
       });
     }
+    final favoriteId = favorite?.localId;
+    final window = favoriteId == null
+        ? null
+        : ref.watch(libraryPlaylistWindowProvider(favoriteId)).value;
+    final continuation = favorite == null
+        ? null
+        : window?.continuation(favorite, _pager?.pageSize ?? 100);
     return value.when(
       skipLoadingOnRefresh: true,
       loading: () => const KgLoadingView(label: '正在读取收藏'),
@@ -109,8 +116,7 @@ class _FavoriteSongsState extends ConsumerState<_FavoriteSongs> {
         queueKind: PlaybackQueueOriginKind.favorites,
         scrollController: _scrollController,
         pager: _pager,
-        onRefresh: () async =>
-            _pager?.reset(forceRefresh: true, keepItems: true),
+        onRefresh: () async => _pager?.reset(forceRefresh: true),
         queueRequest: favorite?.localId == null
             ? null
             : (items) => ref
@@ -119,8 +125,8 @@ class _FavoriteSongsState extends ConsumerState<_FavoriteSongs> {
                     playlist: favorite!,
                     songs: items,
                     count: favorite.availableTrackCount,
-                    nextPage: _pager?.nextPage ?? 1,
-                    hasMore: _pager?.hasMore ?? true,
+                    nextPage: continuation?.nextPage ?? 1,
+                    hasMore: continuation?.hasMore ?? true,
                   ),
         trailingBuilder: (song) => IconButton(
           tooltip: '取消喜欢',

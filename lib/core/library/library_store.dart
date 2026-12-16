@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:kgmusic/core/database/app_database.dart';
+import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/models/history_entry.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
@@ -95,7 +96,10 @@ class LibraryStore {
                 .toList(growable: false),
           );
 
-  Stream<List<Song>> watchPlaylistTracks(String localId) {
+  Stream<List<Song>> watchPlaylistTracks(String localId) =>
+      watchPlaylistWindow(localId).map((window) => window.songs);
+
+  Stream<LibraryPlaylistWindow> watchPlaylistWindow(String localId) {
     final query =
         database.select(database.storedPlaylistTracks).join([
             innerJoin(
@@ -107,19 +111,22 @@ class LibraryStore {
           ])
           ..where(database.storedPlaylistTracks.playlistLocalId.equals(localId))
           ..orderBy([OrderingTerm.asc(database.storedPlaylistTracks.position)]);
-    return query.watch().map(
-      (rows) => rows
-          .map(
-            (row) => _songFromRow(
+    return query.watch().map((rows) {
+      final entries = database.storedPlaylistTracks;
+      return LibraryPlaylistWindow(
+        [
+          for (final row in rows)
+            _songFromRow(
               row.readTable(database.storedSongs),
-              fileId: row.readTable(database.storedPlaylistTracks).fileId,
-              collectTimeSecs: row
-                  .readTable(database.storedPlaylistTracks)
-                  .collectTimeSecs,
+              fileId: row.readTable(entries).fileId,
+              collectTimeSecs: row.readTable(entries).collectTimeSecs,
             ),
-          )
-          .toList(growable: false),
-    );
+        ],
+        contiguousTracks: _contiguousPrefix(
+          rows.map((row) => row.readTable(entries).position),
+        ),
+      );
+    });
   }
 
   Future<List<Song>> playlistTracksPage(

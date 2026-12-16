@@ -1,3 +1,6 @@
+import 'package:kgmusic/core/models/playlist.dart';
+import 'package:kgmusic/core/models/song.dart';
+
 enum LibrarySyncPhase { idle, syncing, failed }
 
 class LibrarySyncStatus {
@@ -12,4 +15,23 @@ class LibrarySyncStatus {
 
   bool get syncing => phase == LibrarySyncPhase.syncing;
   bool get failed => phase == LibrarySyncPhase.failed;
+}
+
+/// A single Drift projection of visible tracks and the first remote gap.
+class LibraryPlaylistWindow {
+  const LibraryPlaylistWindow(this.songs, {required this.contiguousTracks});
+  const LibraryPlaylistWindow.empty() : songs = const [], contiguousTracks = 0;
+
+  final List<Song> songs;
+  final int contiguousTracks;
+
+  ({int nextPage, bool hasMore}) continuation(
+    Playlist playlist,
+    int pageSize,
+  ) => (
+    nextPage: contiguousTracks ~/ pageSize + 1,
+    hasMore:
+        !playlist.tracksLoaded &&
+        (playlist.count == 0 || contiguousTracks < playlist.count),
+  );
 }

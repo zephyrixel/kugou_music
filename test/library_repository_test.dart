@@ -11,6 +11,9 @@ import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 import 'package:kgmusic/core/native/music_sdk_models.dart';
+import 'package:kgmusic/core/player/playback_queue.dart';
+import 'package:kgmusic/core/player/playback_queue_sources.dart';
+import 'package:kgmusic/features/playlists/library_playlist_pager.dart';
 
 void main() {
   late AppDatabase database;
@@ -895,6 +898,97 @@ void main() {
         (await store.watchPlaylistTracks('remote:4').first).single.id,
         remoteSong.id,
       );
+    },
+  );
+
+  test(
+    'deleting before the page boundary rechecks the gap before appending',
+    () async {
+      final songs = List.generate(
+        102,
+        (index) => Song(
+          id: 'mix:${index + 1}',
+          title: 'Song $index',
+          mixSongId: index + 1,
+          fileId: index + 1,
+          hashes: const AudioHashes(),
+        ),
+      );
+      sdk.playlists = [_customPlaylist.copyWith(count: songs.length)];
+      sdk.tracksByListId[4] = songs;
+      await library.activate(99);
+      final pager = LibraryPlaylistPager(
+        repository: library,
+        localId: 'remote:4',
+      );
+      addTearDown(pager.dispose);
+      await pager.loadMore();
+      expect(
+        (await store.watchPlaylistWindow('remote:4').first).contiguousTracks,
+        100,
+      );
+
+      await library.removeSong('remote:4', songs.first);
+      sdk.tracksByListId[4] = songs.skip(1).toList();
+      await pager.loadMore();
+      await pager.loadMore();
+
+      expect(pager.error, isNull);
+      expect(pager.hasMore, isFalse);
+      final contents = await store.watchPlaylistWindow('remote:4').first;
+      expect(
+        contents.songs.map((song) => song.id),
+        songs.skip(1).map((song) => song.id),
+      );
+      expect(_callsForList(sdk, 4), ['gid:4:1', 'gid:4:1', 'gid:4:2']);
+    },
+  );
+
+  test(
+    'a reopened queue uses the first gap after two cached windows',
+    () async {
+      final songs = List.generate(
+        300,
+        (index) => Song(
+          id: 's$index',
+          title: 'Song $index',
+          hashes: const AudioHashes(),
+        ),
+      );
+      sdk.playlists = [_customPlaylist.copyWith(count: songs.length)];
+      sdk.tracksByListId[4] = songs;
+      await library.activate(99);
+      await library.loadPlaylistPage('remote:4', page: 1);
+      await library.loadPlaylistPage('remote:4', page: 2);
+      // Reopen the repository from the same Drift snapshot, without in-memory
+      // knowledge of the pages the prior widget requested.
+      await library.dispose();
+      library = LibraryRepository(store, LibraryRemote(sdk));
+      await library.activate(99);
+      final window = await library.watchPlaylistWindow('remote:4').first;
+      expect(window.songs, hasLength(200));
+      final playlist = (await store.playlist('remote:4'))!;
+      final cursor = window.continuation(playlist, 100);
+      expect(cursor.nextPage, 3);
+      expect(cursor.hasMore, isTrue);
+
+      final next =
+          await LibraryPlaylistPlaybackQueueSource(
+            repository: library,
+            localId: 'remote:4',
+          ).loadPage(
+            PlaybackQueueLoadRequest(
+              page: cursor.nextPage,
+              currentIndex: 0,
+              songs: window.songs,
+              position: Duration.zero,
+            ),
+          );
+      expect(
+        next.songs.map((song) => song.id),
+        songs.skip(200).map((song) => song.id),
+      );
+      expect(_callsForList(sdk, 4), ['gid:4:1', 'gid:4:2', 'gid:4:3']);
     },
   );
 

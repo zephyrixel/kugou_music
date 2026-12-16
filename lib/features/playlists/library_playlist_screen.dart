@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/models/playlist.dart';
-import 'package:kgmusic/core/models/song.dart';
+import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/widgets/app_dialogs.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/paged_list_footer.dart';
@@ -71,13 +71,14 @@ class _LibraryPlaylistScreenState extends ConsumerState<LibraryPlaylistScreen> {
         .where((item) => item.localId == widget.playlist.localId)
         .firstOrNull;
     final playlist = current ?? widget.playlist;
-    final tracks = ref.watch(
-      libraryPlaylistTracksProvider(widget.playlist.localId!),
-    );
-    final songs = tracks.value ?? const <Song>[];
-    // Header prefers cloud metadata count while pages are still arriving.
-    final available = playlist.availableTrackCount;
-    final count = available > songs.length ? available : songs.length;
+    final window =
+        ref
+            .watch(libraryPlaylistWindowProvider(widget.playlist.localId!))
+            .value ??
+        const LibraryPlaylistWindow.empty();
+    final songs = window.songs;
+    final count = playlist.availableTrackCount;
+    final continuation = window.continuation(playlist, _pager.pageSize);
 
     return Scaffold(
       body: PlaylistSongsView(
@@ -126,7 +127,7 @@ class _LibraryPlaylistScreenState extends ConsumerState<LibraryPlaylistScreen> {
         // Reuse the same footer used by public playlists / search.
         footerSlivers: loadMoreFooterSlivers(
           loading: _pager.loadingMore,
-          error: songs.isNotEmpty ? _pager.loadMoreError : null,
+          error: songs.isNotEmpty ? _pager.error : null,
           onRetry: () => _load(),
         ),
         queueRequest: (items) => ref
@@ -135,8 +136,9 @@ class _LibraryPlaylistScreenState extends ConsumerState<LibraryPlaylistScreen> {
               playlist: playlist,
               songs: items,
               count: count,
-              nextPage: _pager.nextPage,
-              hasMore: _pager.hasMore,
+              nextPage: continuation.nextPage,
+              hasMore: continuation.hasMore,
+              pageSize: _pager.pageSize,
             ),
       ),
     );

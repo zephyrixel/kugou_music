@@ -87,8 +87,13 @@ class UiAppHarness {
       ),
       favoriteSongsProvider.overrideWith((ref) => Stream.value(handler.songs)),
       libraryPlaylistsProvider.overrideWith((ref) => Stream.value(playlists)),
-      libraryPlaylistTracksProvider.overrideWith(
-        (ref, id) => Stream.value(handler.songs),
+      libraryPlaylistWindowProvider.overrideWith(
+        (ref, id) => Stream.value(
+          LibraryPlaylistWindow(
+            handler.songs,
+            contiguousTracks: handler.songs.length,
+          ),
+        ),
       ),
       librarySyncStatusProvider.overrideWith(
         (ref) => Stream.value(const LibrarySyncStatus.idle()),
@@ -230,6 +235,9 @@ class _UiMusic extends Fake implements MusicRepository {
 class _UiLibrary extends Fake implements LibraryRepository {
   _UiLibrary(this.songs);
   final List<Song> songs;
+  @override
+  Future<int> firstUncoveredPlaylistPage(String localId, int pageSize) async =>
+      songs.length ~/ pageSize + 1;
   @override
   Future<SearchPage> loadPlaylistPage(
     String localId, {

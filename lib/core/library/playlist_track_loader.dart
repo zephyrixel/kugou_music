@@ -23,6 +23,17 @@ class PlaylistTrackLoader {
 
   bool isWriting(String id) => _scopes[id]?.isWriting ?? false;
 
+  int firstUncoveredPage(String id, int prefix, int pageSize) {
+    final scope = _scopes[id];
+    var page = prefix ~/ pageSize + 1;
+    // A fetched window may omit unavailable tracks; known wire progress
+    // still advances even when the local rows don't fill that window.
+    while (_fresh(scope?.validated[(page, pageSize)]?.at)) {
+      page++;
+    }
+    return page;
+  }
+
   Future<void> duringWrite(String id, Future<void> Function() write) async {
     final scope = _scope(id);
     scope.activeWrites++;
@@ -119,6 +130,18 @@ class PlaylistTrackLoader {
     );
     if (!canCommit()) throw _pageSuperseded;
     _validatePage(remote, page, pageSize);
+    final signature = remote.songs.map((song) => song.id).join('\u0000');
+    if (signature.isNotEmpty &&
+        scope.validated.entries.any(
+          (entry) =>
+              entry.key.$1 != page &&
+              entry.key.$2 == remote.pageSize &&
+              _fresh(entry.value.at) &&
+              entry.value.signature == signature,
+        )) {
+      throw const MusicSdkException('歌单分页重复，请刷新后重试');
+    }
+
     _rejectUnconfirmedEmpty(
       remote,
       hadTracks: playlist.count > 0 || local.isNotEmpty,
@@ -158,6 +181,7 @@ class PlaylistTrackLoader {
     scope.validated[(page, remote.pageSize)] = (
       at: _now(),
       total: remote.total,
+      signature: signature,
     );
     return remote;
   }
@@ -276,7 +300,8 @@ class _TrackLoadScope {
   bool get isWriting => activeWrites != 0;
   Future<bool>? snapshot;
   final pages = <(int, int), Future<SearchPage>>{};
-  final validated = <(int, int), ({DateTime at, int? total})>{};
+  final validated =
+      <(int, int), ({DateTime at, int? total, String signature})>{};
 
   void invalidate() {
     revision++;
