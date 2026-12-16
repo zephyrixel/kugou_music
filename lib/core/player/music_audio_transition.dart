@@ -1,5 +1,7 @@
 part of 'music_audio_handler.dart';
 
+typedef _PlaybackStamp = ({int request, int? account, Object? queue});
+
 extension _MusicAudioTransitionRuntime on MusicAudioHandler {
   Future<void> _requestPlayback({
     required PlaybackQueueRequest request,
@@ -10,6 +12,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
   }) async {
     if (_disposed || index < 0 || index >= request.songs.length) return;
     final generation = ++_loadGeneration;
+    final owner = _playbackStamp;
     final queueIdentity = identical(request, _queueRequest)
         ? _queueController.identity
         : null;
@@ -30,6 +33,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
             initialPosition: initialPosition,
           );
           if (!_isCurrentRequest(generation)) return;
+          if (prepared == null) throw _PlaybackUnavailableException(owner);
           await _commitPlayback(
             prepared,
             request: request,
@@ -66,7 +70,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     }
   }
 
-  Future<_PreparedPlayback> _preparePlayback(
+  Future<_PreparedPlayback?> _preparePlayback(
     Song song,
     AudioQuality requestedQuality, {
     Duration? initialPosition,
@@ -79,9 +83,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
         freePreview: true,
       );
     }
-    if (resolution is! PlayableResolution) {
-      throw const _PlaybackUnavailableException();
-    }
+    if (resolution is! PlayableResolution) return null;
     final previewEnd =
         resolution is PreviewResolution && resolution.endMs != null
         ? Duration(milliseconds: resolution.endMs!)
@@ -278,20 +280,59 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
       generation == _loadGeneration &&
       (accountSession == null || accountSession!.snapshot.authenticated);
 
+  _PlaybackStamp get _playbackStamp => (
+    request: _loadGeneration,
+    account: accountSession?.generation,
+    queue: _queueController.identity,
+  );
+
+  bool _ownsPlayback(_PlaybackStamp owner) =>
+      _isCurrentRequest(owner.request) && owner == _playbackStamp;
+
+  Future<void> _pauseAtQueueEnd(_PlaybackStamp owner) async {
+    if (!_ownsPlayback(owner)) return;
+    await _player.pause();
+    if (_ownsPlayback(owner)) await _player.seek(Duration.zero);
+  }
+
+  Future<void> _restartCompletedTrack(_PlaybackStamp owner) async {
+    if (!_ownsPlayback(owner) || _index < 0 || _index >= _songs.length) return;
+    _recommendationPlayTracker.activate(
+      _songs[_index],
+      sourceBits: _queueRequest?.origin.profileSourceBits ?? 0,
+    );
+    await seek(Duration.zero);
+    if (_ownsPlayback(owner)) await play();
+  }
+
   Future<void> _advanceAfterCompletion() async {
-    if (_disposed || _advancing) return;
-    _advancing = true;
+    final source = _currentAudioHandle;
+    var owner = _playbackStamp;
+    if (source == null ||
+        !_ownsPlayback(owner) ||
+        identical(_advancingSource, source) ||
+        _player.processingState != ProcessingState.completed) {
+      return;
+    }
+    _advancingSource = source;
+
+    // Retrying another unavailable track is allowed only if the request
+    // started by this loop, not an intervening user action, still owns it.
+    bool acceptOwnFailedRequest(_PlaybackStamp failed) {
+      if (failed.account != owner.account ||
+          failed.queue != owner.queue ||
+          !_ownsPlayback(failed)) {
+        return false;
+      }
+      owner = failed;
+      return true;
+    }
+
     try {
       await _finishRecommendationSession();
+      if (!_ownsPlayback(owner)) return;
       if (_order == PlaybackOrder.repeatOne) {
-        if (_index >= 0 && _index < _songs.length) {
-          _recommendationPlayTracker.activate(
-            _songs[_index],
-            sourceBits: _queueRequest?.origin.profileSourceBits ?? 0,
-          );
-        }
-        await seek(Duration.zero);
-        await play();
+        await _restartCompletedTrack(owner);
         return;
       }
       if (_order == PlaybackOrder.shuffle) {
@@ -300,7 +341,8 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
           try {
             await _skipToNextInternal();
             return;
-          } on _PlaybackUnavailableException {
+          } on _PlaybackUnavailableException catch (error) {
+            if (!acceptOwnFailedRequest(error.owner)) return;
             _messages.add('已跳过一首暂时无法播放的歌曲');
           }
         }
@@ -309,9 +351,10 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
 
       var candidate = _index + 1;
       var wrapped = false;
-      while (true) {
+      while (_ownsPlayback(owner)) {
         if (candidate >= _songs.length && _queueRequest?.hasMore == true) {
           await loadMoreQueue();
+          if (!_ownsPlayback(owner)) return;
         }
         if (candidate >= _songs.length) {
           if (_order == PlaybackOrder.repeatAll &&
@@ -320,12 +363,14 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
             candidate = 0;
             wrapped = true;
           } else {
-            await _player.pause();
-            await _player.seek(Duration.zero);
+            await _pauseAtQueueEnd(owner);
             return;
           }
         }
-        if (candidate == _index && wrapped) return;
+        if (candidate == _index && wrapped) {
+          if (_songs.length == 1) await _restartCompletedTrack(owner);
+          return;
+        }
         final request = _queueRequest;
         if (request == null) return;
         try {
@@ -337,16 +382,19 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
             recordHistory: true,
           );
           return;
-        } on _PlaybackUnavailableException {
+        } on _PlaybackUnavailableException catch (error) {
+          if (!acceptOwnFailedRequest(error.owner)) return;
           _messages.add('${request.songs[candidate].title} 暂时无法播放，已跳过');
           candidate += 1;
         }
       }
     } catch (error) {
       AppLog.error('自动切换下一首失败', target: 'player.transition', error: error);
-      if (!_disposed) _messages.add('暂时无法切换到下一首，请稍后重试');
+      if (!_disposed && identical(source, _currentAudioHandle)) {
+        _messages.add('暂时无法切换到下一首，请稍后重试');
+      }
     } finally {
-      _advancing = false;
+      if (identical(_advancingSource, source)) _advancingSource = null;
     }
   }
 
@@ -378,5 +426,6 @@ class _PreparedPlayback {
 }
 
 class _PlaybackUnavailableException extends MusicSdkException {
-  const _PlaybackUnavailableException() : super('当前歌曲暂时无法播放');
+  const _PlaybackUnavailableException(this.owner) : super('当前歌曲暂时无法播放');
+  final _PlaybackStamp owner;
 }

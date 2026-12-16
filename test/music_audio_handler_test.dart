@@ -231,6 +231,98 @@ void main() {
     await player.close();
   });
 
+  for (final automatic in [true, false]) {
+    test(
+      'an old ${automatic ? "completion" : "skip"} cannot pause a new source',
+      () async {
+        final player = _FakeAudioPlayer();
+        final handler = _handler(_FakePlayerSdk(), player, []);
+        addTearDown(player.close);
+        addTearDown(handler.dispose);
+        final source = _QueueSource()..gate = Completer<PlaybackQueuePage>();
+        await handler.playSong(
+          songA,
+          queueRequest: PlaybackQueueRequest(
+            origin: const PlaybackQueueOrigin(
+              kind: PlaybackQueueOriginKind.search,
+              title: 'A',
+            ),
+            songs: const [songA],
+            source: source,
+            hasMore: true,
+            nextPage: 2,
+            pageSize: 1,
+          ),
+        );
+        final pendingPage = handler.loadMoreQueue();
+        Future<void>? pendingSkip;
+        if (automatic) {
+          player.emitCompleted();
+        } else {
+          pendingSkip = handler.skipToNext();
+        }
+        // Flush delivery of the completion event before replacing the queue.
+        await Future<void>.delayed(Duration.zero);
+        await handler.playSong(songB);
+        player.emitPosition(const Duration(seconds: 15));
+        source.gate!.complete(
+          const PlaybackQueuePage(
+            page: 2,
+            pageSize: 1,
+            songs: [],
+            hasMore: false,
+          ),
+        );
+        await pendingPage;
+        await pendingSkip;
+        await Future<void>.delayed(Duration.zero);
+
+        expect(handler.mediaItem.value?.id, songB.id);
+        expect(player.playing, isTrue);
+        expect(player.position, const Duration(seconds: 15));
+      },
+    );
+  }
+
+  test(
+    'repeat all rewinds a completed one-song queue without loading it again',
+    () async {
+      final player = _FakeAudioPlayer();
+      final handler = _handler(_FakePlayerSdk(), player, []);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await handler.playSong(songA);
+      await handler.setPlaybackOrder(PlaybackOrder.repeatAll);
+
+      player.emitPosition(const Duration(minutes: 3));
+      player.emitCompleted();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(player.playing, isTrue);
+      expect(player.position, Duration.zero);
+      expect(player.initialPositions, hasLength(1));
+    },
+  );
+
+  test('a current completion skips an unavailable song', () async {
+    const songC = Song(
+      id: 'c',
+      title: 'C',
+      hashes: AudioHashes(standard: 'c'),
+    );
+    final player = _FakeAudioPlayer();
+    final sdk = _FakePlayerSdk()..unavailableSongIds.add(songB.id);
+    final handler = _handler(sdk, player, []);
+    addTearDown(player.close);
+    addTearDown(handler.dispose);
+    await handler.playSong(songA, queueSongs: const [songA, songB, songC]);
+
+    player.emitCompleted();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(handler.mediaItem.value?.id, songC.id);
+  });
+
   test('推荐画像会话跨音质切换保留并在换歌时结束', () async {
     final sdk = _FakePlayerSdk();
     final player = _FakeAudioPlayer();
@@ -280,6 +372,7 @@ MusicAudioHandler _handler(
 class _FakePlayerSdk implements PlayerSdk {
   bool controlled = false;
   bool unavailable = false;
+  final unavailableSongIds = <String>{};
   bool preview = false;
   final Map<String, Completer<PlaybackResolution>> _resolutions = {};
   final List<AudioQuality> requestedQualities = [];
@@ -295,7 +388,9 @@ class _FakePlayerSdk implements PlayerSdk {
     bool freePreview = false,
   }) {
     requestedQualities.add(quality);
-    if (unavailable) return Future.value(const UnavailableResolution());
+    if (unavailable || unavailableSongIds.contains(song.id)) {
+      return Future.value(const UnavailableResolution());
+    }
     if (!controlled) return Future.value(_resolution(song, quality));
     return (_resolutions[song.id] ??= Completer()).future;
   }
@@ -474,10 +569,12 @@ const songB = Song(
 class _QueueSource implements PlaybackQueueSource {
   int calls = 0;
   bool failure = false;
+  Completer<PlaybackQueuePage>? gate;
   @override
   Future<PlaybackQueuePage> loadPage(PlaybackQueueLoadRequest request) async {
     calls++;
     if (failure) throw StateError('offline');
+    if (gate case final pending?) return pending.future;
     return PlaybackQueuePage(
       page: request.page,
       pageSize: request.songs.length,

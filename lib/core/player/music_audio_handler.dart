@@ -108,7 +108,7 @@ class MusicAudioHandler extends BaseAudioHandler
   CachedAudioHandle? _currentAudioHandle;
   Future<void> _commitTail = Future<void>.value();
   Future<void> _persistTail = Future<void>.value();
-  bool _advancing = false;
+  CachedAudioHandle? _advancingSource;
   PlaybackQueueRequest? get _queueRequest => _queueController.request;
   PlaybackQueueState? _queueState;
   bool _loadingMore = false;
@@ -406,15 +406,17 @@ class MusicAudioHandler extends BaseAudioHandler
   Future<void> _skipToNextInternal({bool honorRepeatOne = true}) async {
     if (_disposed) return;
     if (_songs.isEmpty || _index < 0) return;
+    final owner = _playbackStamp;
     if (honorRepeatOne && _order == PlaybackOrder.repeatOne) {
       await seek(Duration.zero);
-      await play();
+      if (_ownsPlayback(owner)) await play();
       return;
     }
     if (_order == PlaybackOrder.shuffle) {
       if (!_queueController.hasShuffleCandidates &&
           _queueRequest?.hasMore == true) {
         await loadMoreQueue();
+        if (!_ownsPlayback(owner)) return;
       }
       if (_queueController.hasShuffleCandidates) {
         final target = _queueController.takeRandomIndex();
@@ -432,6 +434,7 @@ class MusicAudioHandler extends BaseAudioHandler
     }
     if (_index + 1 >= _songs.length && _queueRequest?.hasMore == true) {
       await loadMoreQueue();
+      if (!_ownsPlayback(owner)) return;
     }
     if (_index + 1 >= _songs.length) {
       if (_order == PlaybackOrder.repeatAll) {
@@ -445,8 +448,7 @@ class MusicAudioHandler extends BaseAudioHandler
         return;
       }
       _loadGeneration += 1;
-      await _player.pause();
-      await _player.seek(Duration.zero);
+      await _pauseAtQueueEnd(_playbackStamp);
       return;
     }
     final request = _queueRequest;
