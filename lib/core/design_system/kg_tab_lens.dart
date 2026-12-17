@@ -121,7 +121,8 @@ class _KgTabLensState extends State<KgTabLens> {
         ..setFloat(2, lift * 0.10)
         ..setFloat(3, 999)
         ..setFloat(4, 0)
-        ..setFloat(5, lift * 0.18);
+        ..setFloat(5, lift * 0.18)
+        ..setFloat(6, 1);
       glass = BackdropFilter(
         key: const ValueKey('tab-lens-refraction'),
         filter: ui.ImageFilter.shader(backdrop),

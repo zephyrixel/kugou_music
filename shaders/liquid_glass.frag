@@ -5,6 +5,7 @@ uniform float uBend;
 uniform float uCornerRadius;
 uniform float uFrost;
 uniform float uRim;
+uniform float uStrength;
 uniform sampler2D uBackdrop;
 
 out vec4 fragColor;
@@ -42,5 +43,7 @@ void main() {
   vec3 lifted = glass.rgb + (vec3(glass.a) - glass.rgb)
       * (border * uRim * max(light, 0.0));
   lifted *= 1.0 - (border * uRim * max(-light, 0.0) * 0.44);
-  fragColor = vec4(lifted, glass.a);
+  // Fade the premultiplied output over the real backdrop. Mixing with a
+  // second texture sample here can resample sharp icons even near zero.
+  fragColor = vec4(lifted, glass.a) * uStrength;
 }

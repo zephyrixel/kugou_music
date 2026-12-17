@@ -72,21 +72,41 @@ void main() {
       );
       final anchor = tester.getRect(find.byType(KgGlassMenuButton<int>));
       final bubble = find.byKey(const ValueKey('glass-popup-bubble'));
+      final glyph = find.byIcon(Icons.more_horiz_rounded);
+      final glyphPosition = tester.getCenter(glyph);
+      double strength() => tester.widget<KgGlass>(bubble).strength;
       await tester.tap(find.byTooltip('控制菜单'));
       await tester.pump();
       expect(tester.getSize(bubble).width, closeTo(anchor.width, 1));
+      expect(strength(), 0);
       await tester.pump(const Duration(milliseconds: 80));
       expect(tester.getSize(bubble).width, greaterThan(anchor.width));
       await tester.pumpAndSettle();
       final fullSize = tester.getSize(bubble);
+      expect(strength(), 1);
+      expect(glyph, findsOneWidget);
+      expect(tester.getCenter(glyph), glyphPosition);
       expect(fullSize.width, closeTo(206, 1));
       expect(tester.getTopRight(bubble).dx, lessThan(anchor.right));
       await tester.tap(find.text('选项乙'));
       await tester.pump();
       expect(bubble, findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 165));
-      expect(tester.getSize(bubble).width, lessThan(fullSize.width));
-      await tester.pumpAndSettle();
+      final tail = <double>[];
+      for (var frame = 0; frame < 50; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(glyph, findsOneWidget);
+        expect(tester.getCenter(glyph), glyphPosition);
+        if (bubble.evaluate().isEmpty) break;
+        tail.add(strength());
+      }
+      expect(
+        tail.where((value) => value > 0 && value < 1).length,
+        greaterThan(2),
+      );
+      for (var i = 1; i < tail.length; i++) {
+        expect(tail[i], lessThanOrEqualTo(tail[i - 1]));
+      }
+      expect(tail.last, lessThan(0.01));
       expect(selected, 2);
       expect(bubble, findsNothing);
     },
@@ -119,9 +139,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 70));
     final atDismissal = tester.getRect(menu);
+    final strength = tester.widget<KgGlass>(menu).strength;
     Navigator.of(tester.element(button)).pop();
     await tester.pump();
     expect(tester.getRect(menu), atDismissal);
+    expect(tester.widget<KgGlass>(menu).strength, strength);
     await tester.pump(const Duration(milliseconds: 8));
     // Live velocity lets the material coast briefly in the old direction.
     expect(tester.getSize(menu).width, greaterThan(atDismissal.width));

@@ -30,7 +30,6 @@ Future<T?> showKgGlassMenu<T>(
   required List<KgGlassMenuItem<T>> items,
   T? initialValue,
   Rect? globalAnchor,
-  Widget? anchorGlyph,
 }) async {
   if (items.isEmpty) return null;
   final navigator = Navigator.of(context, rootNavigator: true);
@@ -42,7 +41,6 @@ Future<T?> showKgGlassMenu<T>(
   final route = _KgGlassMenuRoute<T>(
     anchor: anchor,
     asContact: globalAnchor != null,
-    anchorGlyph: anchorGlyph,
     items: items,
     initialValue: initialValue,
     reduceMotion: MediaQuery.disableAnimationsOf(context),
@@ -91,30 +89,16 @@ class _KgGlassMenuButtonState<T> extends State<KgGlassMenuButton<T>> {
     if (_open || !widget.enabled) return;
     final items = widget.itemBuilder(context);
     if (items.isEmpty) return;
-    final ownsGlyph =
-        widget.child == null && !MediaQuery.disableAnimationsOf(context);
-    final glyph = ownsGlyph
-        ? IconTheme(
-            data: IconTheme.of(context).copyWith(
-              size: widget.iconSize ?? 24,
-              color:
-                  IconTheme.of(context).color ??
-                  KgColors.of(context).textPrimary,
-            ),
-            child: widget.icon ?? const Icon(Icons.more_horiz_rounded),
-          )
-        : null;
-    setState(() => _open = true);
+    _open = true;
     try {
       final result = await showKgGlassMenu<T>(
         context,
         items: items,
         initialValue: widget.initialValue,
-        anchorGlyph: glyph,
       );
       if (mounted && result != null) widget.onSelected?.call(result);
     } finally {
-      if (mounted) setState(() => _open = false);
+      _open = false;
     }
   }
 
@@ -125,10 +109,7 @@ class _KgGlassMenuButtonState<T> extends State<KgGlassMenuButton<T>> {
           padding: widget.padding,
           iconSize: widget.iconSize,
           onPressed: widget.enabled ? _show : null,
-          icon: Opacity(
-            opacity: _open && !MediaQuery.disableAnimationsOf(context) ? 0 : 1,
-            child: widget.icon ?? const Icon(Icons.more_horiz_rounded),
-          ),
+          icon: widget.icon ?? const Icon(Icons.more_horiz_rounded),
         )
       : Tooltip(
           message: widget.tooltip,
@@ -144,7 +125,6 @@ class _KgGlassMenuRoute<T> extends PopupRoute<T> {
   _KgGlassMenuRoute({
     required this.anchor,
     required this.asContact,
-    this.anchorGlyph,
     required this.items,
     required this.initialValue,
     required this.reduceMotion,
@@ -156,7 +136,6 @@ class _KgGlassMenuRoute<T> extends PopupRoute<T> {
 
   final Rect anchor;
   final bool asContact;
-  final Widget? anchorGlyph;
   final List<KgGlassMenuItem<T>> items;
   final T? initialValue;
   final bool reduceMotion;
@@ -206,7 +185,6 @@ class _KgGlassMenuRoute<T> extends PopupRoute<T> {
       animation: animation,
       anchor: anchor,
       asContact: asContact,
-      anchorGlyph: anchorGlyph,
       items: items,
       initialValue: initialValue,
     ),
@@ -218,7 +196,6 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
     required this.animation,
     required this.anchor,
     required this.asContact,
-    this.anchorGlyph,
     required this.items,
     required this.initialValue,
   });
@@ -226,7 +203,6 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
   final Animation<double> animation;
   final Rect anchor;
   final bool asContact;
-  final Widget? anchorGlyph;
   final List<KgGlassMenuItem<T>> items;
   final T? initialValue;
 
@@ -359,6 +335,13 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
               18,
               Curves.easeOut.transform(progress),
             )!;
+            // Material clears into the real, stationary trigger before the
+            // route disappears. Both directions use the same continuous curve.
+            final strength = const Interval(
+              0,
+              0.55,
+              curve: Curves.easeInOut,
+            ).transform(progress);
             final opacity = const Interval(
               0.37,
               0.88,
@@ -374,6 +357,7 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
                     key: const ValueKey('glass-popup-bubble'),
                     radius: radius,
                     role: KgGlassRole.menu,
+                    strength: strength,
                     interactive: true,
                     child: ExcludeSemantics(
                       excluding: !acceptsInput,
@@ -391,22 +375,6 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (anchorGlyph case final glyph? when progress < 0.55)
-                  Positioned.fromRect(
-                    rect: initial.shift(
-                      (rect.center - initial.center) * (progress * 0.25),
-                    ),
-                    child: ExcludeSemantics(
-                      child: IgnorePointer(
-                        child: Opacity(
-                          opacity:
-                              1 -
-                              const Interval(0.10, 0.55).transform(progress),
-                          child: Center(child: glyph),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             );
           },

@@ -38,12 +38,16 @@ class KgGlass extends StatefulWidget {
     this.radius = 999,
     this.role = KgGlassRole.surface,
     this.interactive = false,
-  });
+    this.strength = 1,
+  }) : assert(strength >= 0 && strength <= 1);
 
   final Widget child;
   final double radius;
   final KgGlassRole role;
   final bool interactive;
+
+  /// Scales tint, rim, shadow and filtering without fading the child.
+  final double strength;
 
   @override
   State<KgGlass> createState() => _KgGlassState();
@@ -127,6 +131,9 @@ class _KgGlassState extends State<KgGlass> {
     final radius = BorderRadius.circular(widget.radius);
     final tint = dark ? const Color(0xFF202024) : const Color(0xFFFAFAFD);
     final role = widget.role;
+    final strength = widget.strength;
+    Color paint(Color color, double alpha) =>
+        color.withValues(alpha: alpha * strength);
     final tintAlpha = solid ? 1.0 : (dark ? role.darkTint : role.lightTint);
     final surface = DecoratedBox(
       position: DecorationPosition.foreground,
@@ -134,13 +141,16 @@ class _KgGlassState extends State<KgGlass> {
         borderRadius: radius,
         border: Border.all(
           color: solid
-              ? (dark ? const Color(0xFF62626B) : const Color(0xFF767680))
-              : Colors.white.withValues(alpha: dark ? 0.24 : 0.80),
+              ? paint(
+                  dark ? const Color(0xFF62626B) : const Color(0xFF767680),
+                  1,
+                )
+              : paint(Colors.white, dark ? 0.24 : 0.80),
           width: 0.75,
         ),
       ),
       child: ColoredBox(
-        color: tint.withValues(alpha: tintAlpha),
+        color: paint(tint, tintAlpha),
         child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: solid
@@ -150,9 +160,9 @@ class _KgGlassState extends State<KgGlass> {
                     end: Alignment.bottomRight,
                     stops: const [0, 0.42, 1],
                     colors: [
-                      Colors.white.withValues(alpha: dark ? 0.17 : 0.52),
+                      paint(Colors.white, dark ? 0.17 : 0.52),
                       Colors.transparent,
-                      Colors.black.withValues(alpha: dark ? 0.12 : 0.04),
+                      paint(Colors.black, dark ? 0.12 : 0.04),
                     ],
                   ),
           ),
@@ -161,7 +171,7 @@ class _KgGlassState extends State<KgGlass> {
       ),
     );
     final ui.ImageFilter? filter;
-    if (solid) {
+    if (solid || strength == 0) {
       filter = null;
     } else if (shader != null && role.bend > 0) {
       // uSize and the first sampler are supplied by ImageFilter.shader.
@@ -169,17 +179,21 @@ class _KgGlassState extends State<KgGlass> {
         ..setFloat(2, role.bend)
         ..setFloat(3, widget.radius)
         ..setFloat(4, role.frost)
-        ..setFloat(5, role.rim);
+        ..setFloat(5, role.rim)
+        ..setFloat(6, strength);
       filter = ui.ImageFilter.shader(shader);
-    } else {
+    } else if (strength == 1) {
       filter = _blurs[role];
+    } else {
+      final sigma = role.blur * strength;
+      filter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
     }
     final glass = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.32 : 0.13),
+            color: paint(Colors.black, dark ? 0.32 : 0.13),
             blurRadius: 24,
             offset: const Offset(0, 6),
           ),
@@ -187,9 +201,15 @@ class _KgGlassState extends State<KgGlass> {
       ),
       child: ClipRRect(
         borderRadius: radius,
-        child: filter == null
+        child: solid
             ? surface
-            : BackdropFilter(filter: filter, child: surface),
+            : BackdropFilter(
+                // Keep child focus and scroll state when the filter reaches
+                // zero, but do not read the backdrop for a solid surface.
+                enabled: filter != null,
+                filter: filter ?? _blurs[role]!,
+                child: surface,
+              ),
       ),
     );
     return widget.interactive
