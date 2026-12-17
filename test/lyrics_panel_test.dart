@@ -99,6 +99,117 @@ void main() {
     expect(activeLineCenter, closeTo(panelCenter, 1));
   });
 
+  testWidgets('a late seek never takes over a manually scrolled viewport', (
+    tester,
+  ) async {
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    final positions = StreamController<Duration>.broadcast();
+    addTearDown(positions.close);
+    final seek = Completer<void>();
+    final manyLines = LyricDocument(
+      format: LyricFormat.krc,
+      offsetMs: 0,
+      lines: List.generate(
+        24,
+        (i) => LyricLine(startMs: 1000 * i, durationMs: 1000, text: '歌词 $i'),
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(database),
+          lyricsSdkProvider.overrideWithValue(_StaticLyricsSdk(manyLines)),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 320,
+              child: LyricsPanel(
+                song: song,
+                positionStream: positions.stream,
+                onSeek: (_) => seek.future,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('歌词 1'));
+    await tester.drag(find.byType(LyricsPanel), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+    final manualOffset = scroll.position.pixels;
+    expect(manualOffset, greaterThan(200));
+    expect(find.text('回到当前歌词'), findsOneWidget);
+    // The player can acknowledge a click after a later scroll or device seek.
+    positions.add(const Duration(seconds: 1));
+    seek.complete();
+    await tester.pumpAndSettle();
+
+    expect(scroll.position.pixels, closeTo(manualOffset, 1));
+    expect(find.text('回到当前歌词'), findsOneWidget);
+    await tester.tap(find.text('回到当前歌词'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.text('歌词 1')).dy,
+      closeTo(tester.getCenter(find.byType(LyricsPanel)).dy, 1),
+    );
+
+    positions.add(const Duration(seconds: 20));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(
+      tester.getCenter(find.text('歌词 20')).dy,
+      closeTo(tester.getCenter(find.byType(LyricsPanel)).dy, 1),
+    );
+  });
+
+  testWidgets('two seek completions cannot rewind to an older tapped line', (
+    tester,
+  ) async {
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    final seeks = <Completer<void>>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(database),
+          lyricsSdkProvider.overrideWithValue(_StaticLyricsSdk(document)),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              height: 320,
+              child: LyricsPanel(
+                song: song,
+                positionStream: const Stream.empty(),
+                onSeek: (_) {
+                  final seek = Completer<void>();
+                  seeks.add(seek);
+                  return seek.future;
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('第一句'));
+    await tester.tap(find.text('第二句'));
+    expect(seeks, hasLength(2));
+    seeks.last.complete();
+    await tester.pumpAndSettle();
+    final next = tester.getCenter(find.text('第二句')).dy;
+    seeks.first.complete();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.text('第二句')).dy, closeTo(next, 1));
+  });
+
   testWidgets('failed load exposes a retry action', (tester) async {
     final database = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(database.close);

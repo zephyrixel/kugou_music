@@ -36,6 +36,8 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
   Object? _error;
   bool _loading = true;
   bool _following = true;
+  bool _followScheduled = false;
+  int _interaction = 0;
   int _generation = 0;
   int _positionMs = 0;
   int? _activeLine;
@@ -57,6 +59,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
       _listenToPosition();
     }
     if (_songIdentity(oldWidget.song) != _songIdentity(widget.song)) {
+      _interaction++;
       _following = true;
       _activeLine = null;
       _playedWords = 0;
@@ -120,30 +123,51 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
       _activeLine = line;
       _playedWords = words;
     });
-    if (lineChanged && line != null && _following) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollTo(line));
-    }
+    if (lineChanged) _scheduleFollow();
+  }
+
+  void _scheduleFollow() {
+    if (_followScheduled || !_following) return;
+    _followScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _followScheduled = false;
+      final line = _activeLine;
+      if (line != null) _scrollTo(line);
+    });
   }
 
   void _scrollTo(int index) {
-    if (!_scrollController.hasClients) return;
+    if (!mounted || !_following || !_scrollController.hasClients) return;
     final layout = _layout;
     if (layout == null || index >= layout.extents.length) return;
-    final target = layout.scrollOffsetFor(index);
     final position = _scrollController.position;
-    final offset = target.clamp(0.0, position.maxScrollExtent).toDouble();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    final offset = layout
+        .scrollOffsetFor(index)
+        .clamp(0.0, position.maxScrollExtent)
+        .toDouble();
+    final distance = (offset - position.pixels).abs();
+    if (distance < 0.5) return;
+    final viewports =
+        distance / position.viewportDimension.clamp(1, double.infinity);
+    if (MediaQuery.disableAnimationsOf(context) || viewports > 2) {
+      // A seek across many lines is a relocation, not a fast scroll past
+      // unrelated lyrics. Nearby lines still glide to the listening anchor.
       _scrollController.jumpTo(offset);
       return;
     }
-    _scrollController.animateTo(
-      offset,
-      duration: KgMotion.resolve(context, KgMotion.slow),
-      curve: KgMotion.standard,
+    unawaited(
+      _scrollController.animateTo(
+        offset,
+        duration: Duration(
+          milliseconds: (150 + 110 * viewports.clamp(0, 1)).round(),
+        ),
+        curve: KgMotion.standard,
+      ),
     );
   }
 
   void _resumeFollowing() {
+    _interaction++;
     setState(() => _following = true);
     final active = _activeLine;
     if (active != null) _scrollTo(active);
@@ -152,12 +176,28 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
   Future<void> _seekTo(int index) async {
     final document = _document;
     if (document == null) return;
-    _following = true;
+    final interaction = ++_interaction;
+    setState(() => _following = true);
     await widget.onSeek(Duration(milliseconds: document.seekPositionMs(index)));
-    if (mounted) {
-      setState(() {});
+    if (mounted &&
+        interaction == _interaction &&
+        identical(_document, document)) {
       _scrollTo(index);
     }
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    final manual = switch (notification) {
+      ScrollStartNotification(:final dragDetails) => dragDetails != null,
+      UserScrollNotification(:final direction) =>
+        direction != ScrollDirection.idle,
+      _ => false,
+    };
+    if (notification.depth == 0 && manual && _following) {
+      _interaction++;
+      setState(() => _following = false);
+    }
+    return false;
   }
 
   @override
@@ -202,24 +242,13 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
         );
         if (_layout?.key != metrics) {
           _layout = _LyricLayout(metrics);
-          if (_following && _activeLine != null) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              final line = _activeLine;
-              if (mounted && _following && line != null) _scrollTo(line);
-            });
-          }
+          _scheduleFollow();
         }
         final layout = _layout!;
         return Stack(
           children: [
-            NotificationListener<UserScrollNotification>(
-              onNotification: (notification) {
-                if (notification.direction != ScrollDirection.idle &&
-                    _following) {
-                  setState(() => _following = false);
-                }
-                return false;
-              },
+            NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
               child: ShaderMask(
                 blendMode: BlendMode.dstIn,
                 shaderCallback: (bounds) => const LinearGradient(
