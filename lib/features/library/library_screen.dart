@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/playlist.dart';
+import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/widgets/app_dialogs.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
@@ -16,6 +17,16 @@ class LibraryScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final showDownloads = ref.watch(downloadManagerProvider) != null;
+    final offlineCount = showDownloads
+        ? ref.watch(
+            downloadViewProvider.select(
+              (data) => data.value?.jobs
+                  .where((row) => row.status == DownloadState.ready)
+                  .length,
+            ),
+          )
+        : null;
     final playlists = ref.watch(libraryPlaylistsProvider);
     final historyCount = ref.watch(historyEntriesProvider).value?.length;
     final sync = ref.watch(librarySyncStatusProvider).value;
@@ -78,11 +89,13 @@ class LibraryScreen extends ConsumerWidget {
                         onTap: () => context.go('/library/history'),
                       ),
                       const Divider(height: 1, indent: 42),
-                      if (ref.watch(downloadManagerProvider) != null) ...[
+                      if (showDownloads) ...[
                         LibraryCollectionLink(
                           icon: Icons.download_for_offline_outlined,
                           title: '已下载',
-                          subtitle: null,
+                          subtitle: offlineCount == null
+                              ? null
+                              : '$offlineCount 个离线文件',
                           onTap: () => context.go('/library/downloads'),
                         ),
                         const Divider(height: 1, indent: 42),

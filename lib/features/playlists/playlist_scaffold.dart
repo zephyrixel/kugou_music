@@ -92,28 +92,45 @@ class PlaylistSongsView extends ConsumerWidget {
                 ),
                 actions: [
                   if (downloadSongs case final load? when downloadsEnabled)
-                    KgGlassMenuButton<bool>(
+                    KgGlassMenuButton<_PlaylistDownload>(
                       tooltip: '歌单下载',
                       icon: const Icon(Icons.download_rounded),
                       itemBuilder: (_) => const [
                         KgGlassMenuItem(
-                          value: false,
+                          value: _PlaylistDownload.all,
                           label: '下载整张歌单',
                           icon: Icons.download_rounded,
                         ),
                         KgGlassMenuItem(
-                          value: true,
+                          value: _PlaylistDownload.select,
                           label: '选择歌曲下载',
                           icon: Icons.checklist_rounded,
                         ),
+                        KgGlassMenuItem(
+                          value: _PlaylistDownload.quality,
+                          label: '整张歌单下载为…',
+                          icon: Icons.graphic_eq_rounded,
+                        ),
                       ],
-                      onSelected: (select) => showDownloadPrompt(
-                        context,
-                        ref,
-                        title: title,
-                        songs: load,
-                        selectTracks: select,
-                      ),
+                      onSelected: (action) async {
+                        if (action == _PlaylistDownload.all) {
+                          await downloadAtPreferredQuality(
+                            context,
+                            ref,
+                            title: title,
+                            songs: load,
+                            showPreparation: true,
+                          );
+                          return;
+                        }
+                        await showDownloadPrompt(
+                          context,
+                          ref,
+                          title: title,
+                          songs: load,
+                          selectTracks: action == _PlaylistDownload.select,
+                        );
+                      },
                     ),
                   ...appBarActions,
                 ],
@@ -294,3 +311,5 @@ class _PlaylistAction extends StatelessWidget {
     );
   }
 }
+
+enum _PlaylistDownload { all, select, quality }

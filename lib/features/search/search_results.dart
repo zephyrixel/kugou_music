@@ -79,6 +79,7 @@ class SearchResults extends ConsumerWidget {
                     title: '搜索：$keyword',
                     songs: () async => List<Song>.of(songs),
                     selectTracks: true,
+                    selectionHint: '仅包含当前已加载的搜索结果',
                   ),
                 ),
                 const SizedBox(width: 10),

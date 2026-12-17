@@ -1,22 +1,22 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:kgmusic/core/downloads/download_manager.dart';
 import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/models/playback.dart';
+import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/core/widgets/app_dialogs.dart';
 import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
-import 'package:kgmusic/core/widgets/kg_settings_group.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/play_song.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
-import 'package:kgmusic/features/settings/settings_sections.dart';
+import 'package:kgmusic/core/widgets/song_artwork.dart';
+import 'package:kgmusic/features/downloads/download_selection.dart';
 
 enum _Section { files, queue }
 
@@ -37,6 +37,17 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   int? _group;
 
   @override
+  void didUpdateWidget(covariant DownloadsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.showQueue != widget.showQueue) {
+      _section = widget.showQueue ? _Section.queue : _Section.files;
+      _selecting = false;
+      _selected.clear();
+      _group = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final manager = ref.watch(downloadManagerProvider);
     final data = ref.watch(downloadViewProvider);
@@ -44,6 +55,12 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       appBar: AppBar(
         title: Text(_section == _Section.files ? '已下载' : '下载管理'),
         actions: [
+          if (_section == _Section.queue)
+            IconButton(
+              tooltip: '下载偏好设置',
+              onPressed: () => context.push('/account/settings'),
+              icon: const Icon(Icons.settings_outlined),
+            ),
           if (_section == _Section.files &&
               data.value?.jobs.any(_complete) == true)
             TextButton(
@@ -72,7 +89,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                         pill: true,
                         options: const {
                           _Section.files: '已下载',
-                          _Section.queue: '队列',
+                          _Section.queue: '正在下载',
                         },
                         value: _section,
                         onChanged: (section) => setState(() {
@@ -114,76 +131,102 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     );
     final selection = files.where((row) => _selected.contains(row.id)).toList();
     final size = files.fold<int>(0, (sum, row) => sum + (row.totalBytes ?? 0));
+    final reserved = PlaybackInsets.bottomOf(context);
     return Column(
       children: [
-        ListTile(
-          title: Text('${files.length} 个文件 · ${_bytes(size)}'),
-          subtitle: const Text('单独保存，清除播放缓存不会删除'),
-          trailing: _selecting
-              ? TextButton(
-                  onPressed: () => setState(() {
-                    _selected.clear();
-                    if (selection.length != files.length) {
-                      _selected.addAll(files.map((row) => row.id));
-                    }
-                  }),
-                  child: Text(selection.length == files.length ? '取消全选' : '全选'),
-                )
-              : IconButton(
-                  tooltip: '播放已下载歌曲',
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  onPressed: () => playSong(
-                    context,
-                    ref,
-                    songs.first,
-                    queueRequest: request,
-                  ),
-                ),
-        ),
         Expanded(
           child: ListView.builder(
-            padding: EdgeInsets.only(
-              bottom: PlaybackInsets.scrollPadding(context),
+            key: const PageStorageKey('offline-files-list'),
+            padding: EdgeInsets.fromLTRB(
+              12,
+              4,
+              12,
+              _selecting && selection.isNotEmpty
+                  ? 8
+                  : PlaybackInsets.scrollPadding(context),
             ),
-            itemCount: files.length,
+            itemCount: files.length + 1,
             itemBuilder: (context, index) {
-              final row = files[index];
-              return ListTile(
-                key: ValueKey('downloaded-${row.id}'),
-                leading: _selecting
-                    ? Checkbox(
-                        value: _selected.contains(row.id),
-                        onChanged: (_) => _toggle(row.id),
-                      )
-                    : const Icon(Icons.arrow_downward_rounded),
-                title: Text(
-                  row.song.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  '${row.song.artistLabel} · ${row.quality?.label ?? '音频'} · ${_bytes(row.totalBytes ?? 0)}',
-                ),
-                onTap: _selecting
-                    ? () => _toggle(row.id)
-                    : () => playSong(
-                        context,
-                        ref,
-                        row.song,
-                        queueRequest: PlaybackQueueRequest.snapshot(
-                          title: '已下载',
-                          songs: songs,
-                          kind: PlaybackQueueOriginKind.downloads,
-                          id: '${row.id}/${row.songId}',
+              if (index == 0) {
+                return ListTile(
+                  title: Text(
+                    _selecting
+                        ? '已选 ${selection.length} 项'
+                        : '${files.length} 个文件 · ${_bytes(size)}',
+                  ),
+                  subtitle: _selecting ? null : const Text('离线文件不会随播放缓存清除'),
+                  trailing: _selecting
+                      ? TextButton(
+                          onPressed: () => setState(() {
+                            _selected.clear();
+                            if (selection.length != files.length) {
+                              _selected.addAll(files.map((row) => row.id));
+                            }
+                          }),
+                          child: Text(
+                            selection.length == files.length ? '取消全选' : '全选',
+                          ),
+                        )
+                      : IconButton(
+                          tooltip: '播放已下载歌曲',
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          onPressed: () => playSong(
+                            context,
+                            ref,
+                            songs.first,
+                            queueRequest: request,
+                          ),
                         ),
-                      ),
-                trailing: _selecting
-                    ? null
-                    : IconButton(
-                        tooltip: '移除下载',
-                        onPressed: () => _delete(manager, [row]),
-                        icon: const Icon(Icons.delete_outline_rounded),
-                      ),
+                );
+              }
+              final row = files[index - 1];
+              final song = row.song;
+              final selected = _selected.contains(row.id);
+              return Semantics(
+                container: _selecting,
+                checked: _selecting ? selected : null,
+                child: ListTile(
+                  key: ValueKey('downloaded-${row.id}'),
+                  leading: _songArtwork(song),
+                  title: Text(
+                    song.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    '${song.artistLabel} · ${row.quality?.label ?? '音频'} · ${_bytes(row.totalBytes ?? 0)}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onTap: _selecting
+                      ? () => _toggle(row.id)
+                      : () => playSong(
+                          context,
+                          ref,
+                          song,
+                          queueRequest: PlaybackQueueRequest.snapshot(
+                            title: '已下载',
+                            songs: songs,
+                            kind: PlaybackQueueOriginKind.downloads,
+                            id: '${row.id}/${row.songId}',
+                          ),
+                        ),
+                  trailing: _selecting
+                      ? DownloadSelection(selected: selected)
+                      : KgGlassMenuButton<bool>(
+                          tooltip: '管理${song.title}的离线文件',
+                          icon: const Icon(Icons.more_horiz_rounded),
+                          itemBuilder: (_) => const [
+                            KgGlassMenuItem(
+                              value: true,
+                              label: '移除下载',
+                              icon: Icons.delete_outline_rounded,
+                              destructive: true,
+                            ),
+                          ],
+                          onSelected: (_) => _delete(manager, [row]),
+                        ),
+                ),
               );
             },
           ),
@@ -191,9 +234,16 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         if (_selecting && selection.isNotEmpty)
           SafeArea(
             top: false,
-            child: FilledButton.tonal(
-              onPressed: () => _delete(manager, selection),
-              child: Text('移除 ${selection.length} 项'),
+            minimum: const EdgeInsets.symmetric(horizontal: 20),
+            child: Padding(
+              padding: EdgeInsets.only(bottom: reserved + 8, top: 4),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonal(
+                  onPressed: () => _delete(manager, selection),
+                  child: Text('移除 ${selection.length} 项'),
+                ),
+              ),
             ),
           ),
       ],
@@ -206,8 +256,8 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     final rows =
         opened?.jobs ?? view.jobs.where((row) => !_complete(row)).toList();
     return CustomScrollView(
+      key: PageStorageKey('download-queue-${opened?.group.id ?? 'all'}'),
       slivers: [
-        const SliverToBoxAdapter(child: DownloadSettings()),
         SliverToBoxAdapter(
           child: StreamBuilder<bool>(
             stream: manager.networkChanges,
@@ -216,35 +266,49 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                 ? const ListTile(
                     leading: Icon(Icons.wifi_rounded),
                     title: Text('等待 Wi-Fi 或以太网'),
-                    subtitle: Text('已有进度保留，也可在上方关闭下载网络限制。'),
+                    subtitle: Text('进度已保留。可在下载偏好中调整网络限制。'),
                   )
                 : const SizedBox.shrink(),
           ),
         ),
-
-        if (opened != null)
-          SliverToBoxAdapter(
-            child: ListTile(
-              title: Text(opened.group.title),
-              leading: IconButton(
-                tooltip: '返回批次',
-                icon: const Icon(Icons.chevron_left_rounded),
-                onPressed: () => setState(() => _group = null),
-              ),
-            ),
-          )
-        else if (groups.isNotEmpty)
-          SliverList.builder(
-            itemCount: groups.length,
-            itemBuilder: (context, index) => _batch(manager, groups[index]),
+        SliverToBoxAdapter(
+          child: StreamBuilder<bool?>(
+            stream: manager.backgroundChanges,
+            initialData: manager.backgroundAvailable,
+            builder: (context, state) => state.data == false
+                ? const ListTile(
+                    leading: Icon(Icons.info_outline_rounded),
+                    title: Text('请保持应用在前台'),
+                    subtitle: Text('系统未允许后台下载，关闭应用会暂停任务。'),
+                  )
+                : const SizedBox.shrink(),
           ),
-        if (rows.isEmpty)
+        ),
+        if (opened != null)
+          SliverToBoxAdapter(child: _batch(manager, opened, opened: true))
+        else if (rows.isNotEmpty)
+          const SliverToBoxAdapter(child: KgSectionHeader(title: '下载任务')),
+        if (rows.isEmpty && groups.isEmpty)
           const SliverToBoxAdapter(child: KgEmptyView('没有待处理的下载'))
         else
-          SliverList.builder(
-            itemCount: rows.length,
-            itemBuilder: (context, index) => _task(manager, rows[index]),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            sliver: SliverList.builder(
+              itemCount: rows.length,
+              itemBuilder: (context, index) =>
+                  _task(manager, rows[index], group: opened?.group),
+            ),
           ),
+        if (opened == null && groups.isNotEmpty) ...[
+          const SliverToBoxAdapter(child: KgSectionHeader(title: '下载批次')),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            sliver: SliverList.builder(
+              itemCount: groups.length,
+              itemBuilder: (context, index) => _batch(manager, groups[index]),
+            ),
+          ),
+        ],
         SliverToBoxAdapter(
           child: SizedBox(height: PlaybackInsets.scrollPadding(context)),
         ),
@@ -252,7 +316,11 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     );
   }
 
-  Widget _batch(DownloadManager manager, DownloadGroupView item) {
+  Widget _batch(
+    DownloadManager manager,
+    DownloadGroupView item, {
+    bool opened = false,
+  }) {
     final group = item.group;
     final ready = item.jobs.where(_complete).length;
     final failed = item.jobs
@@ -260,15 +328,21 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         .length;
     final active = ready + failed < item.jobs.length;
     return ListTile(
-      leading: const Icon(Icons.playlist_play_rounded),
+      leading: opened
+          ? IconButton(
+              tooltip: '返回批次列表',
+              onPressed: () => setState(() => _group = null),
+              icon: const Icon(Icons.chevron_left_rounded),
+            )
+          : const Icon(Icons.playlist_play_rounded),
       title: Text(group.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         '${group.paused ? '已暂停 · ' : ''}$ready/${item.jobs.length} 已完成${failed == 0 ? '' : ' · $failed 失败'}',
       ),
-      onTap: () => setState(() => _group = group.id),
+      onTap: opened ? null : () => setState(() => _group = group.id),
       trailing: KgGlassMenuButton<_Action>(
         icon: const Icon(Icons.more_horiz_rounded),
-        tooltip: '批次操作',
+        tooltip: '${group.title}的批次操作',
         itemBuilder: (_) => [
           if (active)
             KgGlassMenuItem(
@@ -296,13 +370,21 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     );
   }
 
-  Widget _task(DownloadManager manager, AudioDownload row) {
+  Widget _task(
+    DownloadManager manager,
+    AudioDownload row, {
+    DownloadGroup? group,
+  }) {
+    final song = row.song;
     final status = row.status;
     final total = row.totalBytes;
     final ratio = total == null || total <= 0
         ? null
         : (row.receivedBytes / total).clamp(0.0, 1.0);
     final progress = switch (status) {
+      DownloadState.queued ||
+      DownloadState.transferring ||
+      DownloadState.paused when group?.paused == true => '此批已暂停',
       DownloadState.queued => '排队中',
       DownloadState.transferring =>
         '${_bytes(row.receivedBytes)}${total == null ? '' : ' / ${_bytes(total)}'}',
@@ -314,12 +396,13 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     };
     return ListTile(
       key: ValueKey('download-job-${row.id}'),
-      title: Text(row.song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      leading: _songArtwork(song),
+      title: Text(song.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('${row.quality?.label ?? row.preferred.label} · $progress'),
-          if (status == DownloadState.transferring)
+          if (status == DownloadState.transferring && group?.paused != true)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: KgLinearProgress(value: ratio, label: '下载进度'),
@@ -327,27 +410,30 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         ],
       ),
       trailing:
-          status == DownloadState.ready || status == DownloadState.removing
+          status == DownloadState.removing ||
+              (status == DownloadState.ready && group == null)
           ? null
           : KgGlassMenuButton<_Action>(
               icon: const Icon(Icons.more_horiz_rounded),
-              tooltip: '下载操作',
+              tooltip: '${song.title}的下载操作',
               itemBuilder: (_) => [
-                if (status == DownloadState.queued ||
-                    status == DownloadState.transferring)
+                if (group == null &&
+                    (status == DownloadState.queued ||
+                        status == DownloadState.transferring))
                   const KgGlassMenuItem(value: _Action.pause, label: '暂停'),
-                if (status == DownloadState.paused)
+                if (group == null && status == DownloadState.paused)
                   const KgGlassMenuItem(value: _Action.resume, label: '继续'),
-                if (status == DownloadState.failed)
+                if (group == null && status == DownloadState.failed)
                   const KgGlassMenuItem(value: _Action.retry, label: '重试'),
-                if (status == DownloadState.queued)
+                if (group == null && status == DownloadState.queued)
                   const KgGlassMenuItem(
                     value: _Action.prioritize,
                     label: '优先下载',
                   ),
-                const KgGlassMenuItem(
+                KgGlassMenuItem(
                   value: _Action.remove,
-                  label: '取消下载',
+                  label: group == null ? '取消所有批次中的该下载' : '移出本批次',
+                  icon: Icons.close_rounded,
                   destructive: true,
                 ),
               ],
@@ -356,12 +442,22 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                   _Action.pause => manager.pause(row.id),
                   _Action.resume || _Action.retry => manager.resume(row.id),
                   _Action.prioritize => manager.prioritize(row.id),
-                  _Action.remove => manager.remove(row.id),
+                  _Action.remove =>
+                    group == null
+                        ? manager.remove(row.id)
+                        : manager.removeFromGroup(group.id, row.id),
                 },
               ),
             ),
     );
   }
+
+  Widget _songArtwork(Song song) => SongArtwork(
+    url: song.artworkUrl,
+    cacheId: 'song:${song.id}',
+    size: 42,
+    radius: 7,
+  );
 
   void _toggle(int id) => setState(() {
     if (!_selected.remove(id)) _selected.add(id);
@@ -395,54 +491,6 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     } catch (_) {
       if (mounted) showAppError(context, '下载操作未完成，请重试');
     }
-  }
-}
-
-class DownloadSettings extends ConsumerWidget {
-  const DownloadSettings({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final controller = ref.watch(appSettingsControllerProvider);
-    final settings = controller.settings;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: KgSettingsGroup(
-        children: [
-          KgSettingsTile(
-            icon: Icons.graphic_eq_rounded,
-            title: '首选下载音质',
-            subtitle: settings.defaultDownloadQuality.label,
-            onTap: () async {
-              final quality = await showQualityPicker(
-                context,
-                selected: settings.defaultDownloadQuality,
-                title: '首选下载音质',
-              );
-              if (quality != null && context.mounted) {
-                try {
-                  await controller.setDefaultDownloadQuality(quality);
-                } catch (_) {
-                  if (context.mounted) showAppError(context, '不能保存下载音质');
-                }
-              }
-            },
-          ),
-          if (Platform.isAndroid)
-            KgToggleRow(
-              title: '仅通过 Wi-Fi 下载',
-              value: settings.downloadWifiOnly,
-              onChanged: (value) async {
-                try {
-                  await controller.setDownloadWifiOnly(value);
-                } catch (_) {
-                  if (context.mounted) showAppError(context, '不能保存网络设置');
-                }
-              },
-            ),
-        ],
-      ),
-    );
   }
 }
 

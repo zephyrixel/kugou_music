@@ -1,14 +1,44 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
-import 'package:kgmusic/core/design_system/kg_theme.dart';
-import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
+import 'package:kgmusic/core/downloads/download_manager.dart';
 import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
 import 'package:kgmusic/core/widgets/kg_settings_group.dart';
+import 'package:kgmusic/core/widgets/song_artwork.dart';
+import 'package:kgmusic/features/downloads/download_selection.dart';
+import 'package:kgmusic/features/settings/settings_sections.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
+
+Future<void> downloadAtPreferredQuality(
+  BuildContext context,
+  WidgetRef ref, {
+  required String title,
+  required Future<List<Song>> Function() songs,
+  bool showPreparation = false,
+}) async {
+  final manager = ref.read(downloadManagerProvider);
+  if (manager == null) return;
+  final owner = manager.session.generation;
+  final quality = ref
+      .read(appSettingsControllerProvider)
+      .settings
+      .defaultDownloadQuality;
+  try {
+    if (showPreparation) showAppMessage(context, '正在准备完整歌曲清单');
+    final snapshot = await songs();
+    if (!context.mounted) return;
+    await _enqueue(context, manager, owner, title, (
+      songs: snapshot,
+      quality: quality,
+      allowLower: false,
+    ));
+  } catch (_) {
+    if (context.mounted) showAppError(context, '无法取得完整歌曲清单，请重试');
+  }
+}
 
 Future<void> showDownloadPrompt(
   BuildContext context,
@@ -16,6 +46,7 @@ Future<void> showDownloadPrompt(
   required String title,
   required Future<List<Song>> Function() songs,
   bool selectTracks = false,
+  String? selectionHint,
 }) async {
   final manager = ref.read(downloadManagerProvider);
   if (manager == null) return;
@@ -32,9 +63,20 @@ Future<void> showDownloadPrompt(
       prepare: songs,
       defaultQuality: initial,
       selectTracks: selectTracks,
+      selectionHint: selectionHint,
     ),
   );
   if (request == null || !context.mounted) return;
+  await _enqueue(context, manager, owner, title, request);
+}
+
+Future<void> _enqueue(
+  BuildContext context,
+  DownloadManager manager,
+  int owner,
+  String title,
+  _Request request,
+) async {
   try {
     if (!manager.session.isCurrent(owner)) {
       throw const DownloadFailure(DownloadProblem.unavailable);
@@ -46,7 +88,10 @@ Future<void> showDownloadPrompt(
       allowLower: request.allowLower,
     );
     if (context.mounted) {
-      showAppMessage(context, '已将 ${request.songs.length} 首加入下载队列');
+      showAppMessage(
+        context,
+        '下载请求已提交 · ${request.songs.length} 首 · ${request.quality.label}',
+      );
     }
   } on DownloadFailure catch (error) {
     if (context.mounted) showAppError(context, error.problem.label);
@@ -63,148 +108,131 @@ class _DownloadPicker extends StatefulWidget {
     required this.prepare,
     required this.defaultQuality,
     required this.selectTracks,
+    this.selectionHint,
   });
   final String title;
   final Future<List<Song>> Function() prepare;
   final AudioQuality defaultQuality;
   final bool selectTracks;
+  final String? selectionHint;
 
   @override
   State<_DownloadPicker> createState() => _DownloadPickerState();
 }
 
 class _DownloadPickerState extends State<_DownloadPicker> {
-  late Future<List<Song>> _songs = widget.prepare();
+  late Future<List<Song>> _songs = Future.sync(widget.prepare);
   late AudioQuality _quality = widget.defaultQuality;
   bool _allowLower = false;
   final _selected = <String>{};
 
   @override
-  Widget build(BuildContext context) => FractionallySizedBox(
-    heightFactor: widget.selectTracks ? 0.76 : 0.54,
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxHeight: 620, maxWidth: 520),
     child: FutureBuilder<List<Song>>(
       future: _songs,
       builder: (context, state) {
-        final songs = state.data;
         if (state.hasError) {
-          return Center(
-            child: KgErrorView(
-              message: '无法取得完整歌曲清单',
-              onRetry: () async => setState(() => _songs = widget.prepare()),
-            ),
+          return KgErrorView(
+            message: '无法取得完整歌曲清单',
+            onRetry: () async =>
+                setState(() => _songs = Future.sync(widget.prepare)),
           );
         }
-        if (songs == null) {
+        final data = state.data;
+        if (data == null) {
           return const KgLoadingView(label: '正在准备歌曲清单', compact: true);
         }
-        final selected = widget.selectTracks
-            ? [
-                for (final song in songs)
-                  if (_selected.contains(song.id)) song,
-              ]
+        final songs = {for (final song in data) song.id: song}.values.toList();
+        if (songs.isEmpty) return const KgEmptyView('没有可选择的歌曲');
+        final selection = widget.selectTracks
+            ? songs.where((song) => _selected.contains(song.id)).toList()
             : songs;
+        final allSelected = selection.length == songs.length;
+
         return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              widget.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            if (widget.selectTracks)
-              TextButton(
-                onPressed: () => setState(() {
-                  if (_selected.length == songs.length) {
-                    _selected.clear();
-                  } else {
-                    _selected.addAll(songs.map((song) => song.id));
-                  }
-                }),
-                child: Text(
-                  _selected.length == songs.length
-                      ? '取消全选'
-                      : '全选 ${songs.length} 首',
-                ),
-              ),
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                itemCount: 1 + (widget.selectTracks ? songs.length : 0),
-                itemBuilder: (context, index) {
-                  if (index == 0) {
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            '下载音质',
-                            style: TextStyle(
-                              color: KgColors.of(context).textMuted,
-                            ),
-                          ),
-                          trailing: KgGlassMenuButton<AudioQuality>(
-                            tooltip: '选择下载音质',
-                            initialValue: _quality,
-                            onSelected: (quality) =>
-                                setState(() => _quality = quality),
-                            itemBuilder: (_) => [
-                              for (final quality in AudioQuality.values)
-                                KgGlassMenuItem(
-                                  value: quality,
-                                  label: quality.label,
-                                ),
+            Flexible(
+              child: CustomScrollView(
+                shrinkWrap: true,
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          KgSettingsGroup(
+                            children: [
+                              KgSettingsTile(
+                                icon: Icons.graphic_eq_rounded,
+                                title: '下载音质',
+                                subtitle: _quality.label,
+                                onTap: _chooseQuality,
+                              ),
+                              KgToggleRow(
+                                title: '允许较低音质',
+                                subtitle: '仅在所选音质不可用时',
+                                value: _allowLower,
+                                onChanged: (value) =>
+                                    setState(() => _allowLower = value),
+                              ),
                             ],
-                            child: Text(_quality.label),
                           ),
-                        ),
-                        KgToggleRow(
-                          title: '首选不可用时允许较低音质',
-                          value: _allowLower,
-                          onChanged: (value) =>
-                              setState(() => _allowLower = value),
-                        ),
-                      ],
-                    );
-                  }
-                  final song = songs[index - 1];
-                  return CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _selected.contains(song.id),
-                    title: Text(
-                      song.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                          const SizedBox(height: 12),
+                          Text(
+                            widget.title,
+                            style: Theme.of(context).textTheme.titleMedium,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (widget.selectionHint case final hint?) Text(hint),
+                          if (widget.selectTracks)
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: TextButton(
+                                onPressed: () => setState(() {
+                                  _selected.clear();
+                                  if (!allSelected) {
+                                    _selected.addAll(
+                                      songs.map((song) => song.id),
+                                    );
+                                  }
+                                }),
+                                child: Text(
+                                  allSelected ? '取消全选' : '全选 ${songs.length} 首',
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
-                    subtitle: Text(
-                      song.artistLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  ),
+                  if (widget.selectTracks)
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      sliver: SliverList.builder(
+                        itemCount: songs.length,
+                        itemBuilder: (_, index) => _songRow(songs[index]),
+                      ),
                     ),
-                    onChanged: (value) => setState(() {
-                      if (value == true) {
-                        _selected.add(song.id);
-                      } else {
-                        _selected.remove(song.id);
-                      }
-                    }),
-                  );
-                },
+                ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton(
-                  onPressed: selected.isEmpty
+                  onPressed: selection.isEmpty
                       ? null
                       : () => Navigator.pop(context, (
-                          songs: List<Song>.unmodifiable(selected),
+                          songs: List<Song>.unmodifiable(selection),
                           quality: _quality,
                           allowLower: _allowLower,
                         )),
-                  child: Text('下载 ${selected.length} 首'),
+                  child: Text('下载 ${selection.length} 首'),
                 ),
               ),
             ),
@@ -213,4 +241,41 @@ class _DownloadPickerState extends State<_DownloadPicker> {
       },
     ),
   );
+
+  Future<void> _chooseQuality() async {
+    final selected = await showQualityPicker(
+      context,
+      selected: _quality,
+      title: '选择下载音质',
+    );
+    if (mounted && selected != null) {
+      setState(() => _quality = selected);
+    }
+  }
+
+  Widget _songRow(Song song) {
+    final selected = _selected.contains(song.id);
+    return Semantics(
+      container: true,
+      checked: selected,
+      child: ListTile(
+        leading: SongArtwork(
+          url: song.artworkUrl,
+          cacheId: 'song:${song.id}',
+          size: 38,
+          radius: 7,
+        ),
+        title: Text(song.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Text(
+          song.artistLabel,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: DownloadSelection(selected: selected),
+        onTap: () => setState(() {
+          if (!_selected.remove(song.id)) _selected.add(song.id);
+        }),
+      ),
+    );
+  }
 }

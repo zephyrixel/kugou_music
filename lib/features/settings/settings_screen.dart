@@ -12,6 +12,7 @@ import 'package:kgmusic/core/preferences/app_settings.dart';
 import 'package:kgmusic/core/widgets/app_dialogs.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
+import 'package:kgmusic/features/downloads/download_preferences.dart';
 import 'package:kgmusic/features/settings/settings_sections.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -87,12 +88,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   setState(() => _draftLimitBytes = _bytesFromSlider(value)),
               onChangeEnd: _saveLimit,
             ),
-            if (ref.watch(downloadManagerProvider) != null)
-              KgSettingsTile(
-                icon: Icons.file_download_outlined,
-                title: '下载管理',
-                onTap: () => context.push('/library/downloads?tab=queue'),
-              ),
+            if (ref.watch(downloadManagerProvider) != null) ...[
+              const SizedBox(height: KgSpacing.section),
+              const KgSectionHeader(title: '下载'),
+              const SizedBox(height: KgSpacing.sm),
+              const DownloadPreferences(),
+            ],
             const SizedBox(height: KgSpacing.section),
             const KgSectionHeader(title: '维护与诊断'),
             const SizedBox(height: KgSpacing.sm),
