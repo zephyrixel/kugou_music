@@ -123,8 +123,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
               ? TextButton(
                   onPressed: () => setState(() {
                     _selected.clear();
-                    if (selection.length != files.length)
+                    if (selection.length != files.length) {
                       _selected.addAll(files.map((row) => row.id));
+                    }
                   }),
                   child: Text(selection.length == files.length ? '取消全选' : '全选'),
                 )
@@ -385,8 +386,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       for (final row in rows) {
         await manager.remove(row.id);
       }
-      if (mounted)
+      if (mounted) {
         setState(() => _selected.removeAll(rows.map((row) => row.id)));
+      }
     });
   }
 

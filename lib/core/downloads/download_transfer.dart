@@ -62,8 +62,9 @@ class DownloadTransfer {
       ..autoUncompress = false
       ..connectionTimeout = _timeout;
     try {
-      if (!_safe(uri))
+      if (!_safe(uri)) {
         throw const DownloadFailure(DownloadProblem.invalidResponse);
+      }
       await part.parent.create(recursive: true);
       final partial = await part.exists() ? await part.length() : 0;
       final saved = previous;

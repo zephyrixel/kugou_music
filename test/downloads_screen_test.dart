@@ -55,7 +55,7 @@ class _DownloadUiPort extends Fake implements DownloadManager {
 
   @override
   Stream<DownloadView> watch(int owner) async* {
-    yield (jobs: [if (queued case final item?) item], groups: []);
+    yield (jobs: [?queued], groups: []);
   }
 }
 

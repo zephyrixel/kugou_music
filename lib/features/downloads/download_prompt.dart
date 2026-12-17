@@ -45,8 +45,9 @@ Future<void> showDownloadPrompt(
       quality: request.quality,
       allowLower: request.allowLower,
     );
-    if (context.mounted)
+    if (context.mounted) {
       showAppMessage(context, '已将 ${request.songs.length} 首加入下载队列');
+    }
   } on DownloadFailure catch (error) {
     if (context.mounted) showAppError(context, error.problem.label);
   } catch (_) {

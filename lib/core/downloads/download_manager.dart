@@ -7,8 +7,6 @@ import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/downloads/download_store.dart';
 import 'package:kgmusic/core/downloads/download_transfer.dart';
-import 'package:kgmusic/core/models/music_sdk_exception.dart';
-import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 import 'package:path/path.dart' as p;
@@ -109,8 +107,9 @@ class DownloadManager {
   }) async {
     final scope = _requireScope();
     final snapshot = songs.where((song) => song.id != 'unknown').toList();
-    if (snapshot.isEmpty)
+    if (snapshot.isEmpty) {
       throw const DownloadFailure(DownloadProblem.unavailable);
+    }
     await syncSession();
     _requireCurrent(scope);
     final group = await store.enqueue(
@@ -312,8 +311,9 @@ class DownloadManager {
       if (scope == null ||
           !_current(scope) ||
           available <= 0 ||
-          !_networkAllowed)
+          !_networkAllowed) {
         return;
+      }
       final candidates = await store.runnable(
         scope.owner,
         available + _active.length,
@@ -321,8 +321,9 @@ class DownloadManager {
       for (final job in candidates) {
         if (!_current(scope) ||
             _active.length >= parallelism ||
-            !_networkAllowed)
+            !_networkAllowed) {
           break;
+        }
         if (_active.containsKey(job.id)) continue;
         final changed = await store.updateJob(
           scope.owner,
@@ -345,8 +346,9 @@ class DownloadManager {
         }
         if (!_current(scope) ||
             (await store.job(scope.owner, job.id))?.status !=
-                DownloadState.transferring)
+                DownloadState.transferring) {
           continue;
+        }
         final control = DownloadControl();
         final done = _run(job, scope, control)
             .catchError((Object _) {
@@ -402,8 +404,9 @@ class DownloadManager {
               )
             : null;
         final uri = Uri.tryParse(resolution.url);
-        if (uri == null)
+        if (uri == null) {
           throw const DownloadFailure(DownloadProblem.invalidResponse);
+        }
         final CompletedTransfer result;
         try {
           result = await transfer.receive(
@@ -473,11 +476,13 @@ class DownloadManager {
         );
       }
     } on FileSystemException {
-      if (_current(scope))
+      if (_current(scope)) {
         await _fail(job, DownloadProblem.storage, only: {stage});
+      }
     } catch (_) {
-      if (_current(scope))
+      if (_current(scope)) {
         await _fail(job, DownloadProblem.network, only: {stage});
+      }
     }
   }
 
@@ -539,14 +544,16 @@ class DownloadManager {
       final actual = row.quality;
       if (actual == null ||
           quality != null && actual != quality ||
-          id != null && id != row.id)
+          id != null && id != row.id) {
         continue;
+      }
       final localHash = actual.hashFor(row.song);
       final requestedHash = actual.hashFor(song);
       if (localHash != null &&
           requestedHash != null &&
-          localHash.toLowerCase() != requestedHash.toLowerCase())
+          localHash.toLowerCase() != requestedHash.toLowerCase()) {
         continue;
+      }
       final lease = await _lease(row, scope, actual);
       if (lease != null) return lease;
     }
@@ -563,18 +570,20 @@ class DownloadManager {
       if (file == null ||
           !await file.exists() ||
           await file.length() != row.totalBytes) {
-        if (_current(scope))
+        if (_current(scope)) {
           await _fail(
             row,
             DownloadProblem.missing,
             only: {DownloadState.ready},
           );
+        }
         return null;
       }
       if (!_current(scope) ||
           (await store.job(row.owner, row.id))?.status != DownloadState.ready ||
-          !_current(scope))
+          !_current(scope)) {
         return null;
+      }
       _leases.update(row.id, (count) => count + 1, ifAbsent: () => 1);
       var released = false;
       return LocalDownload(file, quality, () {
@@ -583,8 +592,9 @@ class DownloadManager {
         final count = (_leases[row.id] ?? 1) - 1;
         if (count == 0) {
           _leases.remove(row.id);
-          if (!_closed)
+          if (!_closed) {
             unawaited(_purge(row.owner, row.id).catchError((Object _) {}));
+          }
         } else {
           _leases[row.id] = count;
         }

@@ -81,8 +81,9 @@ final downloadViewProvider = StreamProvider<DownloadView>((ref) {
   final owner = ref.watch(
     authControllerProvider.select((auth) => auth.snapshot.userId),
   );
-  if (owner == null || manager == null)
+  if (owner == null || manager == null) {
     return Stream.value((jobs: [], groups: []));
+  }
   return manager.watch(owner);
 });
 

@@ -337,8 +337,9 @@ class PlayerTransitionControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final progress = ModalRoute.of(context)?.animation;
-    if (progress == null || MediaQuery.disableAnimationsOf(context))
+    if (progress == null || MediaQuery.disableAnimationsOf(context)) {
       return child;
+    }
     return AnimatedBuilder(
       animation: progress,
       child: child,

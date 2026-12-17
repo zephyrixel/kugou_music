@@ -15,8 +15,6 @@ import 'package:kgmusic/core/downloads/download_playlist.dart';
 import 'package:kgmusic/core/downloads/download_store.dart';
 import 'package:kgmusic/core/downloads/download_transfer.dart';
 import 'package:kgmusic/core/models/account.dart';
-import 'package:kgmusic/core/models/playback.dart';
-import 'package:kgmusic/core/models/search_page.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 
