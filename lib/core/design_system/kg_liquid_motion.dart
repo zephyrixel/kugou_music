@@ -187,6 +187,7 @@ class KgLiquidSelection extends StatefulWidget {
     this.active = true,
     this.optics = true,
     this.opticalSource,
+    this.accentInk,
     this.visibility = 1,
     this.trackWidth,
     this.inset = 0,
@@ -200,6 +201,10 @@ class KgLiquidSelection extends StatefulWidget {
   final bool active;
   final bool optics;
   final GlobalKey? opticalSource;
+
+  /// Paint-only ink for the non-refracting lens. The widget must match the
+  /// layout of the interactive labels in the padded track.
+  final ({Color color, Widget child})? accentInk;
   final double visibility;
   final double? trackWidth;
   final double inset;
@@ -223,32 +228,32 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
   Duration? _lastMove;
   bool _reduced = false;
   bool _captureQueued = false;
-  ui.Image? _labels;
-  Size _labelSize = Size.zero;
-  double? _capturedTrack;
+  int _labelRevision = 0;
+  ({ui.Image image, Size size, int revision})? _labels;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // A text-scale change rasterizes different glyphs even at a fixed width.
+    MediaQuery.textScalerOf(context);
     _reduced = MediaQuery.disableAnimationsOf(context);
+    _invalidateLabels();
     if (_reduced) {
       _position.value = widget.selectedIndex.toDouble();
       _lift.value = 0;
       _flow.value = 0;
-    } else {
-      _captureLabels();
     }
   }
 
   @override
   void didUpdateWidget(covariant KgLiquidSelection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.optics &&
-        (widget.optics != oldWidget.optics ||
-            widget.trackWidth != oldWidget.trackWidth ||
-            widget.active && !oldWidget.active ||
-            widget.selectedIndex != oldWidget.selectedIndex)) {
-      _captureLabels();
+    if (widget.optics != oldWidget.optics ||
+        widget.trackWidth != oldWidget.trackWidth ||
+        widget.opticalSource != oldWidget.opticalSource ||
+        widget.active != oldWidget.active ||
+        widget.selectedIndex != oldWidget.selectedIndex) {
+      _invalidateLabels();
     }
     if (!widget.active && oldWidget.active) {
       _primaryPointer = null;
@@ -263,8 +268,14 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
     }
   }
 
+  void _invalidateLabels() {
+    _labelRevision++;
+    _captureLabels();
+  }
+
   void _captureLabels() {
-    if (!widget.optics ||
+    if (!widget.active ||
+        !widget.optics ||
         _reduced ||
         _captureQueued ||
         widget.opticalSource == null ||
@@ -275,7 +286,7 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final boundary = widget.opticalSource?.currentContext?.findRenderObject();
-      final track = widget.trackWidth;
+      final revision = _labelRevision;
       try {
         if (boundary is! RenderRepaintBoundary ||
             !boundary.hasSize ||
@@ -292,16 +303,14 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
         if (!painted) return;
         final size = boundary.size;
         final image = await boundary.toImage(pixelRatio: 2);
-        if (!mounted || track != widget.trackWidth || !widget.optics) {
+        if (!mounted || revision != _labelRevision) {
           image.dispose();
           return;
         }
-        final previous = _labels;
-        setState(() {
-          _labels = image;
-          _labelSize = size;
-          _capturedTrack = track;
-        });
+        final previous = _labels?.image;
+        setState(
+          () => _labels = (image: image, size: size, revision: revision),
+        );
         if (previous != null) {
           WidgetsBinding.instance.addPostFrameCallback(
             (_) => previous.dispose(),
@@ -311,6 +320,7 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
         debugPrint('KGMusic: tab labels unavailable for refraction ($error)');
       } finally {
         _captureQueued = false;
+        if (mounted && revision != _labelRevision) _captureLabels();
       }
     });
   }
@@ -375,7 +385,7 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
     _position.dispose();
     _lift.dispose();
     _flow.dispose();
-    _labels?.dispose();
+    _labels?.image.dispose();
     super.dispose();
   }
 
@@ -484,6 +494,8 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
                     width: 2 * halfWidth,
                     height: height * (1 + 0.30 * lift),
                   );
+                  final labels = _labels;
+                  final labelSize = Size(trackWidth, height);
                   return Positioned.fromRect(
                     rect: lens,
                     child: IgnorePointer(
@@ -494,11 +506,16 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
                           alpha: widget.fill.a * visible,
                         ),
                         optics: widget.optics,
-                        labels: widget.trackWidth == _capturedTrack
-                            ? _labels
+                        labels:
+                            labels != null &&
+                                labels.revision == _labelRevision &&
+                                labels.size == labelSize
+                            ? labels.image
                             : null,
-                        labelSize: _labelSize,
+                        labelSize: labelSize,
                         labelOrigin: lens.topLeft - Offset(inset, inset),
+                        accentInk: widget.accentInk,
+                        visibility: visible,
                       ),
                     ),
                   );

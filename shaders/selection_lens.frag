@@ -4,6 +4,8 @@ uniform vec2 uSize;
 uniform float uLift;
 uniform vec2 uLabelOrigin;
 uniform vec2 uLabelSize;
+uniform vec4 uInk;
+uniform float uVisibility;
 uniform sampler2D uLabels;
 
 out vec4 fragColor;
@@ -13,7 +15,9 @@ vec4 labelAt(vec2 p) {
   if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
     return vec4(0.0);
   }
-  return texture(uLabels, uv);
+  vec4 label = texture(uLabels, uv);
+  // Keep the sampled glyph's anti-aliased coverage; only replace its ink.
+  return vec4(mix(label.rgb, uInk.rgb * label.a, uInk.a), label.a);
 }
 
 void main() {
@@ -27,13 +31,13 @@ void main() {
   vec2 normal = tip / max(distanceToEdge, 1.0);
   float edge = smoothstep(radius * 0.35, radius, distanceToEdge);
 
-  // Magnify the drawn glyphs and bend their strokes as they cross the lens.
-  vec2 focus = p - offset * (0.19 * uLift)
-      - normal * radius * (0.38 * edge * edge * uLift);
+  // Bend the glyphs without reversing the sample direction near the rim.
+  vec2 focus = p - offset * (0.09 * uLift)
+      - normal * radius * (0.14 * edge * edge * uLift);
   vec2 disperse = normal * (0.40 * edge * edge * uLift);
   vec4 red = labelAt(focus + disperse);
   vec4 green = labelAt(focus);
   vec4 blue = labelAt(focus - disperse);
   vec4 spectral = vec4(red.r, green.g, blue.b, max(red.a, max(green.a, blue.a)));
-  fragColor = mix(green, spectral, 0.35);
+  fragColor = mix(green, spectral, 0.35) * uVisibility;
 }

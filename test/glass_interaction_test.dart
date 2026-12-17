@@ -195,8 +195,11 @@ void main() {
       final target = tab('资料库');
       var pointer = await tester.startGesture(start);
       await pointer.moveTo(target);
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 90));
       expect(harness.router.routeInformationProvider.value.uri.path, origin);
+      expect(tab('首页'), start);
+      expect(tab('资料库'), target);
       await pointer.cancel();
       await tester.pumpAndSettle();
       expect(harness.router.routeInformationProvider.value.uri.path, origin);
@@ -301,6 +304,88 @@ void main() {
     await pickup.cancel();
     await tester.pumpAndSettle();
     expect(selected.value, 4);
+  });
+
+  testWidgets('solid lens tints only the covered part of a label', (
+    tester,
+  ) async {
+    final surface = GlobalKey();
+    const accent = Color(0xFF0068D7);
+    var selected = 0;
+    Widget label(Color color) => Stack(
+      children: [
+        Positioned(
+          left: 100,
+          width: 80,
+          top: 36,
+          height: 8,
+          child: ColoredBox(color: color),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: RepaintBoundary(
+            key: surface,
+            child: SizedBox(
+              width: 288,
+              height: 80,
+              child: KgLiquidSelection(
+                selectedIndex: 0,
+                count: 3,
+                fill: Colors.transparent,
+                optics: false,
+                accentInk: (color: accent, child: label(accent)),
+                onSelected: (value) => selected = value,
+                child: ColoredBox(
+                  color: Colors.black,
+                  child: label(Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final face = find.byKey(const ValueKey('tab-lens-face'));
+    final bounds = tester.getRect(find.byKey(surface));
+    final finger = await tester.startGesture(tester.getCenter(face));
+    await finger.moveBy(const Offset(32, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final edge = (tester.getRect(face).right - bounds.left).floor();
+    expect(edge, inInclusiveRange(110, 170));
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(surface),
+    );
+    final colors = await tester.runAsync(() async {
+      final image = boundary.toImageSync();
+      try {
+        final rgba = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        Color at(int x) {
+          final start = (image.width * 40 + x) * 4;
+          return Color.fromARGB(
+            rgba.getUint8(start + 3),
+            rgba.getUint8(start),
+            rgba.getUint8(start + 1),
+            rgba.getUint8(start + 2),
+          );
+        }
+
+        return (at(edge - 6), at(edge + 6));
+      } finally {
+        image.dispose();
+      }
+    });
+    expect(colors, (accent, Colors.white));
+    expect(selected, 0);
+    expect(find.byType(BackdropFilter), findsNothing);
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(selected, 0);
   });
 
   testWidgets('holding across reversals lifts and reshapes the lens', (

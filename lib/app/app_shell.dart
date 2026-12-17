@@ -104,8 +104,12 @@ class MusicTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KgColors.of(context);
-    final foreground = colors.textPrimary;
     final compactActive = density >= 0.54;
+    Widget label(MusicDestination destination, Color color) => _TabLabel(
+      destination: destination,
+      selected: selectedIndex == destination.index,
+      color: color,
+    );
     final content = Row(
       children: [
         for (final destination in MusicDestination.values)
@@ -124,13 +128,7 @@ class MusicTabBar extends StatelessWidget {
                   overlayColor: WidgetStatePropertyAll(colors.pressed),
                   onTap: () => onDestinationSelected(destination.index),
                   child: ExcludeSemantics(
-                    child: _TabLabel(
-                      destination: destination,
-                      selected: selectedIndex == destination.index,
-                      color: selectedIndex == destination.index
-                          ? colors.accent
-                          : foreground,
-                    ),
+                    child: label(destination, colors.textPrimary),
                   ),
                 ),
               ),
@@ -181,6 +179,15 @@ class MusicTabBar extends StatelessWidget {
                 child: KgLiquidSelection(
                   selectedIndex: selectedIndex,
                   opticalSource: labels,
+                  accentInk: (
+                    color: colors.accent,
+                    child: Row(
+                      children: [
+                        for (final destination in MusicDestination.values)
+                          Expanded(child: label(destination, colors.accent)),
+                      ],
+                    ),
+                  ),
                   count: MusicDestination.values.length,
                   active: !compactActive,
                   visibility: fullOpacity,
@@ -191,9 +198,10 @@ class MusicTabBar extends StatelessWidget {
                       !KgGlassSettings.solidOf(context),
                   onSelected: onDestinationSelected,
                   fill: colors.selected,
+                  // Only the lens deforms. The tray's label coordinates
+                  // must stay aligned with its clipped and sampled copies.
                   child: KgGlass(
                     role: KgGlassRole.dock,
-                    interactive: true,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [

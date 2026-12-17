@@ -272,6 +272,9 @@ void main() {
               await record(9);
               final raised = find.byKey(const ValueKey('tab-lens-refraction'));
               if (requireRefraction) expect(raised, findsOneWidget);
+              if (const bool.fromEnvironment('UI_REQUIRE_DOCK_FALLBACK')) {
+                expect(raised, findsNothing);
+              }
               var step = 0;
               for (final (delta, count) in [
                 (14.0, 10),

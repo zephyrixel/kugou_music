@@ -21,13 +21,20 @@ void main() {
     addTearDown(harness.dispose);
     await tester.pumpWidget(harness.app());
     await tester.pumpAndSettle();
+    final bar = find.byType(MusicTabBar);
+    for (final tab in MusicDestination.values) {
+      expect(
+        find.descendant(of: bar, matching: find.bySemanticsLabel(tab.label)),
+        findsOneWidget,
+      );
+    }
     final player = tester.state(find.byType(MiniPlayer));
     final item = harness.handler.mediaItem.value;
     for (final tab in MusicDestination.values) {
       await tester.tap(
         find.descendant(
           of: find.byType(MusicTabBar),
-          matching: find.text(tab.label),
+          matching: find.byTooltip(tab.label),
         ),
       );
       await tester.pumpAndSettle();
@@ -63,7 +70,9 @@ void main() {
       greaterThanOrEqualTo(48),
     );
 
-    await tester.tap(find.descendant(of: tabBar, matching: find.text('搜索')));
+    await tester.tap(
+      find.descendant(of: tabBar, matching: find.byTooltip('搜索')),
+    );
     await tester.pumpAndSettle();
     final field = find.byType(TextField);
     final emptySize = tester.getSize(field);

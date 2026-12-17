@@ -13,6 +13,8 @@ class KgTabLens extends StatefulWidget {
     required this.labels,
     required this.labelSize,
     required this.labelOrigin,
+    required this.accentInk,
+    required this.visibility,
   });
 
   final double lift;
@@ -21,6 +23,8 @@ class KgTabLens extends StatefulWidget {
   final ui.Image? labels;
   final Size labelSize;
   final Offset labelOrigin;
+  final ({Color color, Widget child})? accentInk;
+  final double visibility;
 
   @override
   State<KgTabLens> createState() => _KgTabLensState();
@@ -105,13 +109,16 @@ class _KgTabLensState extends State<KgTabLens> {
     );
     Widget glass = face;
     final labels = widget.labels;
+    final ink = widget.accentInk;
     if (widget.optics &&
         backdrop != null &&
         glyphs != null &&
         labels != null &&
         lift > 0.002) {
+      // The rim is narrower than the glyph lens: stronger sampling here
+      // folds the image back over itself and paints duplicate strokes.
       backdrop
-        ..setFloat(2, lift * 0.42)
+        ..setFloat(2, lift * 0.10)
         ..setFloat(3, 999)
         ..setFloat(4, 0)
         ..setFloat(5, lift * 0.18);
@@ -125,9 +132,30 @@ class _KgTabLensState extends State<KgTabLens> {
             origin: widget.labelOrigin,
             labelSize: widget.labelSize,
             lift: lift,
+            accent: ink?.color,
+            visibility: widget.visibility,
           ),
           child: face,
         ),
+      );
+    } else if (ink != null) {
+      // Clip the accent copy to this exact lens, including half-covered
+      // glyphs. All hit testing, keyboard focus, and semantics stay in the
+      // interactive row below. Keep this path usable without GPU filters.
+      glass = Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          face,
+          Positioned.fromRect(
+            rect: -widget.labelOrigin & widget.labelSize,
+            child: ExcludeFocus(
+              child: ExcludeSemantics(
+                child: Opacity(opacity: widget.visibility, child: ink.child),
+              ),
+            ),
+          ),
+        ],
       );
     }
     return DecoratedBox(
@@ -155,6 +183,8 @@ class _RefractedGlyphs extends CustomPainter {
     required this.origin,
     required this.labelSize,
     required this.lift,
+    required this.accent,
+    required this.visibility,
   });
 
   final ui.FragmentShader shader;
@@ -162,6 +192,8 @@ class _RefractedGlyphs extends CustomPainter {
   final Offset origin;
   final Size labelSize;
   final double lift;
+  final Color? accent;
+  final double visibility;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -173,6 +205,11 @@ class _RefractedGlyphs extends CustomPainter {
       ..setFloat(4, origin.dy)
       ..setFloat(5, labelSize.width)
       ..setFloat(6, labelSize.height)
+      ..setFloat(7, accent?.r ?? 0)
+      ..setFloat(8, accent?.g ?? 0)
+      ..setFloat(9, accent?.b ?? 0)
+      ..setFloat(10, accent?.a ?? 0)
+      ..setFloat(11, visibility)
       ..setImageSampler(0, labels);
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
   }
@@ -182,5 +219,7 @@ class _RefractedGlyphs extends CustomPainter {
       labels != oldDelegate.labels ||
       origin != oldDelegate.origin ||
       labelSize != oldDelegate.labelSize ||
-      lift != oldDelegate.lift;
+      lift != oldDelegate.lift ||
+      accent != oldDelegate.accent ||
+      visibility != oldDelegate.visibility;
 }
