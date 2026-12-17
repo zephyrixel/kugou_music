@@ -25,6 +25,11 @@ class DownloadRuntime with WidgetsBindingObserver {
   Future<void> start() async {
     if (!Platform.isAndroid) return;
     WidgetsBinding.instance.addObserver(this);
+    _methods.setMethodCallHandler((call) async {
+      if (call.method == 'backgroundStopped' && _busy && !_closed) {
+        manager.setBackgroundAvailable(false);
+      }
+    });
     preferences.addListener(_policy);
     _workerChanges = manager.activity.listen((busy) {
       _busy = busy;
@@ -65,11 +70,15 @@ class DownloadRuntime with WidgetsBindingObserver {
     _service = _service.then((_) async {
       if (requested && _closed) return;
       try {
-        await _methods.invokeMethod<bool>('setActive', requested);
+        final started = await _methods.invokeMethod<bool>(
+          'setActive',
+          requested,
+        );
+        manager.setBackgroundAvailable(requested ? started == true : null);
       } on PlatformException {
-        // Transport remains available while the application is open.
+        manager.setBackgroundAvailable(requested ? false : null);
       } on MissingPluginException {
-        // A missing background service must not break in-app downloads.
+        manager.setBackgroundAvailable(requested ? false : null);
       }
     });
   }
@@ -86,6 +95,7 @@ class DownloadRuntime with WidgetsBindingObserver {
     _closed = true;
     if (!Platform.isAndroid) return;
     WidgetsBinding.instance.removeObserver(this);
+    _methods.setMethodCallHandler(null);
     preferences.removeListener(_policy);
     await _netChanges?.cancel();
     await _workerChanges?.cancel();

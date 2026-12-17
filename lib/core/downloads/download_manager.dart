@@ -12,6 +12,13 @@ import 'package:kgmusic/core/native/music_sdk.dart';
 import 'package:path/path.dart' as p;
 
 typedef _Scope = ({int owner, int generation});
+typedef _PhysicalAudio = ({
+  int owner,
+  String songId,
+  AudioQuality quality,
+  String hash,
+});
+typedef _Recovery = ({_Scope scope, Future<void> done});
 typedef _Running = ({DownloadControl control, Future<void> done});
 
 /// One owner of task transitions. Screens and playback never write transfer state.
@@ -34,8 +41,11 @@ class DownloadManager {
 
   final _active = <int, _Running>{};
   final _leases = <int, int>{};
+  final _copies = <_PhysicalAudio, Future<void>>{};
+  final _purges = <int, Future<void>>{};
+  static const _validatedDigest = 'audio-v1:';
   _Scope? _ready;
-  Future<void>? _recovering;
+  _Recovery? _recovering;
   bool _closed = false;
   Future<void>? _dispatchTask;
   bool _rerun = false;
@@ -45,6 +55,17 @@ class DownloadManager {
   Stream<bool> get networkChanges => _network.stream;
   final _activity = StreamController<bool>.broadcast(sync: true);
   Stream<bool> get activity => _activity.stream.distinct();
+
+  bool? _backgroundAvailable;
+  bool? get backgroundAvailable => _backgroundAvailable;
+  final _background = StreamController<bool?>.broadcast(sync: true);
+  Stream<bool?> get backgroundChanges => _background.stream;
+
+  void setBackgroundAvailable(bool? value) {
+    if (_closed || _backgroundAvailable == value) return;
+    _backgroundAvailable = value;
+    _background.add(value);
+  }
 
   Future<void> setNetworkAllowed(bool allowed) async {
     if (_closed || allowed == _networkAllowed) return;
@@ -79,21 +100,37 @@ class DownloadManager {
       active.control.cancel();
     }
     _ready = null;
-    final previous = _recovering;
-    if (previous != null) await previous;
-    if (scope == null || !_current(scope) || _ready == scope) return;
-    final already = _recovering;
-    if (already != null) return already;
-    final operation = _recover(scope);
-    _recovering = operation;
-    try {
-      await operation;
-      if (_current(scope)) {
-        _ready = scope;
-        _schedule();
+    if (scope == null) return;
+
+    while (_current(scope) && _ready != scope) {
+      final previous = _recovering;
+      if (previous != null) {
+        // Only callers of the same account generation inherit its outcome.
+        // A stale cancellation must not abort a fresh account's recovery.
+        if (previous.scope == scope) return previous.done;
+        try {
+          await previous.done;
+        } catch (_) {
+          // The new generation will independently check its own persisted state.
+        }
+        continue;
       }
-    } finally {
-      _recovering = null;
+      final operation = _restore(scope).whenComplete(() => _recovering = null);
+      _recovering = (scope: scope, done: operation);
+      return operation;
+    }
+  }
+
+  Future<void> _restore(_Scope scope) async {
+    try {
+      await _recover(scope);
+    } on TransferCancelled {
+      if (_current(scope)) rethrow;
+      return;
+    }
+    if (_current(scope)) {
+      _ready = scope;
+      _schedule();
     }
   }
 
@@ -155,14 +192,7 @@ class DownloadManager {
     final affected = await store.setGroupPaused(owner, group, paused);
     if (paused) {
       for (final id in affected) {
-        if (await store.activeMembership(owner, id)) continue;
-        final changed = await store.updateJob(
-          owner,
-          id,
-          AudioDownloadsCompanion(state: Value(DownloadState.queued.name)),
-          only: {DownloadState.transferring},
-        );
-        if (changed != 0) _active[id]?.control.cancel();
+        await _stopIfUnclaimed(owner, id);
       }
     }
     _schedule();
@@ -179,32 +209,43 @@ class DownloadManager {
 
   Future<void> cancelGroup(int group) async {
     final owner = _requireScope().owner;
-    final orphans = await store.removeGroup(owner, group);
-    for (final id in orphans) {
+    final affected = await store.removeGroup(owner, group);
+    for (final id in affected) {
       await _remove(owner, id, unfinishedOnly: true);
+      await _stopIfUnclaimed(owner, id);
     }
+    _schedule();
+  }
+
+  Future<void> removeFromGroup(int group, int id) async {
+    final owner = _requireScope().owner;
+    if (!await store.removeMember(owner, group, id)) return;
+    await _remove(owner, id, unfinishedOnly: true);
+    await _stopIfUnclaimed(owner, id);
+    _schedule();
+  }
+
+  Future<void> _stopIfUnclaimed(int owner, int id) async {
+    final changed = await store.db.transaction(() async {
+      if (await store.activeMembership(owner, id)) return 0;
+      return store.updateJob(
+        owner,
+        id,
+        AudioDownloadsCompanion(state: Value(DownloadState.queued.name)),
+        only: {DownloadState.transferring},
+      );
+    });
+    if (changed != 0) _active[id]?.control.cancel();
   }
 
   Future<void> remove(int id) => _remove(_requireScope().owner, id);
 
   Future<void> _remove(int owner, int id, {bool unfinishedOnly = false}) async {
-    final changed = await store.db.transaction(() async {
-      if (unfinishedOnly && await store.hasMembership(owner, id)) return 0;
-      return store.updateJob(
-        owner,
-        id,
-        AudioDownloadsCompanion(state: Value(DownloadState.removing.name)),
-        only: unfinishedOnly
-            ? {
-                DownloadState.queued,
-                DownloadState.transferring,
-                DownloadState.paused,
-                DownloadState.failed,
-                DownloadState.publishing,
-              }
-            : null,
-      );
-    });
+    final changed = await store.markRemoving(
+      owner,
+      id,
+      unfinishedOnly: unfinishedOnly,
+    );
     if (changed == 0) return;
     final active = _active[id];
     active?.control.cancel();
@@ -224,7 +265,14 @@ class DownloadManager {
         only: {DownloadState.failed, if (!failedOnly) DownloadState.paused},
       );
 
-  Future<void> _purge(int owner, int id) async {
+  Future<void> _purge(int owner, int id) => _purges.putIfAbsent(
+    id,
+    () => _purgeFiles(owner, id).whenComplete(() {
+      _purges.remove(id);
+    }),
+  );
+
+  Future<void> _purgeFiles(int owner, int id) async {
     final job = await store.job(owner, id);
     if (job == null || job.status != DownloadState.removing) return;
     final part = await _part(job);
@@ -259,9 +307,13 @@ class DownloadManager {
             break;
         }
       } on FileSystemException {
-        await _fail(job, DownloadProblem.storage, only: {job.status});
+        if (_current(scope)) {
+          await _fail(job, DownloadProblem.storage, only: {job.status});
+        }
       } on DownloadFailure catch (error) {
-        await _fail(job, error.problem, only: {job.status});
+        if (_current(scope)) {
+          await _fail(job, error.problem, only: {job.status});
+        }
       }
     }
   }
@@ -279,13 +331,15 @@ class DownloadManager {
       return;
     }
     final info = await DownloadTransfer.inspect(candidate);
-    if (info.digest != job.digest || info.size != job.totalBytes) {
+    if (info.digest != job.digest ||
+        info.size != job.totalBytes ||
+        info.extension != job.extensionName) {
       await _fail(job, DownloadProblem.invalidResponse, only: {job.status});
       return;
     }
     _requireCurrent(scope);
     if (candidate.path != target.path) await candidate.rename(target.path);
-    if (_current(scope)) await _readyFile(job);
+    if (_current(scope)) await _readyFile(job, info.digest);
   }
 
   void _schedule() {
@@ -391,25 +445,39 @@ class DownloadManager {
             (!job.allowLower || actual.index >= job.preferred.index)) {
           throw const DownloadFailure(DownloadProblem.qualityUnavailable);
         }
-        final existing = await store.job(job.owner, job.id);
-        check();
-        final fromSameQuality = existing?.quality == actual;
-        final identity = existing?.sourceIdentity;
-        final previous = fromSameQuality && identity != null && existing != null
-            ? (
-                bytes: existing.receivedBytes,
-                total: existing.totalBytes,
-                etag: existing.entityTag,
-                identity: identity,
-              )
-            : null;
-        final uri = Uri.tryParse(resolution.url);
-        if (uri == null) {
-          throw const DownloadFailure(DownloadProblem.invalidResponse);
-        }
-        final CompletedTransfer result;
+        final hash = downloadHash(job.song, actual);
+        final key = hash == null
+            ? null
+            : (
+                owner: job.owner,
+                songId: job.songId,
+                quality: actual,
+                hash: hash,
+              );
+        final copy = key == null ? null : await _claimCopy(key, check);
         try {
-          result = await transfer.receive(
+          check();
+          if (key != null && await _reuseVerified(job, key, check)) {
+            return;
+          }
+          final existing = await store.job(job.owner, job.id);
+          check();
+          final fromSameQuality = existing?.quality == actual;
+          final identity = existing?.sourceIdentity;
+          final previous =
+              fromSameQuality && identity != null && existing != null
+              ? (
+                  bytes: existing.receivedBytes,
+                  total: existing.totalBytes,
+                  etag: existing.entityTag,
+                  identity: identity,
+                )
+              : null;
+          final uri = Uri.tryParse(resolution.url);
+          if (uri == null) {
+            throw const DownloadFailure(DownloadProblem.invalidResponse);
+          }
+          final result = await transfer.receive(
             uri: uri,
             part: part,
             control: control,
@@ -430,36 +498,41 @@ class DownloadManager {
               );
             },
           );
+          check();
+          final changed = await store.updateJob(
+            job.owner,
+            job.id,
+            AudioDownloadsCompanion(
+              state: Value(DownloadState.publishing.name),
+              actualQuality: Value(actual.name),
+              extensionName: Value(result.extension),
+              receivedBytes: Value(result.size),
+              totalBytes: Value(result.size),
+              digest: Value(result.digest),
+            ),
+            only: {DownloadState.transferring},
+          );
+          if (changed == 0) return;
+          stage = DownloadState.publishing;
+          check();
+          final target = File(
+            p.join(part.parent.path, '${job.id}.${result.extension}'),
+          );
+          await part.rename(target.path);
+          check();
+          await _readyFile(job, result.digest);
+          return;
         } on LinkUnavailable {
-          // A single normal SDK refresh can replace an expired CDN URL. The
-          // same preview/deny/quality rules still apply to the fresh result.
-          if (attempt == 0) continue;
-          throw const DownloadFailure(DownloadProblem.unavailable);
+          // Refresh through the usual SDK once; recheck quality/identity.
+          if (attempt != 0) {
+            throw const DownloadFailure(DownloadProblem.unavailable);
+          }
+        } finally {
+          if (key != null && copy != null) {
+            _copies.remove(key);
+            copy.complete();
+          }
         }
-        check();
-        final changed = await store.updateJob(
-          job.owner,
-          job.id,
-          AudioDownloadsCompanion(
-            state: Value(DownloadState.publishing.name),
-            actualQuality: Value(actual.name),
-            extensionName: Value(result.extension),
-            receivedBytes: Value(result.size),
-            totalBytes: Value(result.size),
-            digest: Value(result.digest),
-          ),
-          only: {DownloadState.transferring},
-        );
-        if (changed == 0) return;
-        stage = DownloadState.publishing;
-        check();
-        final target = File(
-          p.join(part.parent.path, '${job.id}.${result.extension}'),
-        );
-        await part.rename(target.path);
-        check();
-        await _readyFile(job);
-        return;
       }
     } on TransferCancelled {
       // The caller already wrote the desired paused/queued/removing state.
@@ -486,11 +559,55 @@ class DownloadManager {
     }
   }
 
-  Future<void> _readyFile(AudioDownload job) => store.updateJob(
+  Future<Completer<void>> _claimCopy(
+    _PhysicalAudio key,
+    void Function() check,
+  ) async {
+    while (true) {
+      final pending = _copies[key];
+      if (pending == null) break;
+      await pending;
+      check();
+    }
+    final copy = Completer<void>();
+    _copies[key] = copy.future;
+    return copy;
+  }
+
+  Future<bool> _reuseVerified(
+    AudioDownload current,
+    _PhysicalAudio key,
+    void Function() check,
+  ) async {
+    for (final row in await store.forSong(key.owner, key.songId)) {
+      if (row.quality != key.quality ||
+          downloadHash(row.song, key.quality) != key.hash) {
+        continue;
+      }
+      try {
+        await _verifyReadyFile(row, check);
+      } on DownloadFailure catch (error) {
+        check();
+        await _fail(row, error.problem, only: {DownloadState.ready});
+        continue;
+      } on FileSystemException {
+        continue;
+      }
+      check();
+      if (await store.moveToReady(key.owner, current.id, row.id)) {
+        await _purge(key.owner, current.id);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _readyFile(AudioDownload job, String digest) => store.updateJob(
     job.owner,
     job.id,
     AudioDownloadsCompanion(
       state: Value(DownloadState.ready.name),
+      digest: Value('$_validatedDigest$digest'),
       entityTag: const Value(null),
       sourceIdentity: const Value(null),
       problem: const Value(null),
@@ -560,25 +677,46 @@ class DownloadManager {
     return null;
   }
 
+  Future<File> _verifyReadyFile(
+    AudioDownload row,
+    void Function() check,
+  ) async {
+    final file = await _file(row);
+    if (file == null ||
+        !await file.exists() ||
+        await file.length() != row.totalBytes) {
+      throw const DownloadFailure(DownloadProblem.missing);
+    }
+    final digest = row.digest;
+    if (digest?.startsWith(_validatedDigest) != true) {
+      // Old downloads used magic-only checks. Verify them once when reused or
+      // opened, not by blocking startup on a scan of the entire library.
+      final info = await DownloadTransfer.inspect(file);
+      if (info.extension != row.extensionName ||
+          info.size != row.totalBytes ||
+          (digest != null && info.digest != digest)) {
+        throw const DownloadFailure(DownloadProblem.invalidResponse);
+      }
+      check();
+      await store.updateJob(
+        row.owner,
+        row.id,
+        AudioDownloadsCompanion(
+          digest: Value('$_validatedDigest${info.digest}'),
+        ),
+        only: {DownloadState.ready},
+      );
+    }
+    return file;
+  }
+
   Future<LocalDownload?> _lease(
     AudioDownload row,
     _Scope scope,
     AudioQuality quality,
   ) async {
-    final file = await _file(row);
     try {
-      if (file == null ||
-          !await file.exists() ||
-          await file.length() != row.totalBytes) {
-        if (_current(scope)) {
-          await _fail(
-            row,
-            DownloadProblem.missing,
-            only: {DownloadState.ready},
-          );
-        }
-        return null;
-      }
+      final file = await _verifyReadyFile(row, () => _requireCurrent(scope));
       if (!_current(scope) ||
           (await store.job(row.owner, row.id))?.status != DownloadState.ready ||
           !_current(scope)) {
@@ -599,7 +737,14 @@ class DownloadManager {
           _leases[row.id] = count;
         }
       });
+    } on DownloadFailure catch (error) {
+      if (_current(scope)) {
+        await _fail(row, error.problem, only: {DownloadState.ready});
+      }
+      return null;
     } on FileSystemException {
+      return null;
+    } on TransferCancelled {
       return null;
     }
   }
@@ -618,8 +763,10 @@ class DownloadManager {
     }
     await Future.wait(_active.values.map((task) => task.done).toList());
     await _dispatchTask;
-    await _recovering;
+    await _recovering?.done;
+    await Future.wait(_purges.values.toList());
     await _activity.close();
     await _network.close();
+    await _background.close();
   }
 }

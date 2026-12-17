@@ -5,6 +5,7 @@ import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
+import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 
 class PlayerQualitySelector extends StatelessWidget {
@@ -25,6 +26,27 @@ class PlayerQualitySelector extends StatelessWidget {
     initialData: handler.qualityState,
     builder: (context, snapshot) {
       final state = snapshot.data ?? handler.qualityState;
+      if (handler.queueState?.origin.kind ==
+          PlaybackQueueOriginKind.downloads) {
+        final label = '本地文件 · ${(state.actual ?? state.requested).label}';
+        return Tooltip(
+          message: label,
+          child: Semantics(
+            label: label,
+            child: ExcludeSemantics(
+              child: SizedBox(
+                width: iconOnly ? 48 : null,
+                height: 48,
+                child: Center(
+                  child: iconOnly
+                      ? const Icon(Icons.download_done_rounded)
+                      : Text(label),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       return KgGlassMenuButton<AudioQuality>(
         tooltip: '切换播放音质',
         enabled: !state.switching,

@@ -242,7 +242,7 @@ void main() {
       final row = (await store.jobs(1)).single;
       expect(row.entityTag, isNull);
       expect(row.sourceIdentity, isNull);
-      expect(row.digest, sha256.convert(audio).toString());
+      expect(row.digest, 'audio-v1:${sha256.convert(audio)}');
       expect((await store.jobs(2)), isEmpty);
       await manager.dispose();
       await server.close(force: true);

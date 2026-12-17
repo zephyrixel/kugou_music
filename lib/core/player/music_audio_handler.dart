@@ -174,10 +174,15 @@ class MusicAudioHandler extends BaseAudioHandler
           title: '播放队列',
           songs: queueSongs?.isNotEmpty == true ? queueSongs! : [song],
         );
-    final nextQueue = request.songs.isEmpty ? [song] : request.songs;
+    var nextQueue = request.songs.isEmpty ? [song] : request.songs;
     var nextIndex = nextQueue.indexWhere((item) => item.id == song.id);
     if (nextIndex < 0) {
       nextIndex = 0;
+    } else if (request.origin.kind == PlaybackQueueOriginKind.downloads &&
+        _selectedDownload(request.origin.id, song.id) != null) {
+      // The browser may group distinct resources by song id. Preserve the
+      // exact snapshot accompanying the user's selected, versioned file.
+      nextQueue = List.of(nextQueue)..[nextIndex] = song;
     }
     await _requestPlayback(
       request: request.copyWith(songs: nextQueue),
@@ -212,6 +217,14 @@ class MusicAudioHandler extends BaseAudioHandler
     if (_disposed) return;
     _preferredQuality = quality;
     if (!_ownsPlayback(owner)) return;
+    if (_queueRequest?.origin.kind == PlaybackQueueOriginKind.downloads) {
+      // Settings may still change the preference for future online playback,
+      // but a currently playing offline file already has a fixed quality.
+      _emitQualityState(
+        PlaybackQualityState(requested: quality, actual: previousState.actual),
+      );
+      return;
+    }
     AppLog.info(
       '切换播放音质 ${previousQuality.name} -> ${quality.name}',
       target: 'player.quality',

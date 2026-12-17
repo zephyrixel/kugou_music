@@ -29,30 +29,40 @@ class DownloadStore {
         );
     final added = <int>{};
     for (final song in songs) {
-      final resource = downloadVersion(song, quality, allowLower);
-      var previous =
-          await (db.select(db.audioDownloads)..where(
+      // Standard has no lower tier; a policy toggle cannot create a new
+      // physical task here. Keep the existing row if it predates normalization.
+      final fallback = allowLower && quality != AudioQuality.values.first;
+      final resource = downloadVersion(song, quality, fallback);
+      final candidates =
+          await (db.select(db.audioDownloads)
+                ..where(
+                  (row) =>
+                      row.owner.equals(owner) &
+                      row.songId.equals(song.id) &
+                      row.state.equals(DownloadState.removing.name).not(),
+                )
+                ..orderBy([(row) => OrderingTerm.desc(row.id)]))
+              .get();
+      final requestedHash = downloadHash(song, quality);
+      final previous =
+          candidates
+              .where(
                 (row) =>
-                    row.owner.equals(owner) &
-                    row.songId.equals(song.id) &
-                    row.resourceVersion.equals(resource) &
-                    row.requestedQuality.equals(quality.name) &
-                    row.allowLower.equals(allowLower),
-              ))
-              .getSingleOrNull();
-      final requestedHash = quality.hashFor(song)?.trim().toLowerCase();
-      if (previous == null &&
-          requestedHash != null &&
-          requestedHash.isNotEmpty) {
-        previous = (await forSong(owner, song.id))
-            .where(
-              (row) =>
-                  row.quality == quality &&
-                  quality.hashFor(row.song)?.trim().toLowerCase() ==
-                      requestedHash,
-            )
-            .lastOrNull;
-      }
+                    row.status == DownloadState.ready &&
+                    row.quality == quality &&
+                    requestedHash != null &&
+                    downloadHash(row.song, quality) == requestedHash,
+              )
+              .firstOrNull ??
+          candidates
+              .where(
+                (row) =>
+                    row.preferred == quality &&
+                    row.resourceVersion == resource &&
+                    (row.allowLower == fallback ||
+                        quality == AudioQuality.values.first),
+              )
+              .firstOrNull;
       final id =
           previous?.id ??
           await db
@@ -63,7 +73,7 @@ class DownloadStore {
                   songId: song.id,
                   songData: jsonEncode(SongCodec.encode(song)),
                   requestedQuality: quality.name,
-                  allowLower: allowLower,
+                  allowLower: fallback,
                   resourceVersion: resource,
                   state: DownloadState.queued.name,
                   createdAt: db.now(),
@@ -241,6 +251,81 @@ class DownloadStore {
     return rows.map((row) => row.read<int>('download_id')).toList();
   }
 
+  /// Separates a playback-leased tombstone from the insert uniqueness key.
+  /// A new request always receives a new id and file rather than attaching
+  /// its membership to a row that the old lease will eventually purge.
+  Future<int> markRemoving(int owner, int id, {required bool unfinishedOnly}) =>
+      db.transaction(() async {
+        final row = await job(owner, id);
+        if (row == null ||
+            row.status == DownloadState.removing ||
+            (unfinishedOnly &&
+                (row.status == DownloadState.ready ||
+                    await hasMembership(owner, id)))) {
+          return 0;
+        }
+        return updateJob(
+          owner,
+          id,
+          AudioDownloadsCompanion(
+            state: Value(DownloadState.removing.name),
+            resourceVersion: Value('removing:$id'),
+          ),
+        );
+      });
+
+  Future<bool> removeMember(
+    int owner,
+    int group,
+    int id,
+  ) => db.transaction(() async {
+    final owned =
+        await (db.select(db.downloadGroups)
+              ..where((row) => row.owner.equals(owner) & row.id.equals(group)))
+            .getSingleOrNull();
+    if (owned == null) return false;
+    final changed =
+        await (db.delete(db.downloadMembers)..where(
+              (row) => row.groupId.equals(group) & row.downloadId.equals(id),
+            ))
+            .go();
+    if (changed == 0) return false;
+    if ((await groupJobs(owner, group)).isEmpty) {
+      await (db.delete(
+        db.downloadGroups,
+      )..where((row) => row.owner.equals(owner) & row.id.equals(group))).go();
+    }
+    return true;
+  });
+
+  /// Coalesces jobs only after the individual's request has resolved to the
+  /// exact same known song hash and actual quality. The existing file keeps
+  /// its id; each group's request remains independently removable.
+  Future<bool> moveToReady(int owner, int from, int ready) =>
+      db.transaction(() async {
+        if (from == ready ||
+            (await job(owner, from))?.status != DownloadState.transferring ||
+            (await job(owner, ready))?.status != DownloadState.ready) {
+          return false;
+        }
+        final members = await (db.select(
+          db.downloadMembers,
+        )..where((row) => row.downloadId.equals(from))).get();
+        for (final member in members) {
+          await db
+              .into(db.downloadMembers)
+              .insert(
+                member.toCompanion(false).copyWith(downloadId: Value(ready)),
+                mode: InsertMode.insertOrIgnore,
+              );
+        }
+        await (db.delete(
+          db.downloadMembers,
+        )..where((row) => row.downloadId.equals(from))).go();
+        await markRemoving(owner, from, unfinishedOnly: true);
+        return true;
+      });
+
   Future<List<int>> removeGroup(int owner, int group) =>
       db.transaction(() async {
         final candidates = await groupJobs(owner, group);
@@ -256,17 +341,7 @@ class DownloadStore {
         await (db.delete(
           db.downloadGroups,
         )..where((row) => row.owner.equals(owner) & row.id.equals(group))).go();
-        final orphans = <int>[];
-        for (final id in candidates) {
-          final first = await db
-              .customSelect(
-                'SELECT 1 FROM download_members WHERE download_id = ? LIMIT 1',
-                variables: [Variable(id)],
-              )
-              .getSingleOrNull();
-          if (first == null) orphans.add(id);
-        }
-        return orphans;
+        return candidates;
       });
 
   Future<void> delete(int owner, int id) => db.transaction(() async {

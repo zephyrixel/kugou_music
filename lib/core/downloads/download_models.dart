@@ -52,12 +52,17 @@ typedef DownloadView = ({
   List<DownloadGroupView> groups,
 });
 
+String? downloadHash(Song song, AudioQuality quality) {
+  final hash = quality.hashFor(song)?.trim().toLowerCase();
+  return hash == null || hash.isEmpty ? null : hash;
+}
+
 String downloadVersion(Song song, AudioQuality requested, bool allowLower) {
   final variants = [
     for (final quality in AudioQuality.values)
       if (quality == requested ||
           (allowLower && quality.index < requested.index))
-        quality.hashFor(song)?.trim().toLowerCase() ?? '',
+        downloadHash(song, quality) ?? '',
   ];
   return sha256.convert(utf8.encode(jsonEncode(variants))).toString();
 }

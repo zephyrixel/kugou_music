@@ -60,6 +60,49 @@ void main() {
   });
 
   test(
+    'selected old offline version survives a newer queue snapshot',
+    () async {
+      final sdk = _FakePlayerSdk();
+      final player = _FakeAudioPlayer();
+      final downloads = _FakeDownloads();
+      final handler = _handler(sdk, player, [], downloads: downloads);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      final older = Song(
+        id: songA.id,
+        title: '旧资源',
+        hashes: const AudioHashes(high: 'legacy-hash'),
+      );
+      final newer = Song(
+        id: songA.id,
+        title: '新资源',
+        hashes: const AudioHashes(high: 'new-hash'),
+      );
+      await handler.playSong(
+        older,
+        queueRequest: PlaybackQueueRequest.snapshot(
+          title: '已下载',
+          songs: [newer, songB],
+          kind: PlaybackQueueOriginKind.downloads,
+          id: '42/${older.id}',
+        ),
+      );
+      expect(downloads.lastId, 42);
+      expect(downloads.lastSong?.hashes.high, 'legacy-hash');
+      expect(handler.mediaItem.value?.title, '旧资源');
+      await handler.setPlaybackQuality(AudioQuality.flac);
+      expect(handler.qualityState.requested, AudioQuality.flac);
+      expect(handler.qualityState.actual, AudioQuality.high);
+      expect(
+        downloads.released,
+        0,
+        reason: 'The preference must not reopen the file.',
+      );
+      expect(sdk.requestedQualities, isEmpty);
+    },
+  );
+
+  test(
     'shuffle choice commits with its own source; a superseded load cannot apply it',
     () async {
       final sdk = _FakePlayerSdk();
@@ -638,12 +681,14 @@ MusicAudioHandler _handler(
   AccountSession? accountSession,
   Future<void> Function(Song)? recordPlayed,
   AudioQuality initialQuality = AudioQuality.standard,
+  DownloadManager? downloads,
   Future<void> Function(AudioQuality)? persistPreferredQuality,
 }) => MusicAudioHandler(
   sdk,
   recordPlayed ?? (song) async => history.add(song),
   _FakeAudioCache(),
   accountSession: accountSession,
+  downloads: downloads,
   recordRecommendationPlayback:
       (song, {required listened, required sourceBits}) async =>
           recommendation?.add(song),
@@ -901,6 +946,7 @@ class _QueueSource implements PlaybackQueueSource {
 }
 
 class _FakeDownloads extends Fake implements DownloadManager {
+  Song? lastSong;
   int? lastId;
   int released = 0;
 
@@ -910,6 +956,7 @@ class _FakeDownloads extends Fake implements DownloadManager {
     AudioQuality? quality,
     int? id,
   }) async {
+    lastSong = song;
     lastId = id;
     return LocalDownload(
       File('${Directory.systemTemp.path}/offline-${song.id}.wav'),

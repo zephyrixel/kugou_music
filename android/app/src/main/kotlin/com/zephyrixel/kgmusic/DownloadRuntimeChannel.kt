@@ -22,6 +22,7 @@ internal class DownloadRuntimeChannel : FlutterPlugin {
     private var methods: MethodChannel? = null
     private var events: EventChannel? = null
     private var networkHandler: EventChannel.StreamHandler? = null
+    private var reportServiceStopped: (() -> Unit)? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         val app = binding.applicationContext
@@ -38,6 +39,8 @@ internal class DownloadRuntimeChannel : FlutterPlugin {
 
         val channel = MethodChannel(messenger, "kgmusic/download_runtime")
         methods = channel
+        reportServiceStopped = { channel.invokeMethod("backgroundStopped", null) }
+        DownloadTransferService.onTimeoutReached = reportServiceStopped
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "wifiOrEthernet" -> result.success(unmeteredTransport())
@@ -105,6 +108,10 @@ internal class DownloadRuntimeChannel : FlutterPlugin {
         networkHandler?.onCancel(null)
         events?.setStreamHandler(null)
         methods?.setMethodCallHandler(null)
+        if (DownloadTransferService.onTimeoutReached === reportServiceStopped) {
+            DownloadTransferService.onTimeoutReached = null
+        }
+        reportServiceStopped = null
         networkHandler = null
         events = null
         methods = null
@@ -137,6 +144,8 @@ class DownloadTransferService : Service() {
             .setContentTitle("KGMusic 正在下载")
             .setContentText("打开应用查看或暂停任务")
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(0, 0, true)
             .build()
         startForeground(NOTIFICATION_ID, notification)
     }
@@ -146,11 +155,15 @@ class DownloadTransferService : Service() {
 
     override fun onTimeout(startId: Int, fgsType: Int) {
         // Android's dataSync time budget is not extended by this service.
-        stopSelf(startId)
+        // Dart can still proceed while the app is open; tell it this is no
+        // longer a background transfer instead of silently promising one.
+        onTimeoutReached?.invoke()
+        stopSelf()
     }
 
-    private companion object {
-        const val CHANNEL = "com.zephyrixel.kgmusic.downloads"
-        const val NOTIFICATION_ID = 2107
+    internal companion object {
+        var onTimeoutReached: (() -> Unit)? = null
+        private const val CHANNEL = "com.zephyrixel.kgmusic.downloads"
+        private const val NOTIFICATION_ID = 2107
     }
 }
