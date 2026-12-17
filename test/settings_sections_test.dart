@@ -41,7 +41,10 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
 
-    await tester.tap(find.text(AudioQuality.superQuality.label));
+    await tester.pumpAndSettle();
+    final lastQuality = find.text(AudioQuality.superQuality.label);
+    expect(lastQuality.hitTestable(), findsOneWidget);
+    await tester.tap(lastQuality);
     await tester.pumpAndSettle();
     expect(selected, AudioQuality.superQuality);
   });

@@ -132,11 +132,6 @@ abstract final class KgGradients {
   static const selected = LinearGradient(
     colors: [Color(0x2B0068D7), Color(0x0C0068D7)],
   );
-  static const button = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0x24FFFFFF), Color(0x00FFFFFF), Color(0x08000000)],
-  );
 }
 
 SystemUiOverlayStyle kgSystemUiOverlayFor(Brightness brightness) =>
@@ -162,7 +157,7 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
         onPrimaryContainer: colors.accent,
         secondary: colors.accentSecondary,
         onSecondary: colors.onAccent,
-        secondaryContainer: colors.elevated,
+        secondaryContainer: colors.elevatedHigh,
         onSecondaryContainer: colors.textPrimary,
         onSurface: colors.textPrimary,
         onSurfaceVariant: colors.textMuted,
@@ -317,13 +312,14 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
+      floatingLabelBehavior: FloatingLabelBehavior.never,
       fillColor: WidgetStateColor.resolveWith(
         (states) => states.contains(WidgetState.focused)
-            ? colors.elevated
+            ? colors.elevatedHigh
             : colors.surface,
       ),
-      hintStyle: TextStyle(color: colors.textMuted, fontSize: 14),
-      labelStyle: TextStyle(color: colors.textMuted, fontSize: 14),
+      hintStyle: TextStyle(color: colors.textMuted, fontSize: 16),
+      labelStyle: TextStyle(color: colors.textMuted, fontSize: 16),
       helperStyle: TextStyle(color: colors.textMuted, height: 1.4),
       errorStyle: TextStyle(color: colors.error, height: 1.4),
       errorMaxLines: 3,
@@ -336,28 +332,28 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
         vertical: KgSpacing.md,
       ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KgRadii.medium),
+        borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KgRadii.medium),
-        borderSide: BorderSide(color: colors.borderHighlight),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KgRadii.medium),
-        borderSide: BorderSide(color: colors.accent, width: 1.4),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: colors.accent.withValues(alpha: 0.56)),
       ),
       disabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KgRadii.medium),
-        borderSide: BorderSide(color: colors.borderSubtle),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KgRadii.medium),
+        borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(color: colors.error),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(KgRadii.medium),
-        borderSide: BorderSide(color: colors.error, width: 1.4),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: colors.error),
       ),
     ),
     cardTheme: CardThemeData(
@@ -398,9 +394,7 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             disabledForegroundColor: colors.disabled,
             disabledBackgroundColor: colors.elevatedHigh,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(KgRadii.medium),
-            ),
+            shape: const StadiumBorder(),
             textStyle: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
@@ -408,7 +402,6 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
           ).copyWith(
             overlayColor: _controlOverlay(colors.onAccent),
             foregroundBuilder: _buttonFeedback,
-            backgroundBuilder: _buttonSheen,
           ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -417,21 +410,16 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
             minimumSize: const Size(48, 48),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             foregroundColor: colors.textPrimary,
+            backgroundColor: colors.surface,
             disabledForegroundColor: colors.disabled,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(KgRadii.medium),
-            ),
+            shape: const StadiumBorder(),
           ).copyWith(
             overlayColor: _controlOverlay(colors.accent),
             foregroundBuilder: _buttonFeedback,
             side: WidgetStateProperty.resolveWith(
-              (states) => BorderSide(
-                color: states.contains(WidgetState.focused)
-                    ? colors.accent
-                    : states.contains(WidgetState.disabled)
-                    ? colors.borderSubtle
-                    : colors.borderHighlight,
-              ),
+              (states) => states.contains(WidgetState.focused)
+                  ? BorderSide(color: colors.accent.withValues(alpha: 0.60))
+                  : BorderSide.none,
             ),
           ),
     ),
@@ -600,18 +588,6 @@ Widget _buttonFeedback(
   Set<WidgetState> states,
   Widget? child,
 ) => KgPressFeedback(states: states, child: child ?? const SizedBox.shrink());
-
-Widget _buttonSheen(
-  BuildContext context,
-  Set<WidgetState> states,
-  Widget? child,
-) => Ink(
-  decoration: BoxDecoration(
-    borderRadius: BorderRadius.circular(KgRadii.medium),
-    gradient: states.contains(WidgetState.disabled) ? null : KgGradients.button,
-  ),
-  child: child,
-);
 
 WidgetStateProperty<Color?> _controlOverlay(Color color) =>
     WidgetStateProperty.resolveWith((states) {

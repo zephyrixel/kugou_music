@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
@@ -175,6 +174,7 @@ Future<AudioQuality?> showQualityPicker(
   required AudioQuality selected,
 }) => showKgModalBottomSheet<AudioQuality>(
   context: context,
+  isScrollControlled: true,
   builder: (context) => SafeArea(
     child: ListView(
       shrinkWrap: true,
@@ -183,36 +183,25 @@ Future<AudioQuality?> showQualityPicker(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
           child: Text('默认播放音质', style: Theme.of(context).textTheme.titleLarge),
         ),
-        for (final quality in AudioQuality.values)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(KgRadii.medium),
-              clipBehavior: Clip.antiAlias,
-              child: Ink(
-                decoration: BoxDecoration(
-                  gradient: quality == selected ? KgGradients.selected : null,
-                ),
-                child: ListTile(
-                  selected: quality == selected,
-                  selectedColor: KgColors.of(context).accent,
-                  selectedTileColor: Colors.transparent,
-                  leading: Icon(
-                    quality == selected
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    color: quality == selected
-                        ? KgColors.of(context).accent
-                        : KgColors.of(context).textMuted,
-                  ),
-                  title: Text(quality.label),
-                  subtitle: Text(quality.detail),
-                  onTap: () => Navigator.pop(context, quality),
-                ),
+        KgSettingsGroup(
+          children: [
+            for (final quality in AudioQuality.values)
+              ListTile(
+                selected: quality == selected,
+                selectedColor: KgColors.of(context).textPrimary,
+                selectedTileColor: Colors.transparent,
+                title: Text(quality.label),
+                subtitle: Text(quality.detail),
+                trailing: quality == selected
+                    ? Icon(
+                        Icons.check_rounded,
+                        color: KgColors.of(context).accent,
+                      )
+                    : const SizedBox(width: 24),
+                onTap: () => Navigator.pop(context, quality),
               ),
-            ),
-          ),
+          ],
+        ),
         const SizedBox(height: 8),
       ],
     ),

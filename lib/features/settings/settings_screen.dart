@@ -58,9 +58,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: KgSpacing.sm),
             KgSettingsGroup(
               children: [
-                SwitchListTile.adaptive(
-                  title: const Text('降低透明度'),
-                  subtitle: const Text('用实色显示导航、迷你播放条和浮层，保留操作。'),
+                KgToggleRow(
+                  title: '降低透明度',
+                  subtitle: '用实色显示导航、迷你播放条和浮层，保留操作。',
                   value: settings.reduceTransparency,
                   onChanged: _updatingTransparency ? null : _changeTransparency,
                 ),

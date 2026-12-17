@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/widgets/app_dialogs.dart';
 
@@ -19,15 +20,21 @@ void main() {
       await tester.tap(find.text('确认'));
       await tester.pumpAndSettle();
       expect(find.text('请输入歌单名称'), findsOneWidget);
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('playlist-editor-sheet')),
+        findsOneWidget,
+      );
+      expect(find.byType(AlertDialog), findsNothing);
       expect(result, isNull);
 
       await tester.enterText(find.byType(TextFormField), '  晚风  ');
-      await tester.tap(find.byType(SwitchListTile));
+      final toggle = find.byType(SwitchListTile);
+      expect(Theme.of(tester.element(toggle)).platform, TargetPlatform.iOS);
+      await tester.tap(toggle);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(result, (name: '晚风', private: true));
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byKey(const ValueKey('playlist-editor-sheet')), findsNothing);
       expect(tester.takeException(), isNull);
 
       // Returning from the modal includes the full reverse animation; reopening
@@ -38,6 +45,38 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(result, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'destructive confirmation focuses cancel and returns one result',
+    (tester) async {
+      bool? result;
+      await tester.pumpWidget(
+        _launcher((context) async {
+          result = await confirmDialog(
+            context,
+            title: '删除歌单？',
+            content: '仍可在资料库里播放歌曲。',
+            confirmLabel: '删除',
+            destructive: true,
+          );
+        }),
+      );
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('kg-confirmation')), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(result, isFalse);
+
+      await tester.tap(find.text('打开'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      expect(result, isTrue);
       expect(tester.takeException(), isNull);
     },
   );

@@ -28,6 +28,15 @@ Apple 的图标、品牌、字体和封面不是应用资源。这里只复现�
 
 本轮是跨平台近似，不是从 Apple 后端取图：暂未加入真正共用的融合轮廓或 Apple 原生触觉，也未改变播放队列、登录数据或 SDK 依赖。还需要 iOS 27.3 同机录屏、安卓真实 60/120Hz 和桌面 GPU 验收。
 
+### 第三轮：移除用户能看到的 MD3 残留
+
+核对 [Apple Music iOS 27 播放器和资料库实图](https://support.apple.com/en-sg/guide/iphone/iph676daac9b/27/ios/27)、[歌单创建编辑](https://support.apple.com/en-lamr/guide/iphone/iph21addc265/27/ios/27)、[Apple Alerts](https://developer.apple.com/design/human-interface-guidelines/alerts)、[Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets?changes=_1_1) 与 [iOS 27 SDK 说明](https://developer.apple.com/documentation/ios-ipados-release-notes/ios-ipados-27-release-notes)。
+
+- 资料库手机三列第四项换行，宽屏四列；Apple 官方资料库图仍是五项同一胶囊、选中为蓝色，本轮不凭其他产品样例拆出搜索，也不伪造歌手/专辑/下载分类或宣称这些快捷项已支持手动固定。
+- 创建／编辑歌单是键盘安全的任务面板，顶部负责取消与提交，字段区独立可滚动。仅支持既有歌单字段；不模拟仅在美国可用的 Playlist Playground 功能。删除、清理等简短确认用居中消息和同级圆形动作；大字改竖排，键盘先聚焦取消。
+- 搜索、登录和歌单表单保留真的文本编辑、验证和输入法，但不再画浮动 MD3 标签和厚描边；搜索用独立胶囊与中性的分段轨道。默认音质的选中状态由末尾勾选表达。安卓及桌面的设置开关使用一致的 iOS 轮廓。
+- 保留 Material 底层的语义、键盘和焦点实现，不按类名机械重写。上述跨平台改动并不等于 Apple Music iOS 27.3 真机逐项相同，也未改动账号、存储、SDK、播放或音乐库的数据协议。
+
 ## 本地复现
 
 从仓库根目录运行。Flutter/Dart 按 [开发说明](development.md) 配置。

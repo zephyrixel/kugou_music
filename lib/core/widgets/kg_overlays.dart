@@ -7,10 +7,13 @@ Future<T?> showKgModalBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool isScrollControlled = false,
+  bool task = false,
 }) => showModalBottomSheet<T>(
   context: context,
   useRootNavigator: true,
-  isScrollControlled: isScrollControlled,
+  isScrollControlled: task || isScrollControlled,
+  isDismissible: !task,
+  enableDrag: !task,
   useSafeArea: true,
   showDragHandle: false,
   backgroundColor: Colors.transparent,
@@ -22,26 +25,35 @@ Future<T?> showKgModalBottomSheet<T>({
     curve: KgMotion.emphasized,
     reverseCurve: KgMotion.standard,
   ),
-  builder: (context) => SafeArea(
-    top: false,
-    minimum: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-    child: KgGlass(
-      radius: 25,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                shape: const StadiumBorder(),
-                color: KgColors.of(context).textMuted.withValues(alpha: 0.46),
+  builder: (context) => Padding(
+    // The route doesn't resize its content for the keyboard like Scaffold.
+    padding: EdgeInsets.only(
+      bottom: task ? MediaQuery.viewInsetsOf(context).bottom : 0,
+    ),
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+      child: KgGlass(
+        radius: task ? 28 : 25,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!task)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: const StadiumBorder(),
+                    color: KgColors.of(
+                      context,
+                    ).textMuted.withValues(alpha: 0.46),
+                  ),
+                  child: const SizedBox(width: 34, height: 4),
+                ),
               ),
-              child: const SizedBox(width: 34, height: 4),
-            ),
-          ),
-          Flexible(child: Builder(builder: builder)),
-        ],
+            Flexible(child: Builder(builder: builder)),
+          ],
+        ),
       ),
     ),
   ),

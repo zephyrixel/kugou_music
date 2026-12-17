@@ -83,66 +83,55 @@ class LibraryPlaylistPreview extends StatelessWidget {
   final List<Playlist> playlists;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = KgColors.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var index = 0; index < 3; index++) ...[
-          if (index > 0) const SizedBox(width: 12),
-          Expanded(
-            child: index >= playlists.length
-                ? const SizedBox.shrink()
-                : Builder(
-                    builder: (context) {
-                      final playlist = playlists[index];
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(10),
-                        onTap: () => context.push(
-                          '/playlist',
-                          extra: PlaylistTarget.library(playlist),
-                        ),
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final side = constraints.maxWidth.clamp(0.0, 170.0);
-                            return Align(
-                              alignment: Alignment.centerLeft,
-                              child: SizedBox(
-                                width: side,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    SongArtwork(
-                                      url: playlist.artworkUrl,
-                                      cacheId: 'playlist:${playlist.localId}',
-                                      size: side,
-                                      radius: 9,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      playlist.name,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: colors.textPrimary,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      );
-                    },
-                  ),
-          ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      // The phone layout has three columns; a fourth real playlist wraps
+      // below. On wide layouts the same four entries fit on one row.
+      final columns = constraints.maxWidth >= 560 ? 4 : 3;
+      const gap = 12.0;
+      final side = ((constraints.maxWidth - gap * (columns - 1)) / columns)
+          .clamp(0.0, 170.0);
+      final style = Theme.of(context).textTheme.bodyMedium!.copyWith(
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+      );
+      return Wrap(
+        spacing: gap,
+        runSpacing: 16,
+        children: [
+          for (final playlist in playlists)
+            SizedBox(
+              width: side,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => context.push(
+                  '/playlist',
+                  extra: PlaylistTarget.library(playlist),
+                ),
+                child: Column(
+                  children: [
+                    SongArtwork(
+                      url: playlist.artworkUrl,
+                      cacheId: 'playlist:${playlist.localId}',
+                      size: side,
+                      radius: 9,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      playlist.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: style,
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
-      ],
-    );
-  }
+      );
+    },
+  );
 }
 
 class LibraryCollectionLink extends StatelessWidget {

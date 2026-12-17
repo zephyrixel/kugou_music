@@ -72,6 +72,34 @@ class KgSettingsTile extends StatelessWidget {
   }
 }
 
+/// Keep the switch appearance consistent on our Android and desktop targets
+/// without changing how the surrounding route interprets platform gestures.
+class KgToggleRow extends StatelessWidget {
+  const KgToggleRow({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: Theme.of(context).copyWith(platform: TargetPlatform.iOS),
+    child: SwitchListTile.adaptive(
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle!),
+      value: value,
+      onChanged: onChanged,
+    ),
+  );
+}
+
 /// Shared visual container for compact settings made from [ListTile] rows.
 class KgSettingsGroup extends StatelessWidget {
   const KgSettingsGroup({super.key, required this.children});

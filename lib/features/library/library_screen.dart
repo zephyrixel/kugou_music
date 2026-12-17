@@ -26,7 +26,7 @@ class LibraryScreen extends ConsumerWidget {
     final preview =
         playlists.value
             ?.where((playlist) => !playlist.isMyFavorite)
-            .take(3)
+            .take(4)
             .toList(growable: false) ??
         const <Playlist>[];
     final content = SafeArea(
@@ -185,7 +185,7 @@ Future<void> _createPlaylist(BuildContext context, WidgetRef ref) async {
     title: '创建歌单',
     confirmLabel: '创建',
   );
-  if (result == null) return;
+  if (result == null || !context.mounted) return;
   try {
     await ref
         .read(libraryRepositoryProvider)

@@ -34,95 +34,115 @@ class KgChoiceTabs<T> extends StatelessWidget {
       0,
     );
     final radius = BorderRadius.circular(pill ? KgRadii.pill : KgRadii.small);
-    return IntrinsicWidth(
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: AnimatedAlign(
-                alignment: alignment,
-                duration: selectionPosition == null
-                    ? KgMotion.resolve(context, KgMotion.selection)
-                    : Duration.zero,
-                curve: KgMotion.emphasized,
-                child: FractionallySizedBox(
-                  widthFactor: 1 / entries.length,
-                  heightFactor: 1,
+    final colors = KgColors.of(context);
+    final content = Stack(
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: AnimatedAlign(
+              alignment: alignment,
+              duration: selectionPosition == null
+                  ? KgMotion.resolve(context, KgMotion.selection)
+                  : Duration.zero,
+              curve: KgMotion.emphasized,
+              child: FractionallySizedBox(
+                widthFactor: 1 / entries.length,
+                heightFactor: 1,
+                child: Padding(
+                  padding: EdgeInsets.all(pill ? 3 : 0),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: pill ? KgColors.of(context).elevatedHigh : null,
-                      gradient: pill ? KgGradients.warm : null,
+                      color: !pill
+                          ? null
+                          : Theme.of(context).brightness == Brightness.light
+                          ? colors.elevated
+                          : colors.elevatedHigh,
                       borderRadius: pill ? radius : null,
                       border: pill
-                          ? Border.all(
-                              color: KgColors.of(context).borderHighlight,
-                            )
+                          ? null
                           : Border(
                               bottom: BorderSide(
-                                color: KgColors.of(context).accent,
+                                color: colors.accent,
                                 width: 2,
                               ),
                             ),
+                      boxShadow: pill
+                          ? [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.10),
+                                blurRadius: 4,
+                                offset: const Offset(0, 1),
+                              ),
+                            ]
+                          : null,
                     ),
                   ),
                 ),
               ),
             ),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final entry in entries)
-                Expanded(
-                  child: Semantics(
-                    selected: entry.key == value,
-                    button: true,
-                    child: Material(
-                      color: Colors.transparent,
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final entry in entries)
+              Expanded(
+                child: Semantics(
+                  selected: entry.key == value,
+                  button: true,
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: radius,
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
                       borderRadius: radius,
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        borderRadius: radius,
-                        onTap: () {
-                          if (entry.key != value) onChanged(entry.key);
-                        },
-                        child: Container(
-                          constraints: const BoxConstraints(
-                            minHeight: 48,
-                            minWidth: 64,
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          alignment: Alignment.center,
-                          child: AnimatedDefaultTextStyle(
-                            duration: KgMotion.resolve(context, KgMotion.fast),
-                            style: Theme.of(context).textTheme.labelLarge!
-                                .copyWith(
-                                  fontSize: 14,
-                                  height: 1.4,
-                                  fontWeight: entry.key == value
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  color: entry.key == value
-                                      ? KgColors.of(context).textPrimary
-                                      : KgColors.of(context).textMuted,
-                                ),
-                            child: Text(
-                              entry.value,
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
+                      onTap: () {
+                        if (entry.key != value) onChanged(entry.key);
+                      },
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minHeight: 48,
+                          minWidth: 64,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        alignment: Alignment.center,
+                        child: AnimatedDefaultTextStyle(
+                          duration: KgMotion.resolve(context, KgMotion.fast),
+                          style: Theme.of(context).textTheme.labelLarge!
+                              .copyWith(
+                                fontSize: 14,
+                                height: 1.4,
+                                fontWeight: entry.key == value
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: entry.key == value
+                                    ? KgColors.of(context).textPrimary
+                                    : KgColors.of(context).textMuted,
+                              ),
+                          child: Text(entry.value, textAlign: TextAlign.center),
                         ),
                       ),
                     ),
                   ),
                 ),
-            ],
-          ),
-        ],
-      ),
+              ),
+          ],
+        ),
+      ],
+    );
+    return IntrinsicWidth(
+      child: pill
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: radius,
+              ),
+              child: content,
+            )
+          : content,
     );
   }
 }

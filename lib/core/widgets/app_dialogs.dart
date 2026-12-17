@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/core/widgets/kg_settings_group.dart';
 
 Future<bool> confirmDialog(
   BuildContext context, {
@@ -12,29 +15,109 @@ Future<bool> confirmDialog(
 }) async {
   final accepted = await showKgDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
-      scrollable: true,
-      title: Text(title),
-      content: content == null ? null : Text(content),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: Text(cancelLabel),
-        ),
-        FilledButton(
-          style: destructive
-              ? FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.error,
-                  foregroundColor: Theme.of(context).colorScheme.onError,
-                )
-              : null,
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(confirmLabel),
-        ),
-      ],
+    builder: (context) => _ConfirmationSurface(
+      title: title,
+      message: content,
+      cancelLabel: cancelLabel,
+      confirmLabel: confirmLabel,
+      destructive: destructive,
     ),
   );
   return accepted == true;
+}
+
+/// A short interruption, not a miniature form. Keep both choices inline
+/// at regular sizes and stack them when dynamic type makes the labels long.
+class _ConfirmationSurface extends StatelessWidget {
+  const _ConfirmationSurface({
+    required this.title,
+    required this.message,
+    required this.cancelLabel,
+    required this.confirmLabel,
+    required this.destructive,
+  });
+
+  final String title;
+  final String? message;
+  final String cancelLabel;
+  final String confirmLabel;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KgColors.of(context);
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+    final cancel = FilledButton.tonal(
+      autofocus: true,
+      onPressed: () => Navigator.pop(context, false),
+      child: Text(cancelLabel, textAlign: TextAlign.center),
+    );
+    final confirm = FilledButton(
+      style: destructive
+          ? FilledButton.styleFrom(
+              backgroundColor: colors.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            )
+          : null,
+      onPressed: () => Navigator.pop(context, true),
+      child: Text(confirmLabel, textAlign: TextAlign.center),
+    );
+    return Dialog(
+      key: const ValueKey('kg-confirmation'),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+      constraints: const BoxConstraints(maxWidth: 370, minWidth: 240),
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(29)),
+      ),
+      child: KgGlass(
+        radius: 29,
+        role: KgGlassRole.menu,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              if (message case final content?) ...[
+                const SizedBox(height: 7),
+                Text(
+                  content,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: colors.textMuted),
+                ),
+              ],
+              const SizedBox(height: 20),
+              if (largeText)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [confirm, const SizedBox(height: 8), cancel],
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(child: cancel),
+                    const SizedBox(width: 8),
+                    Expanded(child: confirm),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Simple name + optional private switch dialog.
@@ -46,8 +129,9 @@ Future<({String name, bool private})?> promptPlaylistName(
   bool initialPrivate = false,
   bool showPrivate = true,
 }) async {
-  final result = await showKgDialog<_PlaylistDraft>(
+  final result = await showKgModalBottomSheet<_PlaylistDraft>(
     context: context,
+    task: true,
     builder: (_) => _PlaylistFormDialog(
       title: title,
       confirmLabel: confirmLabel,
@@ -67,8 +151,9 @@ promptPlaylistEdit(
   required String intro,
   required String tags,
   required bool private,
-}) => showKgDialog<_PlaylistDraft>(
+}) => showKgModalBottomSheet<_PlaylistDraft>(
   context: context,
+  task: true,
   builder: (_) => _PlaylistFormDialog(
     title: '编辑歌单',
     confirmLabel: '保存',
@@ -130,6 +215,7 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
   }
 
   void _submit() {
+    if (!(ModalRoute.isCurrentOf(context) ?? false)) return;
     if (!_formKey.currentState!.validate()) return;
     Navigator.pop<_PlaylistDraft>(context, (
       name: _name.text.trim(),
@@ -140,63 +226,112 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: Text(widget.title),
-    content: Form(
-      key: _formKey,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextFormField(
-            controller: _name,
-            autofocus: !widget.editing,
-            textInputAction: widget.editing
-                ? TextInputAction.next
-                : TextInputAction.done,
-            onFieldSubmitted: widget.editing ? null : (_) => _submit(),
-            autovalidateMode: AutovalidateMode.onUserInteraction,
-            validator: (value) =>
-                value == null || value.trim().isEmpty ? '请输入歌单名称' : null,
-            decoration: const InputDecoration(labelText: '歌单名称'),
-          ),
-          if (widget.editing) ...[
-            const SizedBox(height: KgSpacing.md),
-            TextFormField(
-              controller: _intro,
-              minLines: 2,
-              maxLines: 3,
-              decoration: const InputDecoration(labelText: '简介'),
-            ),
-            const SizedBox(height: KgSpacing.md),
-            TextFormField(
-              controller: _tags,
-              textInputAction: TextInputAction.done,
-              onFieldSubmitted: (_) => _submit(),
-              decoration: const InputDecoration(
-                labelText: '标签',
-                hintText: '用逗号分隔',
+  Widget build(BuildContext context) {
+    final title = Semantics(
+      header: true,
+      child: Text(
+        widget.title,
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+    );
+    final cancel = FilledButton.tonal(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('取消'),
+    );
+    final confirm = FilledButton(
+      onPressed: _submit,
+      child: Text(widget.confirmLabel),
+    );
+    final largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+    return Column(
+      key: const ValueKey('playlist-editor-sheet'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+          child: largeText
+              ? Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: cancel),
+                        const SizedBox(width: 12),
+                        Expanded(child: confirm),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    title,
+                  ],
+                )
+              : Row(
+                  children: [
+                    cancel,
+                    Expanded(child: title),
+                    confirm,
+                  ],
+                ),
+        ),
+        Flexible(
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextFormField(
+                    controller: _name,
+                    autofocus: !widget.editing,
+                    textInputAction: widget.editing
+                        ? TextInputAction.next
+                        : TextInputAction.done,
+                    onFieldSubmitted: widget.editing ? null : (_) => _submit(),
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? '请输入歌单名称'
+                        : null,
+                    decoration: const InputDecoration(labelText: '歌单名称'),
+                  ),
+                  if (widget.editing) ...[
+                    const SizedBox(height: KgSpacing.sm),
+                    TextFormField(
+                      controller: _intro,
+                      minLines: 2,
+                      maxLines: 3,
+                      decoration: const InputDecoration(labelText: '简介'),
+                    ),
+                    const SizedBox(height: KgSpacing.sm),
+                    TextFormField(
+                      controller: _tags,
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) => _submit(),
+                      decoration: const InputDecoration(
+                        labelText: '标签',
+                        helperText: '用逗号分隔',
+                      ),
+                    ),
+                  ],
+                  if (widget.showPrivate) ...[
+                    const SizedBox(height: KgSpacing.sm),
+                    KgSettingsGroup(
+                      children: [
+                        KgToggleRow(
+                          title: '设为私密',
+                          value: _private,
+                          onChanged: (value) =>
+                              setState(() => _private = value),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
             ),
-          ],
-          if (widget.showPrivate) ...[
-            const SizedBox(height: KgSpacing.xs),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('设为私密'),
-              value: _private,
-              onChanged: (value) => setState(() => _private = value),
-            ),
-          ],
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      FilledButton(onPressed: _submit, child: Text(widget.confirmLabel)),
-    ],
-  );
+          ),
+        ),
+      ],
+    );
+  }
 }
