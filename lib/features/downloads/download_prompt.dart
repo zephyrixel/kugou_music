@@ -149,6 +149,7 @@ class _DownloadPickerState extends State<_DownloadPicker> {
             ? songs.where((song) => _selected.contains(song.id)).toList()
             : songs;
         final allSelected = selection.length == songs.length;
+        final hasLowerQuality = _quality != AudioQuality.values.first;
 
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -173,10 +174,14 @@ class _DownloadPickerState extends State<_DownloadPicker> {
                               ),
                               KgToggleRow(
                                 title: '允许较低音质',
-                                subtitle: '仅在所选音质不可用时',
-                                value: _allowLower,
-                                onChanged: (value) =>
-                                    setState(() => _allowLower = value),
+                                subtitle: hasLowerQuality
+                                    ? '仅在所选音质不可用时'
+                                    : '当前已是标准音质',
+                                value: hasLowerQuality && _allowLower,
+                                onChanged: hasLowerQuality
+                                    ? (value) =>
+                                          setState(() => _allowLower = value)
+                                    : null,
                               ),
                             ],
                           ),
@@ -230,7 +235,7 @@ class _DownloadPickerState extends State<_DownloadPicker> {
                       : () => Navigator.pop(context, (
                           songs: List<Song>.unmodifiable(selection),
                           quality: _quality,
-                          allowLower: _allowLower,
+                          allowLower: hasLowerQuality && _allowLower,
                         )),
                   child: Text('下载 ${selection.length} 首'),
                 ),

@@ -89,10 +89,12 @@ AudioDownload _job(
   songId: song.id,
   songData: jsonEncode(SongCodec.encode(song)),
   requestedQuality: quality.name,
+  actualQuality: state == DownloadState.ready ? quality.name : null,
   allowLower: allowLower,
   resourceVersion: downloadVersion(song, quality, allowLower),
   state: state.name,
-  receivedBytes: 0,
+  receivedBytes: state == DownloadState.ready ? 4 * 1024 * 1024 : 0,
+  totalBytes: state == DownloadState.ready ? 4 * 1024 * 1024 : null,
   priority: 0,
   createdAt: DateTime(2026),
 );
@@ -211,6 +213,12 @@ void main() {
       await tester.pumpAndSettle();
       final footer = find.text('移除 1 项').hitTestable();
       expect(footer, findsOneWidget);
+      final button = find.widgetWithText(FilledButton, '移除 1 项');
+      expect(
+        tester.getBottomLeft(item).dy,
+        lessThanOrEqualTo(tester.getTopLeft(button).dy),
+      );
+
       final player = find.byType(MiniPlayer);
       expect(
         tester.getBottomLeft(footer).dy,

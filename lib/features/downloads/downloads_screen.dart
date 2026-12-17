@@ -68,7 +68,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                 _selecting = !_selecting;
                 _selected.clear();
               }),
-              child: Text(_selecting ? '结束选择' : '选择'),
+              child: Text(_selecting ? '完成' : '选择'),
             ),
         ],
       ),
@@ -89,7 +89,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                         pill: true,
                         options: const {
                           _Section.files: '已下载',
-                          _Section.queue: '正在下载',
+                          _Section.queue: '下载中',
                         },
                         value: _section,
                         onChanged: (section) => setState(() {
@@ -149,11 +149,13 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             itemBuilder: (context, index) {
               if (index == 0) {
                 return ListTile(
-                  title: Text(
-                    _selecting
-                        ? '已选 ${selection.length} 项'
-                        : '${files.length} 个文件 · ${_bytes(size)}',
-                  ),
+                  title: _selecting
+                      ? Semantics(
+                          label: '已选 ${selection.length} 项',
+                          excludeSemantics: true,
+                          child: Text('${selection.length} 项'),
+                        )
+                      : Text('${files.length} 个文件 · ${_bytes(size)}'),
                   subtitle: _selecting ? null : const Text('离线文件不会随播放缓存清除'),
                   trailing: _selecting
                       ? TextButton(
@@ -182,6 +184,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
               final row = files[index - 1];
               final song = row.song;
               final selected = _selected.contains(row.id);
+              final quality = row.quality?.label ?? '音频';
               return Semantics(
                 container: _selecting,
                 checked: _selecting ? selected : null,
@@ -194,8 +197,10 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(
-                    '${song.artistLabel} · ${row.quality?.label ?? '音频'} · ${_bytes(row.totalBytes ?? 0)}',
-                    maxLines: 2,
+                    _selecting
+                        ? '$quality · ${song.artistLabel}'
+                        : '${song.artistLabel} · $quality · ${_bytes(row.totalBytes ?? 0)}',
+                    maxLines: _selecting ? 1 : 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                   onTap: _selecting
@@ -279,7 +284,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                 ? const ListTile(
                     leading: Icon(Icons.info_outline_rounded),
                     title: Text('请保持应用在前台'),
-                    subtitle: Text('系统未允许后台下载，关闭应用会暂停任务。'),
+                    subtitle: Text('系统未允许后台下载，切到后台时任务可能暂停。'),
                   )
                 : const SizedBox.shrink(),
           ),
