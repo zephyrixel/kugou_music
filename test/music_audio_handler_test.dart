@@ -9,6 +9,8 @@ import 'package:just_audio/just_audio.dart';
 import 'package:kgmusic/core/auth/account_session.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
 import 'package:kgmusic/core/database/app_database.dart';
+import 'package:kgmusic/core/downloads/download_manager.dart';
+import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/models/account.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
@@ -19,6 +21,43 @@ import 'package:kgmusic/core/player/playback_queue_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('下载队列断网/切歌只读对应本地文件，且保留所选音质', () async {
+    final sdk = _FakePlayerSdk()..unavailable = true;
+    final player = _FakeAudioPlayer();
+    final local = _FakeDownloads();
+    final handler = MusicAudioHandler(
+      sdk,
+      (_) async {},
+      _FakeAudioCache(),
+      downloads: local,
+      player: player,
+      configureSession: () async {},
+      observeLifecycle: false,
+      restoreQueueOnStart: false,
+    );
+    addTearDown(player.close);
+    addTearDown(handler.dispose);
+    await handler.playSong(
+      songA,
+      queueRequest: PlaybackQueueRequest.snapshot(
+        title: '已下载',
+        songs: const [songA, songB],
+        kind: PlaybackQueueOriginKind.downloads,
+        id: '42/${songA.id}',
+      ),
+    );
+    expect(local.lastId, 42);
+    expect((player.audioSource as UriAudioSource).uri.scheme, 'file');
+    expect(handler.qualityState.actual, AudioQuality.high);
+    await handler.seek(const Duration(seconds: 8));
+    expect(player.position, const Duration(seconds: 8));
+    await handler.skipToNext();
+    expect(local.lastId, isNull);
+    expect(handler.mediaItem.value?.id, songB.id);
+    expect(local.released, 1);
+    expect(sdk.requestedQualities, isEmpty);
+  });
 
   test(
     'shuffle choice commits with its own source; a superseded load cannot apply it',
@@ -708,6 +747,7 @@ class _FakeAudioPlayer implements AudioPlayerPort {
   final _buffered = StreamController<Duration>.broadcast();
 
   final List<Duration?> initialPositions = [];
+  AudioSource? audioSource;
   PlaybackEvent _event = PlaybackEvent();
   ProcessingState _state = ProcessingState.idle;
   bool _playing = false;
@@ -749,6 +789,7 @@ class _FakeAudioPlayer implements AudioPlayerPort {
     AudioSource source, {
     Duration? initialPosition,
   }) async {
+    audioSource = source;
     initialPositions.add(initialPosition);
     positionValue = initialPosition ?? Duration.zero;
     _emit(ProcessingState.ready);
@@ -855,6 +896,25 @@ class _QueueSource implements PlaybackQueueSource {
         ),
       ],
       hasMore: false,
+    );
+  }
+}
+
+class _FakeDownloads extends Fake implements DownloadManager {
+  int? lastId;
+  int released = 0;
+
+  @override
+  Future<LocalDownload?> localSource(
+    Song song, {
+    AudioQuality? quality,
+    int? id,
+  }) async {
+    lastId = id;
+    return LocalDownload(
+      File('${Directory.systemTemp.path}/offline-${song.id}.wav'),
+      id == 42 ? AudioQuality.high : AudioQuality.standard,
+      () => released++,
     );
   }
 }

@@ -17,6 +17,7 @@ import 'package:kgmusic/features/home/home_screen.dart';
 import 'package:kgmusic/features/home/discover_screen.dart';
 import 'package:kgmusic/features/library/library_collection_screen.dart';
 import 'package:kgmusic/features/library/library_screen.dart';
+import 'package:kgmusic/features/downloads/downloads_screen.dart';
 import 'package:kgmusic/features/logging/log_settings_screen.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
 import 'package:kgmusic/features/playlists/playlist_detail_screen.dart';
@@ -94,6 +95,17 @@ GoRouter createAppRouter(AuthController auth) => GoRouter(
                             state: state,
                             child: const LibraryCollectionScreen(
                               kind: LibraryCollectionKind.favorites,
+                            ),
+                          ),
+                        ),
+                        GoRoute(
+                          path: 'downloads',
+                          pageBuilder: (context, state) => _contentPage(
+                            context: context,
+                            state: state,
+                            child: DownloadsScreen(
+                              showQueue:
+                                  state.uri.queryParameters['tab'] == 'queue',
                             ),
                           ),
                         ),

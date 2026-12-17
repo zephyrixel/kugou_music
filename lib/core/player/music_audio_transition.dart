@@ -35,6 +35,10 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
             requestedQuality,
             initialPosition: initialPosition,
             owner: owner,
+            localOnly: request.origin.kind == PlaybackQueueOriginKind.downloads,
+            localId: request.origin.kind == PlaybackQueueOriginKind.downloads
+                ? _selectedDownload(request.origin.id, song.id)
+                : null,
           );
           if (!_isCurrentRequest(owner)) return;
           if (prepared == null) throw _PlaybackUnavailableException(owner);
@@ -81,7 +85,34 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     AudioQuality requestedQuality, {
     Duration? initialPosition,
     required _PlaybackStamp owner,
+    required bool localOnly,
+    int? localId,
   }) async {
+    if (downloads case final manager?) {
+      final local = await manager.localSource(
+        song,
+        quality: localOnly ? null : requestedQuality,
+        id: localId,
+      );
+      if (!_isCurrentRequest(owner)) {
+        local?.release();
+        return null;
+      }
+      if (local != null) {
+        return _PreparedPlayback(
+          song: song,
+          resolution: PlayableResolution(
+            url: local.file.uri.toString(),
+            quality: local.quality,
+          ),
+          audioHandle: _PlaybackAudioHandle.local(local),
+          initialPosition: initialPosition,
+          previewEnd: null,
+          requestedQuality: requestedQuality,
+        );
+      }
+    }
+    if (localOnly) return null;
     var resolution = await _sdk.resolve(song, quality: requestedQuality);
     if (!_isCurrentRequest(owner)) return null;
     if (resolution is DeniedResolution || resolution is UnavailableResolution) {
@@ -105,7 +136,9 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
         resumePosition >= previewEnd) {
       resumePosition = Duration.zero;
     }
-    final audioHandle = await _audioCache.sourceFor(resolvedSong, resolution);
+    final audioHandle = _PlaybackAudioHandle.cache(
+      await _audioCache.sourceFor(resolvedSong, resolution),
+    );
     return _PreparedPlayback(
       song: resolvedSong,
       resolution: resolution,
@@ -170,7 +203,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
       await _player.stop();
       return;
     }
-    _audioCache.setActive(prepared.audioHandle);
+    _audioCache.setActive(prepared.audioHandle.cached);
     _currentAudioHandle = prepared.audioHandle;
     previousAudioHandle?.release();
     _currentMediaDuration = actualDuration;
@@ -198,7 +231,9 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     );
     _emitQueueState(clearError: queueIdentity == null);
     _publishSystemPlaybackState();
-    unawaited(_cacheArtwork(prepared.song, owner));
+    if (prepared.audioHandle.local == null) {
+      unawaited(_cacheArtwork(prepared.song, owner));
+    }
     _emitQualityState(
       PlaybackQualityState(
         requested: prepared.requestedQuality,
@@ -417,6 +452,13 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
   }
 }
 
+int? _selectedDownload(String? origin, String songId) {
+  if (origin == null) return null;
+  final divider = origin.indexOf('/');
+  if (divider < 1 || origin.substring(divider + 1) != songId) return null;
+  return int.tryParse(origin.substring(0, divider));
+}
+
 class _PreparedPlayback {
   const _PreparedPlayback({
     required this.song,
@@ -429,10 +471,31 @@ class _PreparedPlayback {
 
   final Song song;
   final PlayableResolution resolution;
-  final CachedAudioHandle audioHandle;
+  final _PlaybackAudioHandle audioHandle;
   final Duration? initialPosition;
   final Duration? previewEnd;
   final AudioQuality requestedQuality;
+}
+
+class _PlaybackAudioHandle {
+  _PlaybackAudioHandle.cache(CachedAudioHandle handle)
+    : cached = handle,
+      local = null,
+      source = handle.source;
+
+  _PlaybackAudioHandle.local(LocalDownload handle)
+    : cached = null,
+      local = handle,
+      source = AudioSource.uri(handle.file.uri);
+
+  final AudioSource source;
+  final CachedAudioHandle? cached;
+  final LocalDownload? local;
+
+  void release() {
+    cached?.release();
+    local?.release();
+  }
 }
 
 class _PlaybackUnavailableException extends MusicSdkException {

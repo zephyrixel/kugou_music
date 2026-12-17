@@ -114,6 +114,9 @@ class _LibraryPlaylistScreenState extends ConsumerState<LibraryPlaylistScreen> {
             ),
         ],
         songs: songs,
+        downloadSongs: () => ref
+            .read(libraryRepositoryProvider)
+            .downloadSnapshot(playlist.localId!),
         // Only full-screen spinner when nothing to show yet.
         loading: _pager.initialLoading && songs.isEmpty,
         error: _pager.initialError,

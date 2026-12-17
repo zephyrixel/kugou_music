@@ -13,6 +13,9 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         DeviceProfileChannel.register(this, flutterEngine)
+        if (!flutterEngine.plugins.has(DownloadRuntimeChannel::class.java)) {
+            flutterEngine.plugins.add(DownloadRuntimeChannel())
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

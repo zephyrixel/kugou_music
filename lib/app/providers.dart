@@ -10,6 +10,8 @@ import 'package:kgmusic/core/cache/cache_coordinator.dart';
 import 'package:kgmusic/core/cache/lyrics_repository.dart';
 import 'package:kgmusic/core/cache/music_repository.dart';
 import 'package:kgmusic/core/database/app_database.dart';
+import 'package:kgmusic/core/downloads/download_manager.dart';
+import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/library/library_repository.dart';
 import 'package:kgmusic/core/logging/app_logging_controller.dart';
@@ -71,6 +73,18 @@ final playbackQueueFactoryProvider = Provider<PlaybackQueueSourceFactory>(
     'playbackQueueFactoryProvider must be overridden',
   ),
 );
+
+final downloadManagerProvider = Provider<DownloadManager?>((ref) => null);
+
+final downloadViewProvider = StreamProvider<DownloadView>((ref) {
+  final manager = ref.watch(downloadManagerProvider);
+  final owner = ref.watch(
+    authControllerProvider.select((auth) => auth.snapshot.userId),
+  );
+  if (owner == null || manager == null)
+    return Stream.value((jobs: [], groups: []));
+  return manager.watch(owner);
+});
 
 final audioCacheProvider = Provider<AudioCacheManager>(
   (ref) => throw UnimplementedError('audioCacheProvider must be overridden'),

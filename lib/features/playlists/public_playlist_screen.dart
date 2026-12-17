@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/cache/cache_policy.dart';
+import 'package:kgmusic/core/downloads/download_playlist.dart';
 import 'package:kgmusic/core/models/pagination.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
@@ -91,6 +92,16 @@ class _PublicPlaylistScreenState extends ConsumerState<PublicPlaylistScreen> {
       cacheId: 'playlist:${widget.playlist.globalCollectionId}',
       count: _pager.total ?? widget.playlist.songCount ?? _pager.items.length,
       songs: _pager.items,
+      downloadSongs: widget.playlist.globalCollectionId == null
+          ? null
+          : () {
+              final sdk = ref.read(musicSdkProvider);
+              final id = widget.playlist.globalCollectionId!;
+              return collectDownloadPlaylist(
+                (page, size) =>
+                    sdk.publicPlaylistTracks(id, page: page, pageSize: size),
+              );
+            },
       loading: _pager.initialLoading,
       error: _pager.initialError,
       scrollController: _scrollController,

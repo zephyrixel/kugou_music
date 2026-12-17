@@ -7,8 +7,9 @@ import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/add_to_playlist_button.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_favorite_button.dart';
+import 'package:kgmusic/features/downloads/download_prompt.dart';
 
-enum _SongAction { favorite, addToPlaylist, remove }
+enum _SongAction { favorite, addToPlaylist, download, remove }
 
 /// One command definition for the overflow control, touch hold, and right-click.
 class SongTileActions extends ConsumerWidget {
@@ -41,6 +42,12 @@ class SongTileActions extends ConsumerWidget {
         label: '添加到歌单',
         icon: Icons.playlist_add_rounded,
       ),
+      if (ref.watch(downloadManagerProvider) != null)
+        const KgGlassMenuItem(
+          value: _SongAction.download,
+          label: '下载歌曲',
+          icon: Icons.file_download_outlined,
+        ),
       if (onRemove != null)
         const KgGlassMenuItem(
           value: _SongAction.remove,
@@ -56,6 +63,13 @@ class SongTileActions extends ConsumerWidget {
           await toggleSongFavorite(context, ref, song);
         case _SongAction.addToPlaylist:
           await showAddToPlaylist(context, ref, song);
+        case _SongAction.download:
+          await showDownloadPrompt(
+            context,
+            ref,
+            title: song.title,
+            songs: () async => [song],
+          );
         case _SongAction.remove:
           try {
             await onRemove?.call();

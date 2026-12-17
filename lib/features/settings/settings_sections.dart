@@ -172,6 +172,7 @@ class SettingsActionGroup extends StatelessWidget {
 Future<AudioQuality?> showQualityPicker(
   BuildContext context, {
   required AudioQuality selected,
+  String title = '默认播放音质',
 }) => showKgModalBottomSheet<AudioQuality>(
   context: context,
   isScrollControlled: true,
@@ -181,7 +182,7 @@ Future<AudioQuality?> showQualityPicker(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
-          child: Text('默认播放音质', style: Theme.of(context).textTheme.titleLarge),
+          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
         ),
         KgSettingsGroup(
           children: [

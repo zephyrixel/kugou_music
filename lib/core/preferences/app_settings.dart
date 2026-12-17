@@ -19,21 +19,30 @@ abstract final class AudioCacheLimits {
 class AppSettings {
   const AppSettings({
     this.defaultPlaybackQuality = AudioQuality.standard,
+    this.defaultDownloadQuality = AudioQuality.standard,
+    this.downloadWifiOnly = true,
     this.audioCacheMaxBytes = AudioCacheLimits.defaultBytes,
     this.reduceTransparency = false,
   });
 
   final AudioQuality defaultPlaybackQuality;
+  final AudioQuality defaultDownloadQuality;
+  final bool downloadWifiOnly;
   final int audioCacheMaxBytes;
   final bool reduceTransparency;
 
   AppSettings copyWith({
     AudioQuality? defaultPlaybackQuality,
+    AudioQuality? defaultDownloadQuality,
+    bool? downloadWifiOnly,
     int? audioCacheMaxBytes,
     bool? reduceTransparency,
   }) => AppSettings(
     defaultPlaybackQuality:
         defaultPlaybackQuality ?? this.defaultPlaybackQuality,
+    defaultDownloadQuality:
+        defaultDownloadQuality ?? this.defaultDownloadQuality,
+    downloadWifiOnly: downloadWifiOnly ?? this.downloadWifiOnly,
     audioCacheMaxBytes: audioCacheMaxBytes ?? this.audioCacheMaxBytes,
     reduceTransparency: reduceTransparency ?? this.reduceTransparency,
   );
@@ -48,6 +57,20 @@ class AppSettingsController extends ChangeNotifier {
     decode: _decodeQuality,
     encode: (value) => value.name,
   );
+  static final _downloadQualityKey = PreferenceKey<AudioQuality>(
+    name: 'download_default_quality',
+    defaultValue: AudioQuality.standard,
+    decode: _decodeQuality,
+    encode: (value) => value.name,
+  );
+
+  static final _downloadWifiKey = PreferenceKey<bool>(
+    name: 'download_wifi_only',
+    defaultValue: true,
+    decode: (value) => value is bool ? value : null,
+    encode: (value) => value,
+  );
+
   static final _audioCacheMaxBytesKey = PreferenceKey<int>(
     name: 'audio_cache_max_bytes',
     defaultValue: AudioCacheLimits.defaultBytes,
@@ -69,12 +92,16 @@ class AppSettingsController extends ChangeNotifier {
 
   static Future<AppSettingsController> create(PreferenceStore store) async {
     final quality = _readOrDefault(store, _qualityKey);
+    final downloadQuality = _readOrDefault(store, _downloadQualityKey);
+    final downloadWifi = _readOrDefault(store, _downloadWifiKey);
     final audioCacheMaxBytes = _readOrDefault(store, _audioCacheMaxBytesKey);
     final reduceTransparency = _readOrDefault(store, _transparencyKey);
     return AppSettingsController._(
       store,
       AppSettings(
         defaultPlaybackQuality: await quality,
+        defaultDownloadQuality: await downloadQuality,
+        downloadWifiOnly: await downloadWifi,
         audioCacheMaxBytes: await audioCacheMaxBytes,
         reduceTransparency: await reduceTransparency,
       ),
@@ -92,6 +119,20 @@ class AppSettingsController extends ChangeNotifier {
     if (_settings.defaultPlaybackQuality == quality) return;
     await _store.write(_qualityKey, quality);
     _settings = _settings.copyWith(defaultPlaybackQuality: quality);
+    notifyListeners();
+  }
+
+  Future<void> setDefaultDownloadQuality(AudioQuality quality) async {
+    if (_settings.defaultDownloadQuality == quality) return;
+    await _store.write(_downloadQualityKey, quality);
+    _settings = _settings.copyWith(defaultDownloadQuality: quality);
+    notifyListeners();
+  }
+
+  Future<void> setDownloadWifiOnly(bool value) async {
+    if (_settings.downloadWifiOnly == value) return;
+    await _store.write(_downloadWifiKey, value);
+    _settings = _settings.copyWith(downloadWifiOnly: value);
     notifyListeners();
   }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/widgets.dart';
@@ -11,6 +12,8 @@ import 'package:kgmusic/core/auth/account_session.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
 import 'package:kgmusic/core/cache/music_repository.dart';
 import 'package:kgmusic/core/database/app_database.dart';
+import 'package:kgmusic/core/downloads/download_manager.dart';
+import 'package:kgmusic/core/downloads/download_store.dart';
 import 'package:kgmusic/core/library/library_remote.dart';
 import 'package:kgmusic/core/library/library_repository.dart';
 import 'package:kgmusic/core/library/library_store.dart';
@@ -19,6 +22,7 @@ import 'package:kgmusic/core/logging/app_log_handlers.dart';
 import 'package:kgmusic/core/logging/app_logging_controller.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 import 'package:kgmusic/core/platform/desktop_lifecycle_controller.dart';
+import 'package:kgmusic/core/platform/download_runtime.dart';
 import 'package:kgmusic/core/platform/platform_audio_runtime.dart';
 import 'package:kgmusic/core/player/audio_service_config.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
@@ -32,6 +36,8 @@ import 'package:kgmusic/core/recommendation/recommendation_reporter.dart';
 import 'package:kgmusic/core/widgets/app_error_bus.dart';
 import 'package:kgmusic/features/auth/auth_controller.dart';
 import 'package:kgmusic/src/rust/frb_generated.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 class AppStartupException implements Exception {
   const AppStartupException(this.failure, this.cause, this.stackTrace);
@@ -54,6 +60,8 @@ class AppRuntime {
   LibraryRepository? _library;
   MusicRepository? _music;
   AudioCacheManager? _cache;
+  DownloadManager? _downloads;
+  DownloadRuntime? _downloadRuntime;
   RecommendationReporter? _reporter;
   RecommendationPlayback? _recommendation;
   PlaybackQueueSourceFactory? _sources;
@@ -129,6 +137,20 @@ class AppRuntime {
       _cache = await AudioCacheManager.create(
         maxBytes: _settings!.settings.audioCacheMaxBytes,
       );
+      _downloads = DownloadManager(
+        store: DownloadStore(_database!),
+        sdk: _sdk!,
+        session: _session,
+        directory: () async => Directory(
+          p.join(
+            (await getApplicationSupportDirectory()).path,
+            'offline_audio_v1',
+          ),
+        ),
+      );
+      _downloadRuntime = DownloadRuntime(_downloads!, _settings!);
+      await _downloadRuntime!.start();
+      _syncDownloads();
       _music = MusicRepository(_sdk!, _database!, accountSession: _session);
       _sources = PlaybackQueueSourceFactory(
         musicRepository: _music!,
@@ -143,6 +165,7 @@ class AppRuntime {
           _library!.recordPlayed,
           _cache!,
           accountSession: _session,
+          downloads: _downloads,
           recordRecommendationPlayback: _reporter!.recordPlayback,
           queueStore: PlaybackQueueStore(_database!),
           queueSourceFactory: _sources,
@@ -158,7 +181,7 @@ class AppRuntime {
         _library!,
         accountSession: _session,
         onSessionCleared: _audio!.clearQueue,
-      );
+      )..addListener(_syncDownloads);
       _desktop = DesktopLifecycleController(
         audioHandler: _audio!,
         preferences: preferences,
@@ -191,6 +214,7 @@ class AppRuntime {
       musicRepositoryProvider.overrideWithValue(_music!),
       libraryRepositoryProvider.overrideWithValue(_library!),
       audioCacheProvider.overrideWithValue(_cache!),
+      downloadManagerProvider.overrideWithValue(_downloads),
       playbackQueueFactoryProvider.overrideWithValue(_sources!),
       appErrorBusProvider.overrideWithValue(_errors),
       appLoggingControllerProvider.overrideWith((ref) => _logging!),
@@ -206,11 +230,24 @@ class AppRuntime {
     child: child,
   );
 
+  void _syncDownloads() {
+    final downloads = _downloads;
+    if (downloads != null) {
+      unawaited(
+        downloads.syncSession().catchError((Object _) {
+          _errors.add('下载队列暂时无法恢复');
+        }),
+      );
+    }
+  }
+
   Future<void> shutdown() async {
     if (_closed) return;
     _closed = true;
     _auth?.dispose();
     await _release('播放器', () async => _audio?.dispose());
+    await _release('下载任务', () async => _downloads?.dispose());
+    await _release('下载后台服务', () async => _downloadRuntime?.dispose());
     await _release('SDK 请求', () async => _sdk?.close());
     await _release('推荐任务', () async => _reporter?.dispose());
     await _release('音乐库', () async => _library?.dispose());

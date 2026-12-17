@@ -15,6 +15,7 @@ import 'package:kgmusic/core/widgets/playlist_tile.dart';
 import 'package:kgmusic/core/widgets/song_tile.dart';
 import 'package:kgmusic/core/widgets/playback_song_tile.dart';
 import 'package:kgmusic/core/widgets/song_tile_actions.dart';
+import 'package:kgmusic/features/downloads/download_prompt.dart';
 
 enum SearchKind { songs, playlists }
 
@@ -52,6 +53,7 @@ class SearchResults extends ConsumerWidget {
     errorMessage: '歌曲搜索失败',
     results: () {
       final songs = songPager.items;
+      final downloadsEnabled = ref.watch(downloadManagerProvider) != null;
       final footers = pagedListFooters(songPager);
       return ListView.builder(
         key: const PageStorageKey('search-songs'),
@@ -61,7 +63,27 @@ class SearchResults extends ConsumerWidget {
         itemCount: songs.length + footers.length + 1,
         itemBuilder: (context, index) {
           if (index == 0) {
-            return _ResultsSummary(count: songPager.total ?? songs.length);
+            final summary = _ResultsSummary(
+              count: songPager.total ?? songs.length,
+            );
+            if (!downloadsEnabled) return summary;
+            return Row(
+              children: [
+                Expanded(child: summary),
+                IconButton(
+                  tooltip: '选择已加载歌曲下载',
+                  icon: const Icon(Icons.checklist_rounded),
+                  onPressed: () => showDownloadPrompt(
+                    context,
+                    ref,
+                    title: '搜索：$keyword',
+                    songs: () async => List<Song>.of(songs),
+                    selectTracks: true,
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+            );
           }
           final itemIndex = index - 1;
           if (itemIndex >= songs.length) {

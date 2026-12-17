@@ -13,6 +13,9 @@ import 'package:kgmusic/core/widgets/song_tile.dart';
 import 'package:kgmusic/core/widgets/playback_song_tile.dart';
 import 'package:kgmusic/core/widgets/song_tile_actions.dart';
 import 'package:kgmusic/features/playlists/playlist_header.dart';
+import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
+import 'package:kgmusic/features/downloads/download_prompt.dart';
 
 /// Shared playlist detail body: header + play-all row + loading/error/empty/list.
 class PlaylistSongsView extends ConsumerWidget {
@@ -36,6 +39,7 @@ class PlaylistSongsView extends ConsumerWidget {
     this.footerSlivers = const [],
     this.onRemoveSong,
     this.queueRequest,
+    this.downloadSongs,
   });
 
   final String title;
@@ -65,9 +69,11 @@ class PlaylistSongsView extends ConsumerWidget {
   final Future<void> Function(Song song)? onRemoveSong;
 
   final PlaybackQueueRequest Function(List<Song> songs)? queueRequest;
+  final Future<List<Song>> Function()? downloadSongs;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final downloadsEnabled = ref.watch(downloadManagerProvider) != null;
     PlaybackQueueRequest request() =>
         queueRequest?.call(songs) ??
         PlaybackQueueRequest.snapshot(title: title, songs: songs);
@@ -84,7 +90,33 @@ class PlaylistSongsView extends ConsumerWidget {
                 backgroundColor: KgColors.of(context).background.withValues(
                   alpha: (constraints.scrollOffset / 120).clamp(0, 1),
                 ),
-                actions: appBarActions,
+                actions: [
+                  if (downloadSongs case final load? when downloadsEnabled)
+                    KgGlassMenuButton<bool>(
+                      tooltip: '歌单下载',
+                      icon: const Icon(Icons.download_rounded),
+                      itemBuilder: (_) => const [
+                        KgGlassMenuItem(
+                          value: false,
+                          label: '下载整张歌单',
+                          icon: Icons.download_rounded,
+                        ),
+                        KgGlassMenuItem(
+                          value: true,
+                          label: '选择歌曲下载',
+                          icon: Icons.checklist_rounded,
+                        ),
+                      ],
+                      onSelected: (select) => showDownloadPrompt(
+                        context,
+                        ref,
+                        title: title,
+                        songs: load,
+                        selectTracks: select,
+                      ),
+                    ),
+                  ...appBarActions,
+                ],
                 title: Opacity(
                   opacity: (constraints.scrollOffset / 120).clamp(0, 1),
                   child: Text(

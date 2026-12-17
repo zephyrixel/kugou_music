@@ -87,6 +87,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   setState(() => _draftLimitBytes = _bytesFromSlider(value)),
               onChangeEnd: _saveLimit,
             ),
+            if (ref.watch(downloadManagerProvider) != null)
+              KgSettingsTile(
+                icon: Icons.file_download_outlined,
+                title: '下载管理',
+                onTap: () => context.push('/library/downloads?tab=queue'),
+              ),
             const SizedBox(height: KgSpacing.section),
             const KgSectionHeader(title: '维护与诊断'),
             const SizedBox(height: KgSpacing.sm),

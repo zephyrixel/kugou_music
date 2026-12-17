@@ -270,6 +270,29 @@ class LibraryRepository {
     }
   }
 
+  Future<List<Song>> downloadSnapshot(String localId) async {
+    final generation = _generation;
+    final user = _userId;
+    if (user == null) throw const StaleSessionException();
+    bool current() => _isCurrent(generation, user);
+    final committed = await _trackLoader.refreshAll(
+      localId,
+      isCurrent: current,
+    );
+    if (!committed || !current()) throw const StaleSessionException();
+    return _store.database.transaction(() async {
+      final playlist = await _store.playlist(localId);
+      final window = await _store.watchPlaylistWindow(localId).first;
+      if (!current() ||
+          playlist?.tracksLoaded != true ||
+          playlist?.trackSnapshotCount != window.contiguousTracks ||
+          window.contiguousTracks != window.songs.length) {
+        throw const MusicSdkException('未能取得完整歌单，请刷新后重试');
+      }
+      return List.unmodifiable(window.songs);
+    });
+  }
+
   Future<bool> ensureFavoriteIndex({bool force = false}) {
     final existing = _favoriteIndexLoad;
     if (existing != null) return existing;

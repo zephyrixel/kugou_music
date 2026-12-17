@@ -78,6 +78,15 @@ class LibraryScreen extends ConsumerWidget {
                         onTap: () => context.go('/library/history'),
                       ),
                       const Divider(height: 1, indent: 42),
+                      if (ref.watch(downloadManagerProvider) != null) ...[
+                        LibraryCollectionLink(
+                          icon: Icons.download_for_offline_outlined,
+                          title: '已下载',
+                          subtitle: null,
+                          onTap: () => context.go('/library/downloads'),
+                        ),
+                        const Divider(height: 1, indent: 42),
+                      ],
                       const SizedBox(height: 28),
                       const KgSectionHeader(title: '我的歌单'),
                     ],

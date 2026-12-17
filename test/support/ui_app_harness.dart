@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/app_router.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
+import 'package:kgmusic/core/downloads/download_manager.dart';
 import 'package:kgmusic/core/cache/cache_policy.dart';
 import 'package:kgmusic/core/cache/music_repository.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
@@ -54,10 +55,13 @@ class UiAppHarness {
     bool reduceMotion = true,
     ThemeData? theme,
     Stream<LibraryPlaylistWindow>? playlistWindow,
+    DownloadManager? downloads,
     Widget Function(BuildContext, Widget)? builder,
   }) => ProviderScope(
     overrides: [
       audioHandlerProvider.overrideWithValue(handler),
+      if (downloads != null)
+        downloadManagerProvider.overrideWithValue(downloads),
       authControllerProvider.overrideWith((ref) => auth),
       appSettingsControllerProvider.overrideWith((ref) => settings),
       appLoggingControllerProvider.overrideWith((ref) => _UiLogging()),

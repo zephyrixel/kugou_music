@@ -11,6 +11,7 @@ import 'package:kgmusic/core/widgets/add_to_playlist_button.dart';
 import 'package:kgmusic/core/widgets/kg_motion.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_favorite_button.dart';
+import 'package:kgmusic/features/downloads/download_prompt.dart';
 import 'package:kgmusic/features/player/playback_progress_bar.dart';
 import 'package:kgmusic/features/player/player_pane.dart';
 import 'package:kgmusic/features/player/player_playback_controls.dart';
@@ -206,6 +207,13 @@ class PlayerTrackHeading extends ConsumerWidget {
             onSelected: (action) async {
               if (action == _SongAction.playlist) {
                 await showAddToPlaylist(context, ref, playable);
+              } else if (action == _SongAction.download) {
+                await showDownloadPrompt(
+                  context,
+                  ref,
+                  title: playable.title,
+                  songs: () async => [playable],
+                );
               } else {
                 try {
                   await handler.dislikeCurrent();
@@ -221,6 +229,12 @@ class PlayerTrackHeading extends ConsumerWidget {
                 label: '添加到歌单',
                 icon: Icons.playlist_add_rounded,
               ),
+              if (ref.read(downloadManagerProvider) != null)
+                const KgGlassMenuItem(
+                  value: _SongAction.download,
+                  label: '下载歌曲',
+                  icon: Icons.file_download_outlined,
+                ),
               if (handler.isRecommendationQueue)
                 const KgGlassMenuItem(
                   value: _SongAction.dislike,
@@ -236,4 +250,4 @@ class PlayerTrackHeading extends ConsumerWidget {
   }
 }
 
-enum _SongAction { playlist, dislike }
+enum _SongAction { playlist, download, dislike }

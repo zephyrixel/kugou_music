@@ -9,6 +9,8 @@ import 'package:flutter/widgets.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:kgmusic/core/cache/artwork_cache.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
+import 'package:kgmusic/core/downloads/download_manager.dart';
+import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/logging/app_log.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
@@ -34,6 +36,7 @@ class MusicAudioHandler extends BaseAudioHandler
     this.queueStore,
     this.queueSourceFactory,
     this.accountSession,
+    this.downloads,
     AudioPlayerPort? player,
     Future<void> Function()? configureSession,
     AudioQuality initialQuality = AudioQuality.standard,
@@ -87,6 +90,7 @@ class MusicAudioHandler extends BaseAudioHandler
 
   final PlayerSdk _sdk;
   final AccountSession? accountSession;
+  final DownloadManager? downloads;
   final Future<void> Function(Song) _recordPlayed;
   final AudioCache _audioCache;
   final PlaybackQueueStore? queueStore;
@@ -112,11 +116,11 @@ class MusicAudioHandler extends BaseAudioHandler
   PlaybackQualityState _qualityState;
   Duration? _previewEnd;
   bool _previewStopped = false;
-  CachedAudioHandle? _currentAudioHandle;
+  _PlaybackAudioHandle? _currentAudioHandle;
   Future<void> _commitTail = Future<void>.value();
   final _playbackEffects = <Future<void>>{};
   Future<void> _persistTail = Future<void>.value();
-  CachedAudioHandle? _advancingSource;
+  _PlaybackAudioHandle? _advancingSource;
   PlaybackQueueRequest? get _queueRequest => _queueController.request;
   PlaybackQueueState? _queueState;
   bool _loadingMore = false;
