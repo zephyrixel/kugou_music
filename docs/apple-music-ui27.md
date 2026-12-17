@@ -84,3 +84,11 @@ flutter test --enable-impeller --no-pub --dart-define=UI_REVIEW_LAYOUT=phone too
 - 旧实现松手会从位置维度直接删掉拖动加宽量，又让新路由重启已在运行的弹簧。现将手指定位和材质形变分别随连续进度计算，并保留接管偏移；松手时不重置胶囊宽度、起点或初始弹簧速度。触边只让轮廓沿原有玻璃的内侧贴合，不叠第二层背景模糊。保持“松手切页，光学回弹完成；取消不切页”的既有语义。
 - 纵向滚动只累计本次手势行程，方向反转可中断上一次收起；收起切换交互面时取消已失效的横拖。减少动效继续使用即时定位，不启动回弹；语义、键盘焦点和单一迷你播放器保持原职责。
 - 录制可复现：`UI_DOCK_HANDOFF=true` 配合 `UI_MOTION=true`、`UI_REQUIRE_REFRACTION=true` 运行 `tool/preview_ui_test.dart`，同一批离线数据拍点击、横拖松手/取消、滚动反向/收起/展开。没有获得能证明 Apple Music iOS 27.3 原生手势轨迹的录屏，不能宣称 1:1 或真机帧率。
+
+### 选中胶囊的独立透镜
+
+参考 [iOS 27 电话实录的按住和往返拖拽](https://github.com/shayann07/liquidglass/tree/main/review/atlas/ios-side-by-side-2026-10-20) 和 [Kyant Kotlin 实现（固定版本）](https://github.com/Kyant0/AndroidLiquidGlass/blob/28df770f7a7b4e5aec58b3a27e4e242c72739625/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/components/LiquidBottomTabs.kt#L231-L281)。两者都不是 Apple Music 27.3 的逐帧规格。原生录像可见浮起轮廓与被透镜改变的图标像素，没有证据要求触点局部凹陷。
+
+- 导航标签先绘制并单独保留纹理，选中胶囊在原底栏上对背景和标签分别折射。只在按住/回收时做局部放大、边缘折射与轻微色散，不增加一整屏模糊处理，也不复制可访问性树。保留标签纹理是为了避免主底栏已有背景滤镜时，Impeller 的第二层背景滤镜把原文字漏掉。
+- 静止胶囊不折射，按住时双轴浮起。相对手速受独立带阻尼的形变影响，按住不放来回换向时保持浮起高度，只改变水平宽度和偏移，速度分量跟随反向并回弹；停住只减弱速度分量，不消掉透镜。iOS 27 电话实录抽查轮廓未见明显压扁，不凭 Kotlin 示例加上。松手提交，系统取消不切页。
+- 不支持 ImageFilter.shader、用户降低透明度或需要高对比度时保留几何、颜色和触控，不强行启用折射。减少动效保留静态焦点和即时导航，不浮起、不回弹。用 `tool/tab_lens_optics_test.dart` 在完全同样的几何下开关着色器，比较实际字形亮区双向位移；实录模式可另设 `UI_DOCK_WIGGLE=true` 验证整个往返过程中不离手。

@@ -267,12 +267,54 @@ void main() {
             await record(25);
             await tester.tap(find.byTooltip('首页').hitTestable());
             await record(24);
+            if (const bool.fromEnvironment('UI_DOCK_WIGGLE')) {
+              final finger = await tester.startGesture(tab('首页'));
+              await record(9);
+              final raised = find.byKey(const ValueKey('tab-lens-refraction'));
+              if (requireRefraction) expect(raised, findsOneWidget);
+              var step = 0;
+              for (final (delta, count) in [
+                (14.0, 10),
+                (-16.0, 8),
+                (19.0, 8),
+                (-13.0, 10),
+              ]) {
+                for (var move = 0; move < count; move++) {
+                  await finger.moveBy(
+                    Offset(delta, 0),
+                    timeStamp: Duration(milliseconds: 144 + ++step * 16),
+                  );
+                  await record(1);
+                }
+              }
+              await record(12);
+              expect(
+                harness.router.routeInformationProvider.value.uri.path,
+                '/',
+              );
+              if (requireRefraction) expect(raised, findsOneWidget);
+              await finger.cancel();
+              await record(30);
+              expect(
+                harness.router.routeInformationProvider.value.uri.path,
+                '/',
+              );
+              expect(raised, findsNothing);
+              expect(tester.takeException(), isNull);
+              await tester.pumpWidget(const SizedBox.shrink());
+              await harness.dispose();
+              continue;
+            }
             for (final cancel in [false, true]) {
               final start = tab('首页');
               final end = tab('资料库');
               final drag = await tester.startGesture(start);
               for (var step = 1; step <= 14; step++) {
-                await drag.moveTo(Offset.lerp(start, end, step / 15)!);
+                final progress = Curves.easeInOut.transform(step / 15);
+                await drag.moveTo(
+                  Offset.lerp(start, end, progress)!,
+                  timeStamp: Duration(milliseconds: step * 16),
+                );
                 await record(1);
               }
               // Sample the last held frame, the release frame, and recovery.

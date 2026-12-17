@@ -258,7 +258,7 @@ void main() {
           final y = image.height ~/ 2;
           final pixels = [
             for (var x = 0; x < image.width; x++)
-              if (rgba.getUint8((y * image.width + x) * 4) > 128) x,
+              if (rgba.getUint8((y * image.width + x) * 4) > 32) x,
           ];
           return (
             width: pixels.last - pixels.first + 1,
@@ -301,6 +301,83 @@ void main() {
     await pickup.cancel();
     await tester.pumpAndSettle();
     expect(selected.value, 4);
+  });
+
+  testWidgets('holding across reversals lifts and reshapes the lens', (
+    tester,
+  ) async {
+    var selected = 0;
+    final reduce = ValueNotifier<bool>(false);
+    addTearDown(reduce.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<bool>(
+          valueListenable: reduce,
+          builder: (context, reduced, _) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+            child: Center(
+              child: SizedBox(
+                width: 340,
+                height: 60,
+                child: KgLiquidSelection(
+                  selectedIndex: 0,
+                  count: 5,
+                  fill: Colors.red,
+                  optics: false,
+                  onSelected: (value) => selected = value,
+                  child: const ColoredBox(color: Colors.black),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final face = find.byKey(const ValueKey('tab-lens-face'));
+    Rect lens() => tester.getRect(face);
+    final resting = lens();
+    final finger = await tester.startGesture(resting.center);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final raised = lens();
+    expect(raised.width, greaterThan(resting.width + 12));
+    expect(raised.top, lessThan(resting.top - 6));
+    expect(raised.bottom, greaterThan(resting.bottom + 6));
+
+    Future<void> move(int time, double dx) async {
+      await finger.moveBy(
+        Offset(dx, 0),
+        timeStamp: Duration(milliseconds: time),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    await move(116, 28);
+    await move(132, 26);
+    await move(148, 26);
+    await tester.pump(const Duration(milliseconds: 32));
+    final right = lens();
+    await move(196, -22);
+    await move(212, -20);
+    await move(228, -20);
+    await tester.pump(const Duration(milliseconds: 32));
+    final left = lens();
+    expect(left.center.dx, lessThan(right.center.dx - 40));
+    expect(right.width - left.width, greaterThan(4));
+    expect(right.height, closeTo(left.height, 0.001));
+    expect(selected, 0);
+    expect(find.byKey(const ValueKey('tab-lens-refraction')), findsNothing);
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(lens(), resting);
+
+    reduce.value = true;
+    await tester.pumpAndSettle();
+    final still = await tester.startGesture(resting.center);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(lens(), resting);
+    await still.cancel();
   });
 
   testWidgets(

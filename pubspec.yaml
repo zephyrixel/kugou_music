@@ -117,6 +117,7 @@ flutter:
   uses-material-design: true
   shaders:
     - shaders/liquid_glass.frag
+    - shaders/selection_lens.frag
 
   assets:
     - assets/branding/app_icon.png

@@ -18,6 +18,7 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   double _travel = 0;
+  final _tabLabels = GlobalKey();
 
   void _goBranch(int index) {
     PlaybackInsets.maybeOf(context)?.onMinimizeNavigation?.call(false);
@@ -70,6 +71,7 @@ class _AppShellState extends State<AppShell> {
         bottomNavigationBar: PlaybackInsets.keyboardVisibleOf(context)
             ? null
             : MusicTabBar(
+                labels: _tabLabels,
                 selectedIndex: widget.navigationShell.currentIndex,
                 density:
                     PlaybackInsets.maybeOf(context)?.navigationDensity ?? 0,
@@ -86,12 +88,14 @@ class _AppShellState extends State<AppShell> {
 class MusicTabBar extends StatelessWidget {
   const MusicTabBar({
     super.key,
+    required this.labels,
     required this.selectedIndex,
     required this.onDestinationSelected,
     this.density = 0,
     this.onExpand,
   });
 
+  final GlobalKey labels;
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
   final double density;
@@ -102,44 +106,37 @@ class MusicTabBar extends StatelessWidget {
     final colors = KgColors.of(context);
     final foreground = colors.textPrimary;
     final compactActive = density >= 0.54;
-    final content = KgLiquidSelection(
-      selectedIndex: selectedIndex,
-      count: MusicDestination.values.length,
-      active: !compactActive,
-      onSelected: onDestinationSelected,
-      fill: colors.selected,
-      child: Row(
-        children: [
-          for (final destination in MusicDestination.values)
-            Expanded(
-              child: Semantics(
-                label: destination.label,
-                button: true,
-                selected: selectedIndex == destination.index,
-                onTap: () => onDestinationSelected(destination.index),
-                child: Tooltip(
-                  message: destination.label,
+    final content = Row(
+      children: [
+        for (final destination in MusicDestination.values)
+          Expanded(
+            child: Semantics(
+              label: destination.label,
+              button: true,
+              selected: selectedIndex == destination.index,
+              onTap: () => onDestinationSelected(destination.index),
+              child: Tooltip(
+                message: destination.label,
+                excludeFromSemantics: true,
+                child: InkWell(
                   excludeFromSemantics: true,
-                  child: InkWell(
-                    excludeFromSemantics: true,
-                    customBorder: const StadiumBorder(),
-                    overlayColor: WidgetStatePropertyAll(colors.pressed),
-                    onTap: () => onDestinationSelected(destination.index),
-                    child: ExcludeSemantics(
-                      child: _TabLabel(
-                        destination: destination,
-                        selected: selectedIndex == destination.index,
-                        color: selectedIndex == destination.index
-                            ? colors.accent
-                            : foreground,
-                      ),
+                  customBorder: const StadiumBorder(),
+                  overlayColor: WidgetStatePropertyAll(colors.pressed),
+                  onTap: () => onDestinationSelected(destination.index),
+                  child: ExcludeSemantics(
+                    child: _TabLabel(
+                      destination: destination,
+                      selected: selectedIndex == destination.index,
+                      color: selectedIndex == destination.index
+                          ? colors.accent
+                          : foreground,
                     ),
                   ),
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
     return SafeArea(
       top: false,
@@ -181,46 +178,63 @@ class MusicTabBar extends StatelessWidget {
               child: SizedBox(
                 width: width,
                 height: KgNavigation.contentHeightOf(context) + 8,
-                child: KgGlass(
-                  role: KgGlassRole.dock,
-                  interactive: true,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      face(
-                        fullOpacity,
-                        !compactActive,
-                        OverflowBox(
-                          alignment: Alignment.centerLeft,
-                          minWidth: expanded,
-                          maxWidth: expanded,
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: FocusTraversalGroup(child: content),
-                          ),
-                        ),
-                      ),
-                      face(
-                        compactOpacity,
-                        compactActive,
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: SizedBox(
-                            width: KgNavigation.compactBarWidth,
-                            child: IconButton(
-                              tooltip: '展开导航',
-                              onPressed: onExpand,
-                              icon: Icon(
-                                MusicDestination
-                                    .values[selectedIndex]
-                                    .selectedIcon,
-                                color: colors.accent,
+                child: KgLiquidSelection(
+                  selectedIndex: selectedIndex,
+                  opticalSource: labels,
+                  count: MusicDestination.values.length,
+                  active: !compactActive,
+                  visibility: fullOpacity,
+                  trackWidth: expanded,
+                  inset: 4,
+                  optics:
+                      !MediaQuery.highContrastOf(context) &&
+                      !KgGlassSettings.solidOf(context),
+                  onSelected: onDestinationSelected,
+                  fill: colors.selected,
+                  child: KgGlass(
+                    role: KgGlassRole.dock,
+                    interactive: true,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        face(
+                          fullOpacity,
+                          !compactActive,
+                          OverflowBox(
+                            alignment: Alignment.centerLeft,
+                            minWidth: expanded,
+                            maxWidth: expanded,
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: RepaintBoundary(
+                                key: labels,
+                                child: FocusTraversalGroup(child: content),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                        face(
+                          compactOpacity,
+                          compactActive,
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: SizedBox(
+                              width: KgNavigation.compactBarWidth,
+                              child: IconButton(
+                                tooltip: '展开导航',
+                                onPressed: onExpand,
+                                icon: Icon(
+                                  MusicDestination
+                                      .values[selectedIndex]
+                                      .selectedIcon,
+                                  color: colors.accent,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
+import 'package:kgmusic/core/design_system/kg_tab_lens.dart';
 
 /// Keep pressure, illumination and recovery in one material response.
 /// Listening to pointers does not compete with the child's tap/drag actions.
@@ -183,7 +185,12 @@ class KgLiquidSelection extends StatefulWidget {
     required this.fill,
     required this.child,
     this.active = true,
-  });
+    this.optics = true,
+    this.opticalSource,
+    this.visibility = 1,
+    this.trackWidth,
+    this.inset = 0,
+  }) : assert(count > 0);
 
   final int selectedIndex;
   final int count;
@@ -191,6 +198,11 @@ class KgLiquidSelection extends StatefulWidget {
   final Color fill;
   final Widget child;
   final bool active;
+  final bool optics;
+  final GlobalKey? opticalSource;
+  final double visibility;
+  final double? trackWidth;
+  final double inset;
 
   @override
   State<KgLiquidSelection> createState() => _KgLiquidSelectionState();
@@ -203,11 +215,17 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
     vsync: this,
   );
   late final _lift = AnimationController.unbounded(vsync: this);
-  late final _paintChanges = Listenable.merge([_position, _lift]);
+  late final _flow = AnimationController.unbounded(vsync: this);
+  late final _paintChanges = Listenable.merge([_position, _lift, _flow]);
   int? _settlingTo;
   int? _primaryPointer;
   double? _grabOffset;
+  Duration? _lastMove;
   bool _reduced = false;
+  bool _captureQueued = false;
+  ui.Image? _labels;
+  Size _labelSize = Size.zero;
+  double? _capturedTrack;
 
   @override
   void didChangeDependencies() {
@@ -216,12 +234,22 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
     if (_reduced) {
       _position.value = widget.selectedIndex.toDouble();
       _lift.value = 0;
+      _flow.value = 0;
+    } else {
+      _captureLabels();
     }
   }
 
   @override
   void didUpdateWidget(covariant KgLiquidSelection oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.optics &&
+        (widget.optics != oldWidget.optics ||
+            widget.trackWidth != oldWidget.trackWidth ||
+            widget.active && !oldWidget.active ||
+            widget.selectedIndex != oldWidget.selectedIndex)) {
+      _captureLabels();
+    }
     if (!widget.active && oldWidget.active) {
       _primaryPointer = null;
       _grabOffset = null;
@@ -233,6 +261,58 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
       // not restart it and discard momentum on the next rebuild.
       _settle(widget.selectedIndex, _position.velocity);
     }
+  }
+
+  void _captureLabels() {
+    if (!widget.optics ||
+        _reduced ||
+        _captureQueued ||
+        widget.opticalSource == null ||
+        !ui.ImageFilter.isShaderFilterSupported) {
+      return;
+    }
+    _captureQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final boundary = widget.opticalSource?.currentContext?.findRenderObject();
+      final track = widget.trackWidth;
+      try {
+        if (boundary is! RenderRepaintBoundary ||
+            !boundary.hasSize ||
+            boundary.size.isEmpty ||
+            !widget.optics) {
+          return;
+        }
+        // A tab that is offstage while the dock is compact is not painted.
+        var painted = true;
+        assert(() {
+          painted = !boundary.debugNeedsPaint;
+          return true;
+        }());
+        if (!painted) return;
+        final size = boundary.size;
+        final image = await boundary.toImage(pixelRatio: 2);
+        if (!mounted || track != widget.trackWidth || !widget.optics) {
+          image.dispose();
+          return;
+        }
+        final previous = _labels;
+        setState(() {
+          _labels = image;
+          _labelSize = size;
+          _capturedTrack = track;
+        });
+        if (previous != null) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => previous.dispose(),
+          );
+        }
+      } catch (error) {
+        debugPrint('KGMusic: tab labels unavailable for refraction ($error)');
+      } finally {
+        _captureQueued = false;
+      }
+    });
   }
 
   void _settle(int target, [double velocity = 0]) {
@@ -258,6 +338,32 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
     }
   }
 
+  void _respondToDrag(DragUpdateDetails details, double slot) {
+    final stamp = details.sourceTimeStamp;
+    final previous = _lastMove;
+    _lastMove = stamp;
+    if (stamp == null || previous == null || stamp <= previous) return;
+    final seconds =
+        (stamp - previous).inMicroseconds / Duration.microsecondsPerSecond;
+    final speed = (details.delta.dx / (slot * seconds * 12)).clamp(-1.0, 1.0);
+    // A velocity impulse steers a separate elastic material response. Never
+    // replace its current value on direction changes or while the finger holds.
+    _flow.animateWith(
+      SpringSimulation(
+        SpringDescription.withDampingRatio(
+          mass: 1,
+          stiffness: 510,
+          ratio: 0.62,
+        ),
+        _flow.value,
+        0,
+        (speed - _flow.value) * 39,
+        tolerance: const Tolerance(distance: 0.001, velocity: 0.012),
+        snapToEnd: true,
+      ),
+    );
+  }
+
   void _cancelDrag() {
     if (_grabOffset == null) return;
     _grabOffset = null;
@@ -268,6 +374,8 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
   void dispose() {
     _position.dispose();
     _lift.dispose();
+    _flow.dispose();
+    _labels?.dispose();
     super.dispose();
   }
 
@@ -276,8 +384,14 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
     builder: (context, constraints) {
       final rtl = Directionality.of(context) == TextDirection.rtl;
       final width = constraints.maxWidth;
-      final slot = width / widget.count;
-      double indexAt(double dx) => (rtl ? width - dx : dx) / slot - 0.5;
+      final inset = widget.inset;
+      final trackWidth = math.max(
+        1.0,
+        (widget.trackWidth ?? width) - 2 * inset,
+      );
+      final slot = trackWidth / widget.count;
+      double indexAt(double dx) =>
+          (rtl ? trackWidth - (dx - inset) : dx - inset) / slot - 0.5;
       double bounded(double x) => x.clamp(0.0, widget.count - 1.0);
       double destination(double dx) => bounded(indexAt(dx) - _grabOffset!);
 
@@ -286,6 +400,7 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
           if (!widget.active || _primaryPointer != null) return;
           _primaryPointer = event.pointer;
           if (!_reduced) {
+            _captureLabels();
             _lift.animateTo(
               1,
               duration: const Duration(milliseconds: 85),
@@ -312,12 +427,14 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
             if (!widget.active) return;
             _position.stop();
             _settlingTo = null;
+            _lastMove = details.sourceTimeStamp;
             _grabOffset =
                 indexAt(details.localPosition.dx) - bounded(_position.value);
           },
           onHorizontalDragUpdate: (details) {
             if (_grabOffset != null && !_reduced) {
               _position.value = destination(details.localPosition.dx);
+              _respondToDrag(details, slot);
             }
           },
           onHorizontalDragEnd: (details) {
@@ -331,93 +448,66 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
           },
           onHorizontalDragCancel: _cancelDrag,
           child: Stack(
+            clipBehavior: Clip.none,
             fit: StackFit.expand,
             children: [
-              IgnorePointer(
-                child: CustomPaint(
-                  key: const ValueKey('glass-selection-paint'),
-                  painter: _SelectionLens(
-                    position: _position,
-                    lift: _lift,
-                    count: widget.count,
-                    fill: widget.fill,
-                    rtl: rtl,
-                    repaint: _paintChanges,
-                  ),
-                ),
-              ),
               widget.child,
+              AnimatedBuilder(
+                animation: _paintChanges,
+                builder: (context, _) {
+                  final visible = widget.visibility.clamp(0.0, 1.0);
+                  if (visible == 0 || width <= 2 * inset) {
+                    return const SizedBox.shrink();
+                  }
+                  final lift = _lift.value.clamp(0.0, 1.0) * visible;
+                  final flow = _flow.value.clamp(-0.65, 0.65) * lift;
+                  final x = bounded(_position.value);
+                  final center =
+                      inset + (rtl ? widget.count - x - 0.5 : x + 0.5) * slot;
+                  final height = math.max(
+                    0.0,
+                    constraints.maxHeight - 2 * inset,
+                  );
+                  final halfWidth = math.min(
+                    (width - 2 * inset) / 2 + 3 * lift,
+                    slot * (0.5 + 0.12 * lift + 0.13 * flow),
+                  );
+                  final wall = inset - 3 * lift;
+                  final lens = Rect.fromCenter(
+                    center: Offset(
+                      (center + 3 * flow).clamp(
+                        wall + halfWidth,
+                        width - wall - halfWidth,
+                      ),
+                      constraints.maxHeight / 2,
+                    ),
+                    width: 2 * halfWidth,
+                    height: height * (1 + 0.30 * lift),
+                  );
+                  return Positioned.fromRect(
+                    rect: lens,
+                    child: IgnorePointer(
+                      child: KgTabLens(
+                        key: const ValueKey('tab-lens-face'),
+                        lift: lift,
+                        fill: widget.fill.withValues(
+                          alpha: widget.fill.a * visible,
+                        ),
+                        optics: widget.optics,
+                        labels: widget.trackWidth == _capturedTrack
+                            ? _labels
+                            : null,
+                        labelSize: _labelSize,
+                        labelOrigin: lens.topLeft - Offset(inset, inset),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ],
           ),
         ),
       );
     },
   );
-}
-
-class _SelectionLens extends CustomPainter {
-  _SelectionLens({
-    required this.position,
-    required this.lift,
-    required this.count,
-    required this.fill,
-    required this.rtl,
-    required Listenable repaint,
-  }) : super(repaint: repaint);
-
-  final Animation<double> position;
-  final Animation<double> lift;
-  final int count;
-  final Color fill;
-  final bool rtl;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final unit = size.width / count;
-    final x = position.value.clamp(0.0, count - 1.0);
-    final energy = lift.value.clamp(0.0, 1.05);
-    final halfWidth = math.min(size.width / 2, unit * (0.5 + 0.12 * energy));
-    final naturalCenter = (rtl ? count - x - 0.5 : x + 0.5) * unit;
-    // Follow the outer wall at either edge without clipping an enlarged lens.
-    final center = Offset(
-      naturalCenter.clamp(halfWidth, size.width - halfWidth),
-      size.height / 2,
-    );
-    final rect = Rect.fromCenter(
-      center: center,
-      width: 2 * halfWidth,
-      height: size.height * (1 - 0.07 * energy),
-    );
-    final shape = RRect.fromRectAndRadius(
-      rect,
-      Radius.circular(rect.height / 2),
-    );
-    // The outer surface owns the backdrop; the lens contributes only a tint
-    // and rim to it, rather than filtering already-filtered glass.
-    canvas.drawRRect(
-      shape,
-      Paint()..color = fill.withValues(alpha: fill.a * (1 - 0.30 * energy)),
-    );
-    if (energy > 0) {
-      canvas.drawRRect(
-        shape.deflate(0.5),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..shader = ui.Gradient.linear(rect.topLeft, rect.bottomRight, [
-            Colors.white.withValues(alpha: 0.57 * energy),
-            Colors.white.withValues(alpha: 0.11 * energy),
-          ]),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_SelectionLens oldDelegate) =>
-      position != oldDelegate.position ||
-      lift != oldDelegate.lift ||
-      count != oldDelegate.count ||
-      fill != oldDelegate.fill ||
-      rtl != oldDelegate.rtl;
 }
