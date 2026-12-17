@@ -140,13 +140,19 @@ class MusicTabBar extends StatelessWidget {
     );
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(16, 0, 16, KgNavigation.bottomGap),
+      minimum: const EdgeInsets.fromLTRB(
+        KgNavigation.dockInset,
+        0,
+        KgNavigation.dockInset,
+        KgNavigation.bottomGap,
+      ),
       child: Padding(
         padding: const EdgeInsets.only(bottom: KgNavigation.bottomGap),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final expanded = constraints.maxWidth;
-            final width = expanded + (62 - expanded) * density;
+            final width =
+                expanded + (KgNavigation.compactBarWidth - expanded) * density;
             final compactOpacity = const Interval(
               0.32,
               0.84,
@@ -198,7 +204,7 @@ class MusicTabBar extends StatelessWidget {
                         Align(
                           alignment: Alignment.centerLeft,
                           child: SizedBox(
-                            width: 62,
+                            width: KgNavigation.compactBarWidth,
                             child: IconButton(
                               tooltip: '展开导航',
                               onPressed: onExpand,
@@ -241,7 +247,7 @@ class _TabLabel extends StatelessWidget {
     children: [
       Icon(
         selected ? destination.selectedIcon : destination.icon,
-        size: 23,
+        size: 22,
         color: color,
       ),
       const SizedBox(height: 2),

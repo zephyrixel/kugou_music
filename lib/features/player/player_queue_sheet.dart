@@ -96,10 +96,12 @@ class _QueueHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (inline && !history)
-          Row(
-            children: [
-              Expanded(
-                child: _QueueMode(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Wrap(
+              spacing: 8,
+              children: [
+                _QueueMode(
                   icon: Icons.shuffle_rounded,
                   tooltip: '随机播放',
                   selected: state.order == PlaybackOrder.shuffle,
@@ -109,10 +111,7 @@ class _QueueHeader extends StatelessWidget {
                         : PlaybackOrder.shuffle,
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _QueueMode(
+                _QueueMode(
                   icon: state.order == PlaybackOrder.repeatOne
                       ? Icons.repeat_one_rounded
                       : Icons.repeat_rounded,
@@ -130,8 +129,8 @@ class _QueueHeader extends StatelessWidget {
                     _ => PlaybackOrder.repeatAll,
                   }),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         Row(
           children: [
@@ -206,6 +205,10 @@ class _QueueMode extends StatelessWidget {
       style: IconButton.styleFrom(
         foregroundColor: selected ? colors.background : colors.textPrimary,
         backgroundColor: selected ? colors.textMuted : colors.borderSubtle,
+        minimumSize: const Size(72, 38),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.padded,
+        shape: const StadiumBorder(),
       ),
       onPressed: onTap,
       icon: Icon(icon, size: 20),

@@ -47,6 +47,7 @@ class _ConfirmationSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = KgColors.of(context);
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+    const radius = 30.0;
     final cancel = FilledButton.tonal(
       autofocus: true,
       onPressed: () => Navigator.pop(context, false),
@@ -65,14 +66,14 @@ class _ConfirmationSurface extends StatelessWidget {
     return Dialog(
       key: const ValueKey('kg-confirmation'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-      constraints: const BoxConstraints(maxWidth: 370, minWidth: 240),
+      constraints: const BoxConstraints(maxWidth: 320, minWidth: 240),
       backgroundColor: Colors.transparent,
       elevation: 0,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(29)),
+        borderRadius: BorderRadius.all(Radius.circular(radius)),
       ),
       child: KgGlass(
-        radius: 29,
+        radius: radius,
         role: KgGlassRole.menu,
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),

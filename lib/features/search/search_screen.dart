@@ -210,7 +210,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   constraints.maxHeight < KgBreakpoints.compactHeight);
           final colors = KgColors.of(context);
           const searchShape = OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(28)),
+            borderRadius: BorderRadius.all(Radius.circular(KgRadii.pill)),
             borderSide: BorderSide.none,
           );
           final search = TextField(
@@ -220,6 +220,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             textInputAction: TextInputAction.search,
             onSubmitted: _submit,
             decoration: InputDecoration(
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 10,
+              ),
+              prefixIconConstraints: const BoxConstraints.tightFor(
+                width: 40,
+                height: 48,
+              ),
+              suffixIconConstraints: const BoxConstraints(
+                minWidth: 48,
+                minHeight: 48,
+              ),
               hintText: _kind == SearchKind.songs ? '歌曲、歌手或专辑' : '搜索公开歌单',
               prefixIcon: const Icon(Icons.search_rounded, size: 21),
               fillColor: colors.surface,
@@ -233,7 +246,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               suffixIcon: KgStateTransition(
                 alignment: Alignment.center,
                 child: _controller.text.isEmpty
-                    ? const SizedBox(width: 48)
+                    ? const SizedBox(width: 48, height: 48)
                     : IconButton(
                         tooltip: '清空搜索',
                         onPressed: _clearSearch,

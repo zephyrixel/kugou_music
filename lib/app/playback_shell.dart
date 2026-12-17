@@ -52,7 +52,7 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
     super.dispose();
   }
 
-  double _playerHeight = 68;
+  double _playerHeight = KgNavigation.miniPlayerHeight;
   bool _measurementPending = false;
 
   bool get _hasNavigation => MusicDestination.values.any(
@@ -107,7 +107,13 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
                 final density = canMinimize
                     ? _navigationDensity.value.clamp(0.0, 1.0)
                     : 0.0;
-                final leading = 74 * density;
+                final leading = (KgNavigation.compactBarWidth + 12) * density;
+                final frameInset = wide ? 16.0 : KgNavigation.dockInset;
+                final playerLift = navigationHeight > 0
+                    ? navigationHeight +
+                          KgNavigation.barToPlayerGap -
+                          KgNavigation.bottomGap
+                    : 0.0;
                 return PlaybackInsets(
                   bottom: visible ? (_playerHeight + 12) * (1 - density) : 0,
                   keyboardVisible: keyboard,
@@ -127,7 +133,7 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
                         ? navigationSpace
                         : Padding(
                             padding: EdgeInsets.only(
-                              bottom: navigationHeight * (1 - density),
+                              bottom: playerLift * (1 - density),
                             ),
                             child: SizedBox(
                               width: math.min(
@@ -138,7 +144,7 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
                                       safeArea.horizontal -
                                       railWidth -
                                       leading -
-                                      32,
+                                      2 * frameInset,
                                 ),
                               ),
                               child:

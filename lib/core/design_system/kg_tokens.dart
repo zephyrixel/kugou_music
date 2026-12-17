@@ -12,7 +12,7 @@ abstract final class KgSpacing {
 }
 
 abstract final class KgRadii {
-  static const dockArtwork = 7.0;
+  static const dockArtwork = 6.0;
   static const small = 8.0;
   static const medium = 12.0;
   static const large = 20.0;
@@ -75,9 +75,13 @@ abstract final class KgBreakpoints {
 
 abstract final class KgNavigation {
   static const bottomGap = 6.0;
+  static const dockInset = 20.0;
+  static const barToPlayerGap = 9.0;
+  static const compactBarWidth = 62.0;
+  static const miniPlayerHeight = 48.0;
 
   static double contentHeightOf(BuildContext context) =>
-      49 + (MediaQuery.textScalerOf(context).scale(10) - 10).clamp(0, 14);
+      53 + (MediaQuery.textScalerOf(context).scale(10) - 10).clamp(0, 14);
 
   static double barHeightOf(BuildContext context) =>
       contentHeightOf(context) + 8 + bottomGap;

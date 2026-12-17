@@ -39,13 +39,15 @@ class MiniPlayer extends ConsumerWidget {
             children: [
               ExcludeSemantics(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 54),
+                  constraints: const BoxConstraints(
+                    minHeight: KgNavigation.miniPlayerHeight,
+                  ),
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
-                      12,
-                      6,
+                      16,
+                      4,
                       58 + 52 * nextVisibility,
-                      6,
+                      4,
                     ),
                     child: _MiniTrackInfo(item: item),
                   ),
@@ -148,7 +150,7 @@ class _MiniTrackInfo extends StatelessWidget {
             key: ValueKey(item.id),
             url: item.artUri?.toString(),
             cacheId: 'song:${item.id}',
-            size: 34,
+            size: 30,
             radius: KgRadii.dockArtwork,
           ),
         ),

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
@@ -103,7 +104,7 @@ class LibraryPlaylistPreview extends StatelessWidget {
             SizedBox(
               width: side,
               child: InkWell(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(KgRadii.small),
                 onTap: () => context.push(
                   '/playlist',
                   extra: PlaylistTarget.library(playlist),
@@ -114,12 +115,14 @@ class LibraryPlaylistPreview extends StatelessWidget {
                       url: playlist.artworkUrl,
                       cacheId: 'playlist:${playlist.localId}',
                       size: side,
-                      radius: 9,
+                      radius: KgRadii.small,
                     ),
                     const SizedBox(height: 6),
                     Text(
                       playlist.name,
-                      maxLines: 2,
+                      maxLines: MediaQuery.textScalerOf(context).scale(13) > 19
+                          ? 2
+                          : 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: style,
@@ -151,7 +154,7 @@ class LibraryCollectionLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
     horizontalTitleGap: 14,
-    minTileHeight: 54,
+    minTileHeight: 52,
     minLeadingWidth: 26,
     contentPadding: const EdgeInsets.symmetric(horizontal: 2),
     leading: Icon(icon, color: KgColors.of(context).textPrimary, size: 23),

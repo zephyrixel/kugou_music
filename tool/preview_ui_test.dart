@@ -409,6 +409,14 @@ void main() {
         await tapRevealed(find.byTooltip('播放队列'));
         await capture('inline-queue');
         expect(find.text('待播清单'), findsOneWidget);
+        final shuffle = find.byTooltip('随机播放');
+        final face = tester.getSize(shuffle);
+        final target = tester.getSize(
+          find.ancestor(of: shuffle, matching: find.byType(IconButton)),
+        );
+        expect(face.width, closeTo(72, 0.001));
+        expect(face.height, closeTo(38, 0.001));
+        expect(target.height, greaterThanOrEqualTo(48));
         harness.router.go('/library');
         await capture('library');
         await Scrollable.ensureVisible(

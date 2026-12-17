@@ -35,9 +35,24 @@ class KgChoiceTabs<T> extends StatelessWidget {
     );
     final radius = BorderRadius.circular(pill ? KgRadii.pill : KgRadii.small);
     final colors = KgColors.of(context);
+    // Compact silhouette, without cutting into the interactive row.
+    const trackInset = 7.0;
     final content = Stack(
       children: [
+        if (pill)
+          Positioned.fill(
+            top: trackInset,
+            bottom: trackInset,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: radius,
+              ),
+            ),
+          ),
         Positioned.fill(
+          top: pill ? trackInset : 0,
+          bottom: pill ? trackInset : 0,
           child: IgnorePointer(
             child: AnimatedAlign(
               alignment: alignment,
@@ -133,16 +148,6 @@ class KgChoiceTabs<T> extends StatelessWidget {
         ),
       ],
     );
-    return IntrinsicWidth(
-      child: pill
-          ? DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: radius,
-              ),
-              child: content,
-            )
-          : content,
-    );
+    return IntrinsicWidth(child: content);
   }
 }

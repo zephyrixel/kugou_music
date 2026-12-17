@@ -62,3 +62,17 @@ flutter test --enable-impeller --no-pub --dart-define=UI_REVIEW_LAYOUT=phone too
 1. 指定 iPhone 机型、iOS build、地区、Apple Music 账号、深浅主题、降低透明度和动态效果开关。用一致素材录制播放器更多、歌曲长按、音质选项、底栏拖动和取消。逐帧标记触点、边框、形变、文字进入、回收和恢复焦点，再判断视觉差异；不能用普通 Flutter 截图给出“一比一”结论。
 2. 在 Android 60/120Hz 实机分别跑 Impeller、模糊降级和不透明路径；录制栅格/界面耗时、掉帧、亮暗封面、前后台切换和内存，结合 TalkBack、系统返回、系统字体和真实媒体键验收。
 3. 在 Windows、Linux 真机核对桌面字体、窗口调整、鼠标右击和大字模式；仅构建成功不代表这些行为验收通过。
+
+## 组件几何校对
+
+只测图中手机显示区，不包含设备外框、箭头引线或背景。以下是截图渲染值，非 Apple 公布的 points：以约 445 px 的有效显示宽度为分母，投影到同一 390 dp 比较画布（系数约 0.876）；边缘抗锯齿、玻璃晕染和取点使结果存在约 ±2 dp 误差。官方指南发布于 iOS 27 路径，但这些图没有给出确切 iPhone 型号、显示缩放或 27.x 内部版本。分别保留各来源自己的区域/语言。
+
+| 参考与部件 | 图中尺寸（约）→ 390 dp 投影 | KG 的选择 |
+| --- | --- | --- |
+| [SG 播放器指南・浅色资料库/双胶囊](https://support.apple.com/en-sg/guide/iphone/iph676daac9b/27/ios/27)，[原图](https://ipcdn-web.apple.com/assets/v2/web/5eccc0d1-53d4-464d-ba63-1a84e4f4f0a6) | 底栏 400×70 px → 351×61；迷你条 400×55 px → 351×48；层间约 10 px → 9；迷你封面约 34 px → 30 | 390 dp 上两条对齐 20 dp 边距：350×61/48；9 dp 层间距；30 dp 封面。播放/下一首仍各 48 dp，双倍文字时可增高。 |
+| 同一资料库截图：封面、列间距、轻量导航行 | 封面约 125 px → 110、圆角约 9–10 px → 8；间距约 13 px → 11；导航行节奏约 59 px → 52 | 保留现有 3 列和 12 dp 间距；封面 8 dp 圆角、普通文字单行省略，大字至多两行；轻量行最低 52 dp，不伪造图中不存在于 KG 的分类。 |
+| [IE 搜索指南・浏览态/无键盘](https://support.apple.com/en-ie/guide/iphone/iph4b506b24d/27/ios/27)，[原图](https://ipcdn-web.apple.com/assets/v2/web/77e495e2-1727-4ec4-9021-a1908ec4fbb4) | 搜索框约 403×51 px → 353×45，胶囊形 | 350×48 dp；相对投影略高，保持输入与清空热区，留出系统字体放大空间。 |
+| [欧洲英文待播指南・深色队列](https://support.apple.com/en-euro/guide/iphone/ipha4521ef7d/27/ios/27)，[原图](https://ipcdn-web.apple.com/assets/v2/web/a170239d-be58-4a81-9c97-a044fc8b5e54) | 模式胶囊约 82×44 px → 72×39 | 支持的两项 72×38 dp 可见胶囊、8 dp 间距，保留至少 48 dp 点击高度；不加不起作用的 AutoPlay/AutoMix 占位。 |
+| KG 搜索范围、短确认、任务面板 | 以上 Apple Music 图未展示这三个与本应用等价的状态，不能量出精确半径或尺寸 | 分段范围保留 48 dp 点击行，普通文字可见轨道约 34 dp；确认框桌面/手机上限 320 dp、半径 30 dp 是本项目的收敛选择，不是 Apple 参数。任务面板保持键盘避让、等操作优先级与 28 dp 外圆角；缺乏同一面板截图，不作假精调。 |
+
+[Apple 按钮](https://developer.apple.com/design/human-interface-guidelines/buttons)、[无障碍](https://developer.apple.com/design/human-interface-guidelines/accessibility)、[提示框](https://developer.apple.com/design/human-interface-guidelines/alerts)和[面板](https://developer.apple.com/design/human-interface-guidelines/sheets)是通用指导，不是 Apple Music 的私有规格。没有把系统热区缩到可见轮廓，也没有声称 Flutter 的圆角/折射与原生连续曲线完全相同。

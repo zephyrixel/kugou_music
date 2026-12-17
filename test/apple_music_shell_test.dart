@@ -4,6 +4,7 @@ import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/models/song.dart';
+import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
 
@@ -34,6 +35,44 @@ void main() {
       expect(harness.handler.mediaItem.value, same(item));
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('compact chrome keeps aligned surfaces and full hit targets', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final harness = await UiAppHarness.create();
+    addTearDown(harness.dispose);
+    await tester.pumpWidget(harness.app());
+    await tester.pumpAndSettle();
+
+    final tabBar = find.byType(MusicTabBar);
+    final bar = tester.getRect(
+      find.descendant(of: tabBar, matching: find.byType(KgGlass)),
+    );
+    final mini = tester.getRect(find.byType(MiniPlayer));
+    expect(bar.size, const Size(350, 61));
+    expect(mini.width, closeTo(350, 0.001));
+    expect(mini.height, closeTo(48, 0.001));
+    expect(mini.left, closeTo(bar.left, 0.001));
+    expect(bar.top - mini.bottom, closeTo(9, 0.001));
+    expect(
+      tester.getSize(find.byTooltip('下一首')).shortestSide,
+      greaterThanOrEqualTo(48),
+    );
+
+    await tester.tap(find.descendant(of: tabBar, matching: find.text('搜索')));
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField);
+    final emptySize = tester.getSize(field);
+    expect(emptySize.height, closeTo(48, 0.001));
+    await tester.enterText(field, '海');
+    await tester.pumpAndSettle();
+    expect(tester.getSize(field), emptySize);
+    final scopes = find.byWidgetPredicate((w) => w is KgChoiceTabs);
+    expect(tester.getSize(scopes).height, greaterThanOrEqualTo(48));
+    expect(find.byTooltip('清空搜索').hitTestable(), findsOneWidget);
   });
 
   testWidgets('gesture can take over before the player entrance settles', (
