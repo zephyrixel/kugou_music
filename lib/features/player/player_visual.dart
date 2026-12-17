@@ -112,46 +112,84 @@ class _PlayerArtwork extends StatelessWidget {
       final canFill = immersive && item.artUri != null;
       final width = canFill ? constraints.maxWidth : edge;
       final height = canFill ? constraints.maxHeight : edge;
-      final cover = Hero(
+      Widget artwork(double radius) => SongArtwork(
+        key: ValueKey(item.id),
+        url: item.artUri?.toString(),
+        cacheId: 'song:${item.id}',
+        size: width,
+        displayHeight: height,
+        radius: radius,
+      );
+
+      final cover = AnimatedSwitcher(
+        duration: KgMotion.resolve(context, KgMotion.medium),
+        layoutBuilder: (child, previous) =>
+            Stack(fit: StackFit.passthrough, children: [...previous, ?child]),
+        child: artwork(canFill ? 0 : 15),
+      );
+      final routeProgress = canFill ? ModalRoute.of(context)?.animation : null;
+      final playerTheme = canFill ? Theme.of(context) : null;
+      final hero = Hero(
         tag: 'player-artwork:${item.id}',
         transitionOnUserGestures: true,
         createRectTween: (begin, end) =>
             MaterialRectCenterArcTween(begin: begin, end: end),
-        child: AnimatedSwitcher(
-          duration: KgMotion.resolve(context, KgMotion.medium),
-          layoutBuilder: (child, previous) =>
-              Stack(fit: StackFit.passthrough, children: [...previous, ?child]),
-          child: SongArtwork(
-            key: ValueKey(item.id),
-            url: item.artUri?.toString(),
-            cacheId: 'song:${item.id}',
-            size: width,
-            displayHeight: height,
-            radius: canFill ? 0 : 15,
-          ),
-        ),
+        flightShuttleBuilder: canFill
+            ? (context, animation, direction, from, to) {
+                // Read the player route, not an animation owned by one Hero
+                // flight. Flutter can divert that flight during a drag.
+                final progress = routeProgress ?? animation;
+                return Theme(
+                  data: playerTheme!,
+                  child: AnimatedBuilder(
+                    animation: progress,
+                    builder: (context, _) {
+                      final t = progress.value.clamp(0.0, 1.0);
+                      return _ArtworkEdgeFade(
+                        strength: t,
+                        child: artwork(KgRadii.dockArtwork * (1 - t)),
+                      );
+                    },
+                  ),
+                );
+              }
+            : null,
+        child: canFill ? _ArtworkEdgeFade(strength: 1, child: cover) : cover,
       );
-      if (canFill) {
-        return ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (rect) => const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.white, Colors.white, Colors.transparent],
-            stops: [0, 0.70, 1],
-          ).createShader(rect),
-          child: cover,
-        );
-      }
+      if (canFill) return hero;
       return Center(
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
             boxShadow: KgShadows.artwork,
           ),
-          child: cover,
+          child: hero,
         ),
       );
     },
+  );
+}
+
+class _ArtworkEdgeFade extends StatelessWidget {
+  const _ArtworkEdgeFade({required this.strength, required this.child});
+
+  final double strength;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+    key: const ValueKey('immersive-artwork-fade'),
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (rect) => LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        Colors.white,
+        Colors.white,
+        Colors.white.withValues(alpha: 1 - strength),
+      ],
+      stops: const [0, 0.70, 1],
+    ).createShader(rect),
+    child: child,
   );
 }

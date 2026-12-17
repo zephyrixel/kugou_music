@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
 
@@ -40,13 +41,29 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final harness = await UiAppHarness.create();
+    final harness = await UiAppHarness.create(
+      songs: [
+        Song(
+          id: 'artwork-fixture',
+          title: '封面过渡',
+          artist: '示例',
+          album: '示例',
+          artworkUrl: 'file:///missing-artwork-fixture.jpg',
+          durationSecs: 240,
+          hashes: AudioHashes(standard: 'artwork-fixture'),
+        ),
+      ],
+    );
     addTearDown(harness.dispose);
     await tester.pumpWidget(harness.app(reduceMotion: false));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mini-player-open')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 115));
+    final fade = find.byKey(const ValueKey('immersive-artwork-fade'));
+    // The overlay, not the hidden destination, must paint the fade midflight.
+    expect(fade, findsOneWidget);
+    expect(find.ancestor(of: fade, matching: find.byType(Hero)), findsNothing);
     final grab = find.byKey(const ValueKey('player-grabber'));
     final before = tester.getCenter(grab);
     final gesture = await tester.startGesture(before);
@@ -54,10 +71,20 @@ void main() {
     await gesture.moveBy(const Offset(0, 36));
     await tester.pump();
     expect(tester.getCenter(grab).dy, greaterThan(before.dy));
+    expect(fade, findsOneWidget);
+    expect(find.ancestor(of: fade, matching: find.byType(Hero)), findsNothing);
     await gesture.cancel();
     await tester.pumpAndSettle();
     expect(find.byType(PlayerScreen), findsOneWidget);
+    expect(
+      find.ancestor(of: fade, matching: find.byType(Hero)),
+      findsOneWidget,
+    );
     await tester.tap(find.byTooltip('收起播放器'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(fade, findsOneWidget);
+    expect(find.ancestor(of: fade, matching: find.byType(Hero)), findsNothing);
     await tester.pumpAndSettle();
     expect(find.byType(PlayerScreen), findsNothing);
     expect(tester.takeException(), isNull);

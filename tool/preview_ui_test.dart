@@ -260,6 +260,26 @@ void main() {
           await record(17);
           await tester.tap(open);
           await record(34);
+          if (const bool.fromEnvironment('UI_PLAYER_HANDOFF')) {
+            final grabber = find.byKey(const ValueKey('player-grabber'));
+            final cancelDrag = await tester.startGesture(
+              tester.getCenter(grabber),
+            );
+            for (var index = 0; index < 12; index++) {
+              await cancelDrag.moveBy(const Offset(0, 12));
+              await record(1);
+            }
+            await cancelDrag.cancel();
+            await record(34);
+            expect(find.byType(PlayerScreen), findsOneWidget);
+            await tester.tap(find.byTooltip('收起播放器'));
+            await record(34);
+            expect(find.byType(PlayerScreen), findsNothing);
+            expect(tester.takeException(), isNull);
+            await tester.pumpWidget(const SizedBox.shrink());
+            await harness.dispose();
+            continue;
+          }
           final more = find.byTooltip('更多播放操作');
           await tester.tap(more);
           await record(5);

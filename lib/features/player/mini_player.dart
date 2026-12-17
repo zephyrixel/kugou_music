@@ -149,7 +149,7 @@ class _MiniTrackInfo extends StatelessWidget {
             url: item.artUri?.toString(),
             cacheId: 'song:${item.id}',
             size: 34,
-            radius: 7,
+            radius: KgRadii.dockArtwork,
           ),
         ),
       ),
