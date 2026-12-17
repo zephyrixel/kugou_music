@@ -4556,6 +4556,1645 @@ class StoredPlaybackQueuesCompanion
   }
 }
 
+class $AudioDownloadsTable extends AudioDownloads
+    with TableInfo<$AudioDownloadsTable, AudioDownload> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AudioDownloadsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _ownerMeta = const VerificationMeta('owner');
+  @override
+  late final GeneratedColumn<int> owner = GeneratedColumn<int>(
+    'owner',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _songIdMeta = const VerificationMeta('songId');
+  @override
+  late final GeneratedColumn<String> songId = GeneratedColumn<String>(
+    'song_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _songDataMeta = const VerificationMeta(
+    'songData',
+  );
+  @override
+  late final GeneratedColumn<String> songData = GeneratedColumn<String>(
+    'song_data',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _requestedQualityMeta = const VerificationMeta(
+    'requestedQuality',
+  );
+  @override
+  late final GeneratedColumn<String> requestedQuality = GeneratedColumn<String>(
+    'requested_quality',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _allowLowerMeta = const VerificationMeta(
+    'allowLower',
+  );
+  @override
+  late final GeneratedColumn<bool> allowLower = GeneratedColumn<bool>(
+    'allow_lower',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("allow_lower" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _resourceVersionMeta = const VerificationMeta(
+    'resourceVersion',
+  );
+  @override
+  late final GeneratedColumn<String> resourceVersion = GeneratedColumn<String>(
+    'resource_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stateMeta = const VerificationMeta('state');
+  @override
+  late final GeneratedColumn<String> state = GeneratedColumn<String>(
+    'state',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actualQualityMeta = const VerificationMeta(
+    'actualQuality',
+  );
+  @override
+  late final GeneratedColumn<String> actualQuality = GeneratedColumn<String>(
+    'actual_quality',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _extensionNameMeta = const VerificationMeta(
+    'extensionName',
+  );
+  @override
+  late final GeneratedColumn<String> extensionName = GeneratedColumn<String>(
+    'extension_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _receivedBytesMeta = const VerificationMeta(
+    'receivedBytes',
+  );
+  @override
+  late final GeneratedColumn<int> receivedBytes = GeneratedColumn<int>(
+    'received_bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _totalBytesMeta = const VerificationMeta(
+    'totalBytes',
+  );
+  @override
+  late final GeneratedColumn<int> totalBytes = GeneratedColumn<int>(
+    'total_bytes',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _entityTagMeta = const VerificationMeta(
+    'entityTag',
+  );
+  @override
+  late final GeneratedColumn<String> entityTag = GeneratedColumn<String>(
+    'entity_tag',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceIdentityMeta = const VerificationMeta(
+    'sourceIdentity',
+  );
+  @override
+  late final GeneratedColumn<String> sourceIdentity = GeneratedColumn<String>(
+    'source_identity',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _digestMeta = const VerificationMeta('digest');
+  @override
+  late final GeneratedColumn<String> digest = GeneratedColumn<String>(
+    'digest',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _problemMeta = const VerificationMeta(
+    'problem',
+  );
+  @override
+  late final GeneratedColumn<String> problem = GeneratedColumn<String>(
+    'problem',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _priorityMeta = const VerificationMeta(
+    'priority',
+  );
+  @override
+  late final GeneratedColumn<int> priority = GeneratedColumn<int>(
+    'priority',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    owner,
+    songId,
+    songData,
+    requestedQuality,
+    allowLower,
+    resourceVersion,
+    state,
+    actualQuality,
+    extensionName,
+    receivedBytes,
+    totalBytes,
+    entityTag,
+    sourceIdentity,
+    digest,
+    problem,
+    priority,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'audio_downloads';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AudioDownload> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('owner')) {
+      context.handle(
+        _ownerMeta,
+        owner.isAcceptableOrUnknown(data['owner']!, _ownerMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerMeta);
+    }
+    if (data.containsKey('song_id')) {
+      context.handle(
+        _songIdMeta,
+        songId.isAcceptableOrUnknown(data['song_id']!, _songIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_songIdMeta);
+    }
+    if (data.containsKey('song_data')) {
+      context.handle(
+        _songDataMeta,
+        songData.isAcceptableOrUnknown(data['song_data']!, _songDataMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_songDataMeta);
+    }
+    if (data.containsKey('requested_quality')) {
+      context.handle(
+        _requestedQualityMeta,
+        requestedQuality.isAcceptableOrUnknown(
+          data['requested_quality']!,
+          _requestedQualityMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_requestedQualityMeta);
+    }
+    if (data.containsKey('allow_lower')) {
+      context.handle(
+        _allowLowerMeta,
+        allowLower.isAcceptableOrUnknown(data['allow_lower']!, _allowLowerMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_allowLowerMeta);
+    }
+    if (data.containsKey('resource_version')) {
+      context.handle(
+        _resourceVersionMeta,
+        resourceVersion.isAcceptableOrUnknown(
+          data['resource_version']!,
+          _resourceVersionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_resourceVersionMeta);
+    }
+    if (data.containsKey('state')) {
+      context.handle(
+        _stateMeta,
+        state.isAcceptableOrUnknown(data['state']!, _stateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stateMeta);
+    }
+    if (data.containsKey('actual_quality')) {
+      context.handle(
+        _actualQualityMeta,
+        actualQuality.isAcceptableOrUnknown(
+          data['actual_quality']!,
+          _actualQualityMeta,
+        ),
+      );
+    }
+    if (data.containsKey('extension_name')) {
+      context.handle(
+        _extensionNameMeta,
+        extensionName.isAcceptableOrUnknown(
+          data['extension_name']!,
+          _extensionNameMeta,
+        ),
+      );
+    }
+    if (data.containsKey('received_bytes')) {
+      context.handle(
+        _receivedBytesMeta,
+        receivedBytes.isAcceptableOrUnknown(
+          data['received_bytes']!,
+          _receivedBytesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_bytes')) {
+      context.handle(
+        _totalBytesMeta,
+        totalBytes.isAcceptableOrUnknown(data['total_bytes']!, _totalBytesMeta),
+      );
+    }
+    if (data.containsKey('entity_tag')) {
+      context.handle(
+        _entityTagMeta,
+        entityTag.isAcceptableOrUnknown(data['entity_tag']!, _entityTagMeta),
+      );
+    }
+    if (data.containsKey('source_identity')) {
+      context.handle(
+        _sourceIdentityMeta,
+        sourceIdentity.isAcceptableOrUnknown(
+          data['source_identity']!,
+          _sourceIdentityMeta,
+        ),
+      );
+    }
+    if (data.containsKey('digest')) {
+      context.handle(
+        _digestMeta,
+        digest.isAcceptableOrUnknown(data['digest']!, _digestMeta),
+      );
+    }
+    if (data.containsKey('problem')) {
+      context.handle(
+        _problemMeta,
+        problem.isAcceptableOrUnknown(data['problem']!, _problemMeta),
+      );
+    }
+    if (data.containsKey('priority')) {
+      context.handle(
+        _priorityMeta,
+        priority.isAcceptableOrUnknown(data['priority']!, _priorityMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {owner, songId, resourceVersion, requestedQuality, allowLower},
+  ];
+  @override
+  AudioDownload map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AudioDownload(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      owner: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}owner'],
+      )!,
+      songId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}song_id'],
+      )!,
+      songData: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}song_data'],
+      )!,
+      requestedQuality: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}requested_quality'],
+      )!,
+      allowLower: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}allow_lower'],
+      )!,
+      resourceVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}resource_version'],
+      )!,
+      state: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}state'],
+      )!,
+      actualQuality: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}actual_quality'],
+      ),
+      extensionName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}extension_name'],
+      ),
+      receivedBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}received_bytes'],
+      )!,
+      totalBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_bytes'],
+      ),
+      entityTag: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_tag'],
+      ),
+      sourceIdentity: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_identity'],
+      ),
+      digest: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}digest'],
+      ),
+      problem: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}problem'],
+      ),
+      priority: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}priority'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $AudioDownloadsTable createAlias(String alias) {
+    return $AudioDownloadsTable(attachedDatabase, alias);
+  }
+}
+
+class AudioDownload extends DataClass implements Insertable<AudioDownload> {
+  final int id;
+  final int owner;
+  final String songId;
+  final String songData;
+  final String requestedQuality;
+  final bool allowLower;
+  final String resourceVersion;
+  final String state;
+  final String? actualQuality;
+  final String? extensionName;
+  final int receivedBytes;
+  final int? totalBytes;
+  final String? entityTag;
+  final String? sourceIdentity;
+  final String? digest;
+  final String? problem;
+  final int priority;
+  final DateTime createdAt;
+  const AudioDownload({
+    required this.id,
+    required this.owner,
+    required this.songId,
+    required this.songData,
+    required this.requestedQuality,
+    required this.allowLower,
+    required this.resourceVersion,
+    required this.state,
+    this.actualQuality,
+    this.extensionName,
+    required this.receivedBytes,
+    this.totalBytes,
+    this.entityTag,
+    this.sourceIdentity,
+    this.digest,
+    this.problem,
+    required this.priority,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['owner'] = Variable<int>(owner);
+    map['song_id'] = Variable<String>(songId);
+    map['song_data'] = Variable<String>(songData);
+    map['requested_quality'] = Variable<String>(requestedQuality);
+    map['allow_lower'] = Variable<bool>(allowLower);
+    map['resource_version'] = Variable<String>(resourceVersion);
+    map['state'] = Variable<String>(state);
+    if (!nullToAbsent || actualQuality != null) {
+      map['actual_quality'] = Variable<String>(actualQuality);
+    }
+    if (!nullToAbsent || extensionName != null) {
+      map['extension_name'] = Variable<String>(extensionName);
+    }
+    map['received_bytes'] = Variable<int>(receivedBytes);
+    if (!nullToAbsent || totalBytes != null) {
+      map['total_bytes'] = Variable<int>(totalBytes);
+    }
+    if (!nullToAbsent || entityTag != null) {
+      map['entity_tag'] = Variable<String>(entityTag);
+    }
+    if (!nullToAbsent || sourceIdentity != null) {
+      map['source_identity'] = Variable<String>(sourceIdentity);
+    }
+    if (!nullToAbsent || digest != null) {
+      map['digest'] = Variable<String>(digest);
+    }
+    if (!nullToAbsent || problem != null) {
+      map['problem'] = Variable<String>(problem);
+    }
+    map['priority'] = Variable<int>(priority);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  AudioDownloadsCompanion toCompanion(bool nullToAbsent) {
+    return AudioDownloadsCompanion(
+      id: Value(id),
+      owner: Value(owner),
+      songId: Value(songId),
+      songData: Value(songData),
+      requestedQuality: Value(requestedQuality),
+      allowLower: Value(allowLower),
+      resourceVersion: Value(resourceVersion),
+      state: Value(state),
+      actualQuality: actualQuality == null && nullToAbsent
+          ? const Value.absent()
+          : Value(actualQuality),
+      extensionName: extensionName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(extensionName),
+      receivedBytes: Value(receivedBytes),
+      totalBytes: totalBytes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totalBytes),
+      entityTag: entityTag == null && nullToAbsent
+          ? const Value.absent()
+          : Value(entityTag),
+      sourceIdentity: sourceIdentity == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceIdentity),
+      digest: digest == null && nullToAbsent
+          ? const Value.absent()
+          : Value(digest),
+      problem: problem == null && nullToAbsent
+          ? const Value.absent()
+          : Value(problem),
+      priority: Value(priority),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory AudioDownload.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AudioDownload(
+      id: serializer.fromJson<int>(json['id']),
+      owner: serializer.fromJson<int>(json['owner']),
+      songId: serializer.fromJson<String>(json['songId']),
+      songData: serializer.fromJson<String>(json['songData']),
+      requestedQuality: serializer.fromJson<String>(json['requestedQuality']),
+      allowLower: serializer.fromJson<bool>(json['allowLower']),
+      resourceVersion: serializer.fromJson<String>(json['resourceVersion']),
+      state: serializer.fromJson<String>(json['state']),
+      actualQuality: serializer.fromJson<String?>(json['actualQuality']),
+      extensionName: serializer.fromJson<String?>(json['extensionName']),
+      receivedBytes: serializer.fromJson<int>(json['receivedBytes']),
+      totalBytes: serializer.fromJson<int?>(json['totalBytes']),
+      entityTag: serializer.fromJson<String?>(json['entityTag']),
+      sourceIdentity: serializer.fromJson<String?>(json['sourceIdentity']),
+      digest: serializer.fromJson<String?>(json['digest']),
+      problem: serializer.fromJson<String?>(json['problem']),
+      priority: serializer.fromJson<int>(json['priority']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'owner': serializer.toJson<int>(owner),
+      'songId': serializer.toJson<String>(songId),
+      'songData': serializer.toJson<String>(songData),
+      'requestedQuality': serializer.toJson<String>(requestedQuality),
+      'allowLower': serializer.toJson<bool>(allowLower),
+      'resourceVersion': serializer.toJson<String>(resourceVersion),
+      'state': serializer.toJson<String>(state),
+      'actualQuality': serializer.toJson<String?>(actualQuality),
+      'extensionName': serializer.toJson<String?>(extensionName),
+      'receivedBytes': serializer.toJson<int>(receivedBytes),
+      'totalBytes': serializer.toJson<int?>(totalBytes),
+      'entityTag': serializer.toJson<String?>(entityTag),
+      'sourceIdentity': serializer.toJson<String?>(sourceIdentity),
+      'digest': serializer.toJson<String?>(digest),
+      'problem': serializer.toJson<String?>(problem),
+      'priority': serializer.toJson<int>(priority),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  AudioDownload copyWith({
+    int? id,
+    int? owner,
+    String? songId,
+    String? songData,
+    String? requestedQuality,
+    bool? allowLower,
+    String? resourceVersion,
+    String? state,
+    Value<String?> actualQuality = const Value.absent(),
+    Value<String?> extensionName = const Value.absent(),
+    int? receivedBytes,
+    Value<int?> totalBytes = const Value.absent(),
+    Value<String?> entityTag = const Value.absent(),
+    Value<String?> sourceIdentity = const Value.absent(),
+    Value<String?> digest = const Value.absent(),
+    Value<String?> problem = const Value.absent(),
+    int? priority,
+    DateTime? createdAt,
+  }) => AudioDownload(
+    id: id ?? this.id,
+    owner: owner ?? this.owner,
+    songId: songId ?? this.songId,
+    songData: songData ?? this.songData,
+    requestedQuality: requestedQuality ?? this.requestedQuality,
+    allowLower: allowLower ?? this.allowLower,
+    resourceVersion: resourceVersion ?? this.resourceVersion,
+    state: state ?? this.state,
+    actualQuality: actualQuality.present
+        ? actualQuality.value
+        : this.actualQuality,
+    extensionName: extensionName.present
+        ? extensionName.value
+        : this.extensionName,
+    receivedBytes: receivedBytes ?? this.receivedBytes,
+    totalBytes: totalBytes.present ? totalBytes.value : this.totalBytes,
+    entityTag: entityTag.present ? entityTag.value : this.entityTag,
+    sourceIdentity: sourceIdentity.present
+        ? sourceIdentity.value
+        : this.sourceIdentity,
+    digest: digest.present ? digest.value : this.digest,
+    problem: problem.present ? problem.value : this.problem,
+    priority: priority ?? this.priority,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  AudioDownload copyWithCompanion(AudioDownloadsCompanion data) {
+    return AudioDownload(
+      id: data.id.present ? data.id.value : this.id,
+      owner: data.owner.present ? data.owner.value : this.owner,
+      songId: data.songId.present ? data.songId.value : this.songId,
+      songData: data.songData.present ? data.songData.value : this.songData,
+      requestedQuality: data.requestedQuality.present
+          ? data.requestedQuality.value
+          : this.requestedQuality,
+      allowLower: data.allowLower.present
+          ? data.allowLower.value
+          : this.allowLower,
+      resourceVersion: data.resourceVersion.present
+          ? data.resourceVersion.value
+          : this.resourceVersion,
+      state: data.state.present ? data.state.value : this.state,
+      actualQuality: data.actualQuality.present
+          ? data.actualQuality.value
+          : this.actualQuality,
+      extensionName: data.extensionName.present
+          ? data.extensionName.value
+          : this.extensionName,
+      receivedBytes: data.receivedBytes.present
+          ? data.receivedBytes.value
+          : this.receivedBytes,
+      totalBytes: data.totalBytes.present
+          ? data.totalBytes.value
+          : this.totalBytes,
+      entityTag: data.entityTag.present ? data.entityTag.value : this.entityTag,
+      sourceIdentity: data.sourceIdentity.present
+          ? data.sourceIdentity.value
+          : this.sourceIdentity,
+      digest: data.digest.present ? data.digest.value : this.digest,
+      problem: data.problem.present ? data.problem.value : this.problem,
+      priority: data.priority.present ? data.priority.value : this.priority,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AudioDownload(')
+          ..write('id: $id, ')
+          ..write('owner: $owner, ')
+          ..write('songId: $songId, ')
+          ..write('songData: $songData, ')
+          ..write('requestedQuality: $requestedQuality, ')
+          ..write('allowLower: $allowLower, ')
+          ..write('resourceVersion: $resourceVersion, ')
+          ..write('state: $state, ')
+          ..write('actualQuality: $actualQuality, ')
+          ..write('extensionName: $extensionName, ')
+          ..write('receivedBytes: $receivedBytes, ')
+          ..write('totalBytes: $totalBytes, ')
+          ..write('entityTag: $entityTag, ')
+          ..write('sourceIdentity: $sourceIdentity, ')
+          ..write('digest: $digest, ')
+          ..write('problem: $problem, ')
+          ..write('priority: $priority, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    owner,
+    songId,
+    songData,
+    requestedQuality,
+    allowLower,
+    resourceVersion,
+    state,
+    actualQuality,
+    extensionName,
+    receivedBytes,
+    totalBytes,
+    entityTag,
+    sourceIdentity,
+    digest,
+    problem,
+    priority,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AudioDownload &&
+          other.id == this.id &&
+          other.owner == this.owner &&
+          other.songId == this.songId &&
+          other.songData == this.songData &&
+          other.requestedQuality == this.requestedQuality &&
+          other.allowLower == this.allowLower &&
+          other.resourceVersion == this.resourceVersion &&
+          other.state == this.state &&
+          other.actualQuality == this.actualQuality &&
+          other.extensionName == this.extensionName &&
+          other.receivedBytes == this.receivedBytes &&
+          other.totalBytes == this.totalBytes &&
+          other.entityTag == this.entityTag &&
+          other.sourceIdentity == this.sourceIdentity &&
+          other.digest == this.digest &&
+          other.problem == this.problem &&
+          other.priority == this.priority &&
+          other.createdAt == this.createdAt);
+}
+
+class AudioDownloadsCompanion extends UpdateCompanion<AudioDownload> {
+  final Value<int> id;
+  final Value<int> owner;
+  final Value<String> songId;
+  final Value<String> songData;
+  final Value<String> requestedQuality;
+  final Value<bool> allowLower;
+  final Value<String> resourceVersion;
+  final Value<String> state;
+  final Value<String?> actualQuality;
+  final Value<String?> extensionName;
+  final Value<int> receivedBytes;
+  final Value<int?> totalBytes;
+  final Value<String?> entityTag;
+  final Value<String?> sourceIdentity;
+  final Value<String?> digest;
+  final Value<String?> problem;
+  final Value<int> priority;
+  final Value<DateTime> createdAt;
+  const AudioDownloadsCompanion({
+    this.id = const Value.absent(),
+    this.owner = const Value.absent(),
+    this.songId = const Value.absent(),
+    this.songData = const Value.absent(),
+    this.requestedQuality = const Value.absent(),
+    this.allowLower = const Value.absent(),
+    this.resourceVersion = const Value.absent(),
+    this.state = const Value.absent(),
+    this.actualQuality = const Value.absent(),
+    this.extensionName = const Value.absent(),
+    this.receivedBytes = const Value.absent(),
+    this.totalBytes = const Value.absent(),
+    this.entityTag = const Value.absent(),
+    this.sourceIdentity = const Value.absent(),
+    this.digest = const Value.absent(),
+    this.problem = const Value.absent(),
+    this.priority = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  AudioDownloadsCompanion.insert({
+    this.id = const Value.absent(),
+    required int owner,
+    required String songId,
+    required String songData,
+    required String requestedQuality,
+    required bool allowLower,
+    required String resourceVersion,
+    required String state,
+    this.actualQuality = const Value.absent(),
+    this.extensionName = const Value.absent(),
+    this.receivedBytes = const Value.absent(),
+    this.totalBytes = const Value.absent(),
+    this.entityTag = const Value.absent(),
+    this.sourceIdentity = const Value.absent(),
+    this.digest = const Value.absent(),
+    this.problem = const Value.absent(),
+    this.priority = const Value.absent(),
+    required DateTime createdAt,
+  }) : owner = Value(owner),
+       songId = Value(songId),
+       songData = Value(songData),
+       requestedQuality = Value(requestedQuality),
+       allowLower = Value(allowLower),
+       resourceVersion = Value(resourceVersion),
+       state = Value(state),
+       createdAt = Value(createdAt);
+  static Insertable<AudioDownload> custom({
+    Expression<int>? id,
+    Expression<int>? owner,
+    Expression<String>? songId,
+    Expression<String>? songData,
+    Expression<String>? requestedQuality,
+    Expression<bool>? allowLower,
+    Expression<String>? resourceVersion,
+    Expression<String>? state,
+    Expression<String>? actualQuality,
+    Expression<String>? extensionName,
+    Expression<int>? receivedBytes,
+    Expression<int>? totalBytes,
+    Expression<String>? entityTag,
+    Expression<String>? sourceIdentity,
+    Expression<String>? digest,
+    Expression<String>? problem,
+    Expression<int>? priority,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (owner != null) 'owner': owner,
+      if (songId != null) 'song_id': songId,
+      if (songData != null) 'song_data': songData,
+      if (requestedQuality != null) 'requested_quality': requestedQuality,
+      if (allowLower != null) 'allow_lower': allowLower,
+      if (resourceVersion != null) 'resource_version': resourceVersion,
+      if (state != null) 'state': state,
+      if (actualQuality != null) 'actual_quality': actualQuality,
+      if (extensionName != null) 'extension_name': extensionName,
+      if (receivedBytes != null) 'received_bytes': receivedBytes,
+      if (totalBytes != null) 'total_bytes': totalBytes,
+      if (entityTag != null) 'entity_tag': entityTag,
+      if (sourceIdentity != null) 'source_identity': sourceIdentity,
+      if (digest != null) 'digest': digest,
+      if (problem != null) 'problem': problem,
+      if (priority != null) 'priority': priority,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  AudioDownloadsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? owner,
+    Value<String>? songId,
+    Value<String>? songData,
+    Value<String>? requestedQuality,
+    Value<bool>? allowLower,
+    Value<String>? resourceVersion,
+    Value<String>? state,
+    Value<String?>? actualQuality,
+    Value<String?>? extensionName,
+    Value<int>? receivedBytes,
+    Value<int?>? totalBytes,
+    Value<String?>? entityTag,
+    Value<String?>? sourceIdentity,
+    Value<String?>? digest,
+    Value<String?>? problem,
+    Value<int>? priority,
+    Value<DateTime>? createdAt,
+  }) {
+    return AudioDownloadsCompanion(
+      id: id ?? this.id,
+      owner: owner ?? this.owner,
+      songId: songId ?? this.songId,
+      songData: songData ?? this.songData,
+      requestedQuality: requestedQuality ?? this.requestedQuality,
+      allowLower: allowLower ?? this.allowLower,
+      resourceVersion: resourceVersion ?? this.resourceVersion,
+      state: state ?? this.state,
+      actualQuality: actualQuality ?? this.actualQuality,
+      extensionName: extensionName ?? this.extensionName,
+      receivedBytes: receivedBytes ?? this.receivedBytes,
+      totalBytes: totalBytes ?? this.totalBytes,
+      entityTag: entityTag ?? this.entityTag,
+      sourceIdentity: sourceIdentity ?? this.sourceIdentity,
+      digest: digest ?? this.digest,
+      problem: problem ?? this.problem,
+      priority: priority ?? this.priority,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (owner.present) {
+      map['owner'] = Variable<int>(owner.value);
+    }
+    if (songId.present) {
+      map['song_id'] = Variable<String>(songId.value);
+    }
+    if (songData.present) {
+      map['song_data'] = Variable<String>(songData.value);
+    }
+    if (requestedQuality.present) {
+      map['requested_quality'] = Variable<String>(requestedQuality.value);
+    }
+    if (allowLower.present) {
+      map['allow_lower'] = Variable<bool>(allowLower.value);
+    }
+    if (resourceVersion.present) {
+      map['resource_version'] = Variable<String>(resourceVersion.value);
+    }
+    if (state.present) {
+      map['state'] = Variable<String>(state.value);
+    }
+    if (actualQuality.present) {
+      map['actual_quality'] = Variable<String>(actualQuality.value);
+    }
+    if (extensionName.present) {
+      map['extension_name'] = Variable<String>(extensionName.value);
+    }
+    if (receivedBytes.present) {
+      map['received_bytes'] = Variable<int>(receivedBytes.value);
+    }
+    if (totalBytes.present) {
+      map['total_bytes'] = Variable<int>(totalBytes.value);
+    }
+    if (entityTag.present) {
+      map['entity_tag'] = Variable<String>(entityTag.value);
+    }
+    if (sourceIdentity.present) {
+      map['source_identity'] = Variable<String>(sourceIdentity.value);
+    }
+    if (digest.present) {
+      map['digest'] = Variable<String>(digest.value);
+    }
+    if (problem.present) {
+      map['problem'] = Variable<String>(problem.value);
+    }
+    if (priority.present) {
+      map['priority'] = Variable<int>(priority.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AudioDownloadsCompanion(')
+          ..write('id: $id, ')
+          ..write('owner: $owner, ')
+          ..write('songId: $songId, ')
+          ..write('songData: $songData, ')
+          ..write('requestedQuality: $requestedQuality, ')
+          ..write('allowLower: $allowLower, ')
+          ..write('resourceVersion: $resourceVersion, ')
+          ..write('state: $state, ')
+          ..write('actualQuality: $actualQuality, ')
+          ..write('extensionName: $extensionName, ')
+          ..write('receivedBytes: $receivedBytes, ')
+          ..write('totalBytes: $totalBytes, ')
+          ..write('entityTag: $entityTag, ')
+          ..write('sourceIdentity: $sourceIdentity, ')
+          ..write('digest: $digest, ')
+          ..write('problem: $problem, ')
+          ..write('priority: $priority, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $DownloadGroupsTable extends DownloadGroups
+    with TableInfo<$DownloadGroupsTable, DownloadGroup> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DownloadGroupsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _ownerMeta = const VerificationMeta('owner');
+  @override
+  late final GeneratedColumn<int> owner = GeneratedColumn<int>(
+    'owner',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pausedMeta = const VerificationMeta('paused');
+  @override
+  late final GeneratedColumn<bool> paused = GeneratedColumn<bool>(
+    'paused',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("paused" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, owner, title, paused, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'download_groups';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DownloadGroup> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('owner')) {
+      context.handle(
+        _ownerMeta,
+        owner.isAcceptableOrUnknown(data['owner']!, _ownerMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ownerMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('paused')) {
+      context.handle(
+        _pausedMeta,
+        paused.isAcceptableOrUnknown(data['paused']!, _pausedMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  DownloadGroup map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DownloadGroup(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      owner: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}owner'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      paused: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}paused'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $DownloadGroupsTable createAlias(String alias) {
+    return $DownloadGroupsTable(attachedDatabase, alias);
+  }
+}
+
+class DownloadGroup extends DataClass implements Insertable<DownloadGroup> {
+  final int id;
+  final int owner;
+  final String title;
+  final bool paused;
+  final DateTime createdAt;
+  const DownloadGroup({
+    required this.id,
+    required this.owner,
+    required this.title,
+    required this.paused,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['owner'] = Variable<int>(owner);
+    map['title'] = Variable<String>(title);
+    map['paused'] = Variable<bool>(paused);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  DownloadGroupsCompanion toCompanion(bool nullToAbsent) {
+    return DownloadGroupsCompanion(
+      id: Value(id),
+      owner: Value(owner),
+      title: Value(title),
+      paused: Value(paused),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory DownloadGroup.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DownloadGroup(
+      id: serializer.fromJson<int>(json['id']),
+      owner: serializer.fromJson<int>(json['owner']),
+      title: serializer.fromJson<String>(json['title']),
+      paused: serializer.fromJson<bool>(json['paused']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'owner': serializer.toJson<int>(owner),
+      'title': serializer.toJson<String>(title),
+      'paused': serializer.toJson<bool>(paused),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  DownloadGroup copyWith({
+    int? id,
+    int? owner,
+    String? title,
+    bool? paused,
+    DateTime? createdAt,
+  }) => DownloadGroup(
+    id: id ?? this.id,
+    owner: owner ?? this.owner,
+    title: title ?? this.title,
+    paused: paused ?? this.paused,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  DownloadGroup copyWithCompanion(DownloadGroupsCompanion data) {
+    return DownloadGroup(
+      id: data.id.present ? data.id.value : this.id,
+      owner: data.owner.present ? data.owner.value : this.owner,
+      title: data.title.present ? data.title.value : this.title,
+      paused: data.paused.present ? data.paused.value : this.paused,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DownloadGroup(')
+          ..write('id: $id, ')
+          ..write('owner: $owner, ')
+          ..write('title: $title, ')
+          ..write('paused: $paused, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, owner, title, paused, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DownloadGroup &&
+          other.id == this.id &&
+          other.owner == this.owner &&
+          other.title == this.title &&
+          other.paused == this.paused &&
+          other.createdAt == this.createdAt);
+}
+
+class DownloadGroupsCompanion extends UpdateCompanion<DownloadGroup> {
+  final Value<int> id;
+  final Value<int> owner;
+  final Value<String> title;
+  final Value<bool> paused;
+  final Value<DateTime> createdAt;
+  const DownloadGroupsCompanion({
+    this.id = const Value.absent(),
+    this.owner = const Value.absent(),
+    this.title = const Value.absent(),
+    this.paused = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  DownloadGroupsCompanion.insert({
+    this.id = const Value.absent(),
+    required int owner,
+    required String title,
+    this.paused = const Value.absent(),
+    required DateTime createdAt,
+  }) : owner = Value(owner),
+       title = Value(title),
+       createdAt = Value(createdAt);
+  static Insertable<DownloadGroup> custom({
+    Expression<int>? id,
+    Expression<int>? owner,
+    Expression<String>? title,
+    Expression<bool>? paused,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (owner != null) 'owner': owner,
+      if (title != null) 'title': title,
+      if (paused != null) 'paused': paused,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  DownloadGroupsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? owner,
+    Value<String>? title,
+    Value<bool>? paused,
+    Value<DateTime>? createdAt,
+  }) {
+    return DownloadGroupsCompanion(
+      id: id ?? this.id,
+      owner: owner ?? this.owner,
+      title: title ?? this.title,
+      paused: paused ?? this.paused,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (owner.present) {
+      map['owner'] = Variable<int>(owner.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (paused.present) {
+      map['paused'] = Variable<bool>(paused.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DownloadGroupsCompanion(')
+          ..write('id: $id, ')
+          ..write('owner: $owner, ')
+          ..write('title: $title, ')
+          ..write('paused: $paused, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $DownloadMembersTable extends DownloadMembers
+    with TableInfo<$DownloadMembersTable, DownloadMember> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DownloadMembersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _groupIdMeta = const VerificationMeta(
+    'groupId',
+  );
+  @override
+  late final GeneratedColumn<int> groupId = GeneratedColumn<int>(
+    'group_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES download_groups (id)',
+    ),
+  );
+  static const VerificationMeta _downloadIdMeta = const VerificationMeta(
+    'downloadId',
+  );
+  @override
+  late final GeneratedColumn<int> downloadId = GeneratedColumn<int>(
+    'download_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES audio_downloads (id)',
+    ),
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [groupId, downloadId, position];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'download_members';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DownloadMember> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('group_id')) {
+      context.handle(
+        _groupIdMeta,
+        groupId.isAcceptableOrUnknown(data['group_id']!, _groupIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_groupIdMeta);
+    }
+    if (data.containsKey('download_id')) {
+      context.handle(
+        _downloadIdMeta,
+        downloadId.isAcceptableOrUnknown(data['download_id']!, _downloadIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_downloadIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {groupId, downloadId};
+  @override
+  DownloadMember map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DownloadMember(
+      groupId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}group_id'],
+      )!,
+      downloadId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}download_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+    );
+  }
+
+  @override
+  $DownloadMembersTable createAlias(String alias) {
+    return $DownloadMembersTable(attachedDatabase, alias);
+  }
+}
+
+class DownloadMember extends DataClass implements Insertable<DownloadMember> {
+  final int groupId;
+  final int downloadId;
+  final int position;
+  const DownloadMember({
+    required this.groupId,
+    required this.downloadId,
+    required this.position,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['group_id'] = Variable<int>(groupId);
+    map['download_id'] = Variable<int>(downloadId);
+    map['position'] = Variable<int>(position);
+    return map;
+  }
+
+  DownloadMembersCompanion toCompanion(bool nullToAbsent) {
+    return DownloadMembersCompanion(
+      groupId: Value(groupId),
+      downloadId: Value(downloadId),
+      position: Value(position),
+    );
+  }
+
+  factory DownloadMember.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DownloadMember(
+      groupId: serializer.fromJson<int>(json['groupId']),
+      downloadId: serializer.fromJson<int>(json['downloadId']),
+      position: serializer.fromJson<int>(json['position']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'groupId': serializer.toJson<int>(groupId),
+      'downloadId': serializer.toJson<int>(downloadId),
+      'position': serializer.toJson<int>(position),
+    };
+  }
+
+  DownloadMember copyWith({int? groupId, int? downloadId, int? position}) =>
+      DownloadMember(
+        groupId: groupId ?? this.groupId,
+        downloadId: downloadId ?? this.downloadId,
+        position: position ?? this.position,
+      );
+  DownloadMember copyWithCompanion(DownloadMembersCompanion data) {
+    return DownloadMember(
+      groupId: data.groupId.present ? data.groupId.value : this.groupId,
+      downloadId: data.downloadId.present
+          ? data.downloadId.value
+          : this.downloadId,
+      position: data.position.present ? data.position.value : this.position,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DownloadMember(')
+          ..write('groupId: $groupId, ')
+          ..write('downloadId: $downloadId, ')
+          ..write('position: $position')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(groupId, downloadId, position);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DownloadMember &&
+          other.groupId == this.groupId &&
+          other.downloadId == this.downloadId &&
+          other.position == this.position);
+}
+
+class DownloadMembersCompanion extends UpdateCompanion<DownloadMember> {
+  final Value<int> groupId;
+  final Value<int> downloadId;
+  final Value<int> position;
+  final Value<int> rowid;
+  const DownloadMembersCompanion({
+    this.groupId = const Value.absent(),
+    this.downloadId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DownloadMembersCompanion.insert({
+    required int groupId,
+    required int downloadId,
+    required int position,
+    this.rowid = const Value.absent(),
+  }) : groupId = Value(groupId),
+       downloadId = Value(downloadId),
+       position = Value(position);
+  static Insertable<DownloadMember> custom({
+    Expression<int>? groupId,
+    Expression<int>? downloadId,
+    Expression<int>? position,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (groupId != null) 'group_id': groupId,
+      if (downloadId != null) 'download_id': downloadId,
+      if (position != null) 'position': position,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DownloadMembersCompanion copyWith({
+    Value<int>? groupId,
+    Value<int>? downloadId,
+    Value<int>? position,
+    Value<int>? rowid,
+  }) {
+    return DownloadMembersCompanion(
+      groupId: groupId ?? this.groupId,
+      downloadId: downloadId ?? this.downloadId,
+      position: position ?? this.position,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (groupId.present) {
+      map['group_id'] = Variable<int>(groupId.value);
+    }
+    if (downloadId.present) {
+      map['download_id'] = Variable<int>(downloadId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DownloadMembersCompanion(')
+          ..write('groupId: $groupId, ')
+          ..write('downloadId: $downloadId, ')
+          ..write('position: $position, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4576,6 +6215,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $StoredPlaybackQueuesTable storedPlaybackQueues =
       $StoredPlaybackQueuesTable(this);
+  late final $AudioDownloadsTable audioDownloads = $AudioDownloadsTable(this);
+  late final $DownloadGroupsTable downloadGroups = $DownloadGroupsTable(this);
+  late final $DownloadMembersTable downloadMembers = $DownloadMembersTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4589,6 +6233,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     recommendationSyncStates,
     cachedResponses,
     storedPlaybackQueues,
+    audioDownloads,
+    downloadGroups,
+    downloadMembers,
   ];
 }
 
@@ -6899,6 +8546,1257 @@ typedef $$StoredPlaybackQueuesTableProcessedTableManager =
       StoredPlaybackQueue,
       PrefetchHooks Function()
     >;
+typedef $$AudioDownloadsTableCreateCompanionBuilder =
+    AudioDownloadsCompanion Function({
+      Value<int> id,
+      required int owner,
+      required String songId,
+      required String songData,
+      required String requestedQuality,
+      required bool allowLower,
+      required String resourceVersion,
+      required String state,
+      Value<String?> actualQuality,
+      Value<String?> extensionName,
+      Value<int> receivedBytes,
+      Value<int?> totalBytes,
+      Value<String?> entityTag,
+      Value<String?> sourceIdentity,
+      Value<String?> digest,
+      Value<String?> problem,
+      Value<int> priority,
+      required DateTime createdAt,
+    });
+typedef $$AudioDownloadsTableUpdateCompanionBuilder =
+    AudioDownloadsCompanion Function({
+      Value<int> id,
+      Value<int> owner,
+      Value<String> songId,
+      Value<String> songData,
+      Value<String> requestedQuality,
+      Value<bool> allowLower,
+      Value<String> resourceVersion,
+      Value<String> state,
+      Value<String?> actualQuality,
+      Value<String?> extensionName,
+      Value<int> receivedBytes,
+      Value<int?> totalBytes,
+      Value<String?> entityTag,
+      Value<String?> sourceIdentity,
+      Value<String?> digest,
+      Value<String?> problem,
+      Value<int> priority,
+      Value<DateTime> createdAt,
+    });
+
+final class $$AudioDownloadsTableReferences
+    extends BaseReferences<_$AppDatabase, $AudioDownloadsTable, AudioDownload> {
+  $$AudioDownloadsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<$DownloadMembersTable, List<DownloadMember>>
+  _downloadMembersRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.downloadMembers,
+    aliasName: 'audio_downloads__id__download_members__download_id',
+  );
+
+  $$DownloadMembersTableProcessedTableManager get downloadMembersRefs {
+    final manager = $$DownloadMembersTableTableManager(
+      $_db,
+      $_db.downloadMembers,
+    ).filter((f) => f.downloadId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _downloadMembersRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$AudioDownloadsTableFilterComposer
+    extends Composer<_$AppDatabase, $AudioDownloadsTable> {
+  $$AudioDownloadsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get owner => $composableBuilder(
+    column: $table.owner,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get songId => $composableBuilder(
+    column: $table.songId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get songData => $composableBuilder(
+    column: $table.songData,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get requestedQuality => $composableBuilder(
+    column: $table.requestedQuality,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get allowLower => $composableBuilder(
+    column: $table.allowLower,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get resourceVersion => $composableBuilder(
+    column: $table.resourceVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get actualQuality => $composableBuilder(
+    column: $table.actualQuality,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get extensionName => $composableBuilder(
+    column: $table.extensionName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get receivedBytes => $composableBuilder(
+    column: $table.receivedBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalBytes => $composableBuilder(
+    column: $table.totalBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entityTag => $composableBuilder(
+    column: $table.entityTag,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceIdentity => $composableBuilder(
+    column: $table.sourceIdentity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get digest => $composableBuilder(
+    column: $table.digest,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get problem => $composableBuilder(
+    column: $table.problem,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get priority => $composableBuilder(
+    column: $table.priority,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> downloadMembersRefs(
+    Expression<bool> Function($$DownloadMembersTableFilterComposer f) f,
+  ) {
+    final $$DownloadMembersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.downloadMembers,
+      getReferencedColumn: (t) => t.downloadId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DownloadMembersTableFilterComposer(
+            $db: $db,
+            $table: $db.downloadMembers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$AudioDownloadsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AudioDownloadsTable> {
+  $$AudioDownloadsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get owner => $composableBuilder(
+    column: $table.owner,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get songId => $composableBuilder(
+    column: $table.songId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get songData => $composableBuilder(
+    column: $table.songData,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get requestedQuality => $composableBuilder(
+    column: $table.requestedQuality,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get allowLower => $composableBuilder(
+    column: $table.allowLower,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get resourceVersion => $composableBuilder(
+    column: $table.resourceVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get state => $composableBuilder(
+    column: $table.state,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get actualQuality => $composableBuilder(
+    column: $table.actualQuality,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get extensionName => $composableBuilder(
+    column: $table.extensionName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get receivedBytes => $composableBuilder(
+    column: $table.receivedBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalBytes => $composableBuilder(
+    column: $table.totalBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entityTag => $composableBuilder(
+    column: $table.entityTag,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceIdentity => $composableBuilder(
+    column: $table.sourceIdentity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get digest => $composableBuilder(
+    column: $table.digest,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get problem => $composableBuilder(
+    column: $table.problem,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get priority => $composableBuilder(
+    column: $table.priority,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AudioDownloadsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AudioDownloadsTable> {
+  $$AudioDownloadsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get owner =>
+      $composableBuilder(column: $table.owner, builder: (column) => column);
+
+  GeneratedColumn<String> get songId =>
+      $composableBuilder(column: $table.songId, builder: (column) => column);
+
+  GeneratedColumn<String> get songData =>
+      $composableBuilder(column: $table.songData, builder: (column) => column);
+
+  GeneratedColumn<String> get requestedQuality => $composableBuilder(
+    column: $table.requestedQuality,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get allowLower => $composableBuilder(
+    column: $table.allowLower,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get resourceVersion => $composableBuilder(
+    column: $table.resourceVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get state =>
+      $composableBuilder(column: $table.state, builder: (column) => column);
+
+  GeneratedColumn<String> get actualQuality => $composableBuilder(
+    column: $table.actualQuality,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get extensionName => $composableBuilder(
+    column: $table.extensionName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get receivedBytes => $composableBuilder(
+    column: $table.receivedBytes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalBytes => $composableBuilder(
+    column: $table.totalBytes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get entityTag =>
+      $composableBuilder(column: $table.entityTag, builder: (column) => column);
+
+  GeneratedColumn<String> get sourceIdentity => $composableBuilder(
+    column: $table.sourceIdentity,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get digest =>
+      $composableBuilder(column: $table.digest, builder: (column) => column);
+
+  GeneratedColumn<String> get problem =>
+      $composableBuilder(column: $table.problem, builder: (column) => column);
+
+  GeneratedColumn<int> get priority =>
+      $composableBuilder(column: $table.priority, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  Expression<T> downloadMembersRefs<T extends Object>(
+    Expression<T> Function($$DownloadMembersTableAnnotationComposer a) f,
+  ) {
+    final $$DownloadMembersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.downloadMembers,
+      getReferencedColumn: (t) => t.downloadId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DownloadMembersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.downloadMembers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$AudioDownloadsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AudioDownloadsTable,
+          AudioDownload,
+          $$AudioDownloadsTableFilterComposer,
+          $$AudioDownloadsTableOrderingComposer,
+          $$AudioDownloadsTableAnnotationComposer,
+          $$AudioDownloadsTableCreateCompanionBuilder,
+          $$AudioDownloadsTableUpdateCompanionBuilder,
+          (AudioDownload, $$AudioDownloadsTableReferences),
+          AudioDownload,
+          PrefetchHooks Function({bool downloadMembersRefs})
+        > {
+  $$AudioDownloadsTableTableManager(
+    _$AppDatabase db,
+    $AudioDownloadsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AudioDownloadsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AudioDownloadsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AudioDownloadsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> owner = const Value.absent(),
+                Value<String> songId = const Value.absent(),
+                Value<String> songData = const Value.absent(),
+                Value<String> requestedQuality = const Value.absent(),
+                Value<bool> allowLower = const Value.absent(),
+                Value<String> resourceVersion = const Value.absent(),
+                Value<String> state = const Value.absent(),
+                Value<String?> actualQuality = const Value.absent(),
+                Value<String?> extensionName = const Value.absent(),
+                Value<int> receivedBytes = const Value.absent(),
+                Value<int?> totalBytes = const Value.absent(),
+                Value<String?> entityTag = const Value.absent(),
+                Value<String?> sourceIdentity = const Value.absent(),
+                Value<String?> digest = const Value.absent(),
+                Value<String?> problem = const Value.absent(),
+                Value<int> priority = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => AudioDownloadsCompanion(
+                id: id,
+                owner: owner,
+                songId: songId,
+                songData: songData,
+                requestedQuality: requestedQuality,
+                allowLower: allowLower,
+                resourceVersion: resourceVersion,
+                state: state,
+                actualQuality: actualQuality,
+                extensionName: extensionName,
+                receivedBytes: receivedBytes,
+                totalBytes: totalBytes,
+                entityTag: entityTag,
+                sourceIdentity: sourceIdentity,
+                digest: digest,
+                problem: problem,
+                priority: priority,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int owner,
+                required String songId,
+                required String songData,
+                required String requestedQuality,
+                required bool allowLower,
+                required String resourceVersion,
+                required String state,
+                Value<String?> actualQuality = const Value.absent(),
+                Value<String?> extensionName = const Value.absent(),
+                Value<int> receivedBytes = const Value.absent(),
+                Value<int?> totalBytes = const Value.absent(),
+                Value<String?> entityTag = const Value.absent(),
+                Value<String?> sourceIdentity = const Value.absent(),
+                Value<String?> digest = const Value.absent(),
+                Value<String?> problem = const Value.absent(),
+                Value<int> priority = const Value.absent(),
+                required DateTime createdAt,
+              }) => AudioDownloadsCompanion.insert(
+                id: id,
+                owner: owner,
+                songId: songId,
+                songData: songData,
+                requestedQuality: requestedQuality,
+                allowLower: allowLower,
+                resourceVersion: resourceVersion,
+                state: state,
+                actualQuality: actualQuality,
+                extensionName: extensionName,
+                receivedBytes: receivedBytes,
+                totalBytes: totalBytes,
+                entityTag: entityTag,
+                sourceIdentity: sourceIdentity,
+                digest: digest,
+                problem: problem,
+                priority: priority,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$AudioDownloadsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({downloadMembersRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (downloadMembersRefs) db.downloadMembers,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (downloadMembersRefs)
+                    await $_getPrefetchedData<
+                      AudioDownload,
+                      $AudioDownloadsTable,
+                      DownloadMember
+                    >(
+                      currentTable: table,
+                      referencedTable: $$AudioDownloadsTableReferences
+                          ._downloadMembersRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$AudioDownloadsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).downloadMembersRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where((e) => e.downloadId == item.id),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$AudioDownloadsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AudioDownloadsTable,
+      AudioDownload,
+      $$AudioDownloadsTableFilterComposer,
+      $$AudioDownloadsTableOrderingComposer,
+      $$AudioDownloadsTableAnnotationComposer,
+      $$AudioDownloadsTableCreateCompanionBuilder,
+      $$AudioDownloadsTableUpdateCompanionBuilder,
+      (AudioDownload, $$AudioDownloadsTableReferences),
+      AudioDownload,
+      PrefetchHooks Function({bool downloadMembersRefs})
+    >;
+typedef $$DownloadGroupsTableCreateCompanionBuilder =
+    DownloadGroupsCompanion Function({
+      Value<int> id,
+      required int owner,
+      required String title,
+      Value<bool> paused,
+      required DateTime createdAt,
+    });
+typedef $$DownloadGroupsTableUpdateCompanionBuilder =
+    DownloadGroupsCompanion Function({
+      Value<int> id,
+      Value<int> owner,
+      Value<String> title,
+      Value<bool> paused,
+      Value<DateTime> createdAt,
+    });
+
+final class $$DownloadGroupsTableReferences
+    extends BaseReferences<_$AppDatabase, $DownloadGroupsTable, DownloadGroup> {
+  $$DownloadGroupsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<$DownloadMembersTable, List<DownloadMember>>
+  _downloadMembersRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.downloadMembers,
+    aliasName: 'download_groups__id__download_members__group_id',
+  );
+
+  $$DownloadMembersTableProcessedTableManager get downloadMembersRefs {
+    final manager = $$DownloadMembersTableTableManager(
+      $_db,
+      $_db.downloadMembers,
+    ).filter((f) => f.groupId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _downloadMembersRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$DownloadGroupsTableFilterComposer
+    extends Composer<_$AppDatabase, $DownloadGroupsTable> {
+  $$DownloadGroupsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get owner => $composableBuilder(
+    column: $table.owner,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get paused => $composableBuilder(
+    column: $table.paused,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> downloadMembersRefs(
+    Expression<bool> Function($$DownloadMembersTableFilterComposer f) f,
+  ) {
+    final $$DownloadMembersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.downloadMembers,
+      getReferencedColumn: (t) => t.groupId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DownloadMembersTableFilterComposer(
+            $db: $db,
+            $table: $db.downloadMembers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$DownloadGroupsTableOrderingComposer
+    extends Composer<_$AppDatabase, $DownloadGroupsTable> {
+  $$DownloadGroupsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get owner => $composableBuilder(
+    column: $table.owner,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get paused => $composableBuilder(
+    column: $table.paused,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DownloadGroupsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DownloadGroupsTable> {
+  $$DownloadGroupsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get owner =>
+      $composableBuilder(column: $table.owner, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<bool> get paused =>
+      $composableBuilder(column: $table.paused, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  Expression<T> downloadMembersRefs<T extends Object>(
+    Expression<T> Function($$DownloadMembersTableAnnotationComposer a) f,
+  ) {
+    final $$DownloadMembersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.downloadMembers,
+      getReferencedColumn: (t) => t.groupId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DownloadMembersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.downloadMembers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$DownloadGroupsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DownloadGroupsTable,
+          DownloadGroup,
+          $$DownloadGroupsTableFilterComposer,
+          $$DownloadGroupsTableOrderingComposer,
+          $$DownloadGroupsTableAnnotationComposer,
+          $$DownloadGroupsTableCreateCompanionBuilder,
+          $$DownloadGroupsTableUpdateCompanionBuilder,
+          (DownloadGroup, $$DownloadGroupsTableReferences),
+          DownloadGroup,
+          PrefetchHooks Function({bool downloadMembersRefs})
+        > {
+  $$DownloadGroupsTableTableManager(
+    _$AppDatabase db,
+    $DownloadGroupsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DownloadGroupsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DownloadGroupsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DownloadGroupsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> owner = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<bool> paused = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => DownloadGroupsCompanion(
+                id: id,
+                owner: owner,
+                title: title,
+                paused: paused,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int owner,
+                required String title,
+                Value<bool> paused = const Value.absent(),
+                required DateTime createdAt,
+              }) => DownloadGroupsCompanion.insert(
+                id: id,
+                owner: owner,
+                title: title,
+                paused: paused,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$DownloadGroupsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({downloadMembersRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (downloadMembersRefs) db.downloadMembers,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (downloadMembersRefs)
+                    await $_getPrefetchedData<
+                      DownloadGroup,
+                      $DownloadGroupsTable,
+                      DownloadMember
+                    >(
+                      currentTable: table,
+                      referencedTable: $$DownloadGroupsTableReferences
+                          ._downloadMembersRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$DownloadGroupsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).downloadMembersRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where((e) => e.groupId == item.id),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$DownloadGroupsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DownloadGroupsTable,
+      DownloadGroup,
+      $$DownloadGroupsTableFilterComposer,
+      $$DownloadGroupsTableOrderingComposer,
+      $$DownloadGroupsTableAnnotationComposer,
+      $$DownloadGroupsTableCreateCompanionBuilder,
+      $$DownloadGroupsTableUpdateCompanionBuilder,
+      (DownloadGroup, $$DownloadGroupsTableReferences),
+      DownloadGroup,
+      PrefetchHooks Function({bool downloadMembersRefs})
+    >;
+typedef $$DownloadMembersTableCreateCompanionBuilder =
+    DownloadMembersCompanion Function({
+      required int groupId,
+      required int downloadId,
+      required int position,
+      Value<int> rowid,
+    });
+typedef $$DownloadMembersTableUpdateCompanionBuilder =
+    DownloadMembersCompanion Function({
+      Value<int> groupId,
+      Value<int> downloadId,
+      Value<int> position,
+      Value<int> rowid,
+    });
+
+final class $$DownloadMembersTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $DownloadMembersTable, DownloadMember> {
+  $$DownloadMembersTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $DownloadGroupsTable _groupIdTable(_$AppDatabase db) => db
+      .downloadGroups
+      .createAlias('download_members__group_id__download_groups__id');
+
+  $$DownloadGroupsTableProcessedTableManager get groupId {
+    final $_column = $_itemColumn<int>('group_id')!;
+
+    final manager = $$DownloadGroupsTableTableManager(
+      $_db,
+      $_db.downloadGroups,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_groupIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $AudioDownloadsTable _downloadIdTable(_$AppDatabase db) => db
+      .audioDownloads
+      .createAlias('download_members__download_id__audio_downloads__id');
+
+  $$AudioDownloadsTableProcessedTableManager get downloadId {
+    final $_column = $_itemColumn<int>('download_id')!;
+
+    final manager = $$AudioDownloadsTableTableManager(
+      $_db,
+      $_db.audioDownloads,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_downloadIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$DownloadMembersTableFilterComposer
+    extends Composer<_$AppDatabase, $DownloadMembersTable> {
+  $$DownloadMembersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$DownloadGroupsTableFilterComposer get groupId {
+    final $$DownloadGroupsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.groupId,
+      referencedTable: $db.downloadGroups,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DownloadGroupsTableFilterComposer(
+            $db: $db,
+            $table: $db.downloadGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AudioDownloadsTableFilterComposer get downloadId {
+    final $$AudioDownloadsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.downloadId,
+      referencedTable: $db.audioDownloads,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AudioDownloadsTableFilterComposer(
+            $db: $db,
+            $table: $db.audioDownloads,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$DownloadMembersTableOrderingComposer
+    extends Composer<_$AppDatabase, $DownloadMembersTable> {
+  $$DownloadMembersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$DownloadGroupsTableOrderingComposer get groupId {
+    final $$DownloadGroupsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.groupId,
+      referencedTable: $db.downloadGroups,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DownloadGroupsTableOrderingComposer(
+            $db: $db,
+            $table: $db.downloadGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AudioDownloadsTableOrderingComposer get downloadId {
+    final $$AudioDownloadsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.downloadId,
+      referencedTable: $db.audioDownloads,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AudioDownloadsTableOrderingComposer(
+            $db: $db,
+            $table: $db.audioDownloads,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$DownloadMembersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DownloadMembersTable> {
+  $$DownloadMembersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  $$DownloadGroupsTableAnnotationComposer get groupId {
+    final $$DownloadGroupsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.groupId,
+      referencedTable: $db.downloadGroups,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$DownloadGroupsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.downloadGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$AudioDownloadsTableAnnotationComposer get downloadId {
+    final $$AudioDownloadsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.downloadId,
+      referencedTable: $db.audioDownloads,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AudioDownloadsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.audioDownloads,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$DownloadMembersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DownloadMembersTable,
+          DownloadMember,
+          $$DownloadMembersTableFilterComposer,
+          $$DownloadMembersTableOrderingComposer,
+          $$DownloadMembersTableAnnotationComposer,
+          $$DownloadMembersTableCreateCompanionBuilder,
+          $$DownloadMembersTableUpdateCompanionBuilder,
+          (DownloadMember, $$DownloadMembersTableReferences),
+          DownloadMember,
+          PrefetchHooks Function({bool groupId, bool downloadId})
+        > {
+  $$DownloadMembersTableTableManager(
+    _$AppDatabase db,
+    $DownloadMembersTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DownloadMembersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DownloadMembersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DownloadMembersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> groupId = const Value.absent(),
+                Value<int> downloadId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DownloadMembersCompanion(
+                groupId: groupId,
+                downloadId: downloadId,
+                position: position,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int groupId,
+                required int downloadId,
+                required int position,
+                Value<int> rowid = const Value.absent(),
+              }) => DownloadMembersCompanion.insert(
+                groupId: groupId,
+                downloadId: downloadId,
+                position: position,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$DownloadMembersTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({groupId = false, downloadId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (groupId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.groupId,
+                                referencedTable:
+                                    $$DownloadMembersTableReferences
+                                        ._groupIdTable(db),
+                                referencedColumn:
+                                    $$DownloadMembersTableReferences
+                                        ._groupIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+                    if (downloadId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.downloadId,
+                                referencedTable:
+                                    $$DownloadMembersTableReferences
+                                        ._downloadIdTable(db),
+                                referencedColumn:
+                                    $$DownloadMembersTableReferences
+                                        ._downloadIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$DownloadMembersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DownloadMembersTable,
+      DownloadMember,
+      $$DownloadMembersTableFilterComposer,
+      $$DownloadMembersTableOrderingComposer,
+      $$DownloadMembersTableAnnotationComposer,
+      $$DownloadMembersTableCreateCompanionBuilder,
+      $$DownloadMembersTableUpdateCompanionBuilder,
+      (DownloadMember, $$DownloadMembersTableReferences),
+      DownloadMember,
+      PrefetchHooks Function({bool groupId, bool downloadId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6926,4 +9824,10 @@ class $AppDatabaseManager {
       $$CachedResponsesTableTableManager(_db, _db.cachedResponses);
   $$StoredPlaybackQueuesTableTableManager get storedPlaybackQueues =>
       $$StoredPlaybackQueuesTableTableManager(_db, _db.storedPlaybackQueues);
+  $$AudioDownloadsTableTableManager get audioDownloads =>
+      $$AudioDownloadsTableTableManager(_db, _db.audioDownloads);
+  $$DownloadGroupsTableTableManager get downloadGroups =>
+      $$DownloadGroupsTableTableManager(_db, _db.downloadGroups);
+  $$DownloadMembersTableTableManager get downloadMembers =>
+      $$DownloadMembersTableTableManager(_db, _db.downloadMembers);
 }

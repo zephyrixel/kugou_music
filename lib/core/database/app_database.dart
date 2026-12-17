@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:kgmusic/core/database/library_tables.dart';
+import 'package:kgmusic/core/database/download_tables.dart';
 
 part 'app_database.g.dart';
 
@@ -37,6 +38,9 @@ class StoredPlaybackQueues extends Table {
     RecommendationSyncStates,
     CachedResponses,
     StoredPlaybackQueues,
+    AudioDownloads,
+    DownloadGroups,
+    DownloadMembers,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -49,7 +53,7 @@ class AppDatabase extends _$AppDatabase {
   final DateTime Function() now;
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   DateTime? _lastResponsePruneAt;
   int _responseWritesSincePrune = 0;
@@ -136,12 +140,32 @@ class AppDatabase extends _$AppDatabase {
         ''');
         await deleteCachedResponsePrefix('player/queue/v1/');
       }
+      if (from < 10) {
+        await migrator.createTable(audioDownloads);
+        await migrator.createTable(downloadGroups);
+        await migrator.createTable(downloadMembers);
+        await _createDownloadIndexes();
+      }
     },
     beforeOpen: (details) async {
       // createAll() does not emit the indexes declared below.
-      if (details.wasCreated) await _createIndexes();
+      if (details.wasCreated) {
+        await _createIndexes();
+        await _createDownloadIndexes();
+      }
     },
   );
+
+  Future<void> _createDownloadIndexes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_download_owner_state '
+      'ON audio_downloads (owner, state, priority DESC, id)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_download_member_task '
+      'ON download_members (download_id)',
+    );
+  }
 
   /// Hot ORDER BY / join-predicate columns. Without these every Drift stream
   /// emission re-runs a full scan plus a filesort.
