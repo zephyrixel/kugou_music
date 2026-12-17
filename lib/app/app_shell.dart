@@ -147,7 +147,26 @@ class MusicTabBar extends StatelessWidget {
           builder: (context, constraints) {
             final expanded = constraints.maxWidth;
             final width = expanded + (62 - expanded) * density;
-            final showCompact = density >= 0.54;
+            final compactOpacity = const Interval(
+              0.32,
+              0.84,
+            ).transform(density);
+            final fullOpacity =
+                1 - const Interval(0.18, 0.66).transform(density);
+            final compactActive = density >= 0.54;
+            Widget face(double opacity, bool active, Widget child) => Offstage(
+              offstage: opacity == 0,
+              child: ExcludeSemantics(
+                excluding: !active,
+                child: ExcludeFocus(
+                  excluding: !active,
+                  child: IgnorePointer(
+                    ignoring: !active,
+                    child: Opacity(opacity: opacity, child: child),
+                  ),
+                ),
+              ),
+            );
             return Align(
               alignment: Alignment.centerLeft,
               heightFactor: 1,
@@ -155,29 +174,46 @@ class MusicTabBar extends StatelessWidget {
                 width: width,
                 height: KgNavigation.contentHeightOf(context) + 8,
                 child: KgGlass(
-                  clear: true,
+                  role: KgGlassRole.dock,
                   interactive: true,
-                  child: showCompact
-                      ? IconButton(
-                          tooltip: '展开导航',
-                          onPressed: onExpand,
-                          icon: Icon(
-                            MusicDestination.values[selectedIndex].selectedIcon,
-                            color: colors.accent,
-                          ),
-                        )
-                      : OverflowBox(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      face(
+                        fullOpacity,
+                        !compactActive,
+                        OverflowBox(
                           alignment: Alignment.centerLeft,
                           minWidth: expanded,
                           maxWidth: expanded,
-                          child: Opacity(
-                            opacity: (1 - density * 1.45).clamp(0, 1),
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: FocusTraversalGroup(child: content),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: FocusTraversalGroup(child: content),
+                          ),
+                        ),
+                      ),
+                      face(
+                        compactOpacity,
+                        compactActive,
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: SizedBox(
+                            width: 62,
+                            child: IconButton(
+                              tooltip: '展开导航',
+                              onPressed: onExpand,
+                              icon: Icon(
+                                MusicDestination
+                                    .values[selectedIndex]
+                                    .selectedIcon,
+                                color: colors.accent,
+                              ),
                             ),
                           ),
                         ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );

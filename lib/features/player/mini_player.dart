@@ -14,9 +14,9 @@ import 'package:kgmusic/features/player/player_transport_state.dart';
 import 'package:kgmusic/features/player/track_swipe.dart';
 
 class MiniPlayer extends ConsumerWidget {
-  const MiniPlayer({super.key, this.inline = false});
+  const MiniPlayer({super.key, this.density = 0});
 
-  final bool inline;
+  final double density;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,8 +28,11 @@ class MiniPlayer extends ConsumerWidget {
         final item = snapshot.data;
         if (item == null) return const SizedBox.shrink();
         final hasTracks = handler.songs.isNotEmpty;
+        final nextVisibility =
+            1 - const Interval(0.20, 0.72).transform(density.clamp(0.0, 1.0));
+        final nextInteractive = nextVisibility >= 0.86;
         return KgGlass(
-          clear: true,
+          role: KgGlassRole.dock,
           interactive: true,
           child: Stack(
             alignment: Alignment.centerRight,
@@ -38,7 +41,12 @@ class MiniPlayer extends ConsumerWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 54),
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(12, 6, inline ? 58 : 110, 6),
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      6,
+                      58 + 52 * nextVisibility,
+                      6,
+                    ),
                     child: _MiniTrackInfo(item: item),
                   ),
                 ),
@@ -67,19 +75,41 @@ class MiniPlayer extends ConsumerWidget {
                       dimension: 48,
                       child: _MiniTransport(handler: handler),
                     ),
-                    if (!inline)
-                      Semantics(
-                        hint: '长按打开播放队列',
-                        child: SizedBox.square(
-                          dimension: 48,
-                          child: IconButton(
-                            tooltip: '下一首',
-                            onPressed: hasTracks ? handler.skipToNext : null,
-                            onLongPress: () =>
-                                showPlayerQueueSheet(context, handler),
-                            icon: const Icon(
-                              Icons.fast_forward_rounded,
-                              size: 24,
+                    if (nextVisibility > 0)
+                      ClipRect(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: nextVisibility,
+                          child: ExcludeSemantics(
+                            excluding: !nextInteractive,
+                            child: ExcludeFocus(
+                              excluding: !nextInteractive,
+                              child: IgnorePointer(
+                                ignoring: !nextInteractive,
+                                child: Opacity(
+                                  opacity: nextVisibility,
+                                  child: Semantics(
+                                    hint: '长按打开播放队列',
+                                    child: SizedBox.square(
+                                      dimension: 48,
+                                      child: IconButton(
+                                        tooltip: '下一首',
+                                        onPressed: hasTracks
+                                            ? handler.skipToNext
+                                            : null,
+                                        onLongPress: () => showPlayerQueueSheet(
+                                          context,
+                                          handler,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.fast_forward_rounded,
+                                          size: 24,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),

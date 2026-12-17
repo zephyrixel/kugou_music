@@ -3,6 +3,30 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
 
+/// Choose a recipe by UI role, not by lightness of the screen behind it.
+enum KgGlassRole {
+  surface(0, 16, 0, 0.84, 0.84, 0),
+  dock(0.40, 12, 2.0, 0.63, 0.69, 0.28),
+  toolbar(0.27, 15, 2.7, 0.74, 0.77, 0.20),
+  menu(0.34, 17, 3.4, 0.79, 0.82, 0.16);
+
+  const KgGlassRole(
+    this.bend,
+    this.blur,
+    this.frost,
+    this.lightTint,
+    this.darkTint,
+    this.rim,
+  );
+
+  final double bend;
+  final double blur;
+  final double frost;
+  final double lightTint;
+  final double darkTint;
+  final double rim;
+}
+
 /// Independently clipped material for floating chrome, never a scrolling cell.
 ///
 /// Impeller can sample behind the glass in one filter pass. The blur fallback
@@ -12,13 +36,13 @@ class KgGlass extends StatefulWidget {
     super.key,
     required this.child,
     this.radius = 999,
-    this.clear = false,
+    this.role = KgGlassRole.surface,
     this.interactive = false,
   });
 
   final Widget child;
   final double radius;
-  final bool clear;
+  final KgGlassRole role;
   final bool interactive;
 
   @override
@@ -43,14 +67,27 @@ class KgGlassSettings extends InheritedWidget {
 
 class _KgGlassState extends State<KgGlass> {
   static Future<ui.FragmentProgram?>? _program;
-  static final _blur = ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16);
+  static final _blurs = {
+    for (final role in KgGlassRole.values)
+      role: ui.ImageFilter.blur(sigmaX: role.blur, sigmaY: role.blur),
+  };
   ui.FragmentShader? _shader;
   bool _requestedShader = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (widget.clear &&
+    _requestShader();
+  }
+
+  @override
+  void didUpdateWidget(covariant KgGlass oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.role != widget.role) _requestShader();
+  }
+
+  void _requestShader() {
+    if (widget.role.bend > 0 &&
         !_solid &&
         !_requestedShader &&
         ui.ImageFilter.isShaderFilterSupported) {
@@ -89,11 +126,8 @@ class _KgGlassState extends State<KgGlass> {
     // The parent clip constrains the sampled backdrop to the surface bounds.
     final radius = BorderRadius.circular(widget.radius);
     final tint = dark ? const Color(0xFF202024) : const Color(0xFFFAFAFD);
-    final tintAlpha = solid
-        ? 1.0
-        : widget.clear && shader == null
-        ? 0.70
-        : 0.84;
+    final role = widget.role;
+    final tintAlpha = solid ? 1.0 : (dark ? role.darkTint : role.lightTint);
     final surface = DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(
@@ -129,14 +163,16 @@ class _KgGlassState extends State<KgGlass> {
     final ui.ImageFilter? filter;
     if (solid) {
       filter = null;
-    } else if (shader != null && widget.clear) {
+    } else if (shader != null && role.bend > 0) {
       // uSize and the first sampler are supplied by ImageFilter.shader.
       shader
-        ..setFloat(2, 0.32)
-        ..setFloat(3, widget.radius);
+        ..setFloat(2, role.bend)
+        ..setFloat(3, widget.radius)
+        ..setFloat(4, role.frost)
+        ..setFloat(5, role.rim);
       filter = ui.ImageFilter.shader(shader);
     } else {
-      filter = _blur;
+      filter = _blurs[role];
     }
     final glass = DecoratedBox(
       decoration: BoxDecoration(

@@ -152,7 +152,7 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
                                     child: SizeChangedLayoutNotifier(
                                       child: MiniPlayer(
                                         key: _playerKey,
-                                        inline: density > 0.55,
+                                        density: density,
                                       ),
                                     ),
                                   ),

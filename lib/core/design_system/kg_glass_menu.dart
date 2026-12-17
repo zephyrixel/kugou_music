@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
@@ -29,6 +30,7 @@ Future<T?> showKgGlassMenu<T>(
   required List<KgGlassMenuItem<T>> items,
   T? initialValue,
   Rect? globalAnchor,
+  Widget? anchorGlyph,
 }) async {
   if (items.isEmpty) return null;
   final navigator = Navigator.of(context, rootNavigator: true);
@@ -39,6 +41,8 @@ Future<T?> showKgGlassMenu<T>(
       : overlay.globalToLocal(globalAnchor.topLeft) & globalAnchor.size;
   final route = _KgGlassMenuRoute<T>(
     anchor: anchor,
+    asContact: globalAnchor != null,
+    anchorGlyph: anchorGlyph,
     items: items,
     initialValue: initialValue,
     reduceMotion: MediaQuery.disableAnimationsOf(context),
@@ -85,16 +89,32 @@ class _KgGlassMenuButtonState<T> extends State<KgGlassMenuButton<T>> {
 
   Future<void> _show() async {
     if (_open || !widget.enabled) return;
-    _open = true;
+    final items = widget.itemBuilder(context);
+    if (items.isEmpty) return;
+    final ownsGlyph =
+        widget.child == null && !MediaQuery.disableAnimationsOf(context);
+    final glyph = ownsGlyph
+        ? IconTheme(
+            data: IconTheme.of(context).copyWith(
+              size: widget.iconSize ?? 24,
+              color:
+                  IconTheme.of(context).color ??
+                  KgColors.of(context).textPrimary,
+            ),
+            child: widget.icon ?? const Icon(Icons.more_horiz_rounded),
+          )
+        : null;
+    setState(() => _open = true);
     try {
       final result = await showKgGlassMenu<T>(
         context,
-        items: widget.itemBuilder(context),
+        items: items,
         initialValue: widget.initialValue,
+        anchorGlyph: glyph,
       );
       if (mounted && result != null) widget.onSelected?.call(result);
     } finally {
-      _open = false;
+      if (mounted) setState(() => _open = false);
     }
   }
 
@@ -105,7 +125,10 @@ class _KgGlassMenuButtonState<T> extends State<KgGlassMenuButton<T>> {
           padding: widget.padding,
           iconSize: widget.iconSize,
           onPressed: widget.enabled ? _show : null,
-          icon: widget.icon ?? const Icon(Icons.more_horiz_rounded),
+          icon: Opacity(
+            opacity: _open && !MediaQuery.disableAnimationsOf(context) ? 0 : 1,
+            child: widget.icon ?? const Icon(Icons.more_horiz_rounded),
+          ),
         )
       : Tooltip(
           message: widget.tooltip,
@@ -120,6 +143,8 @@ class _KgGlassMenuButtonState<T> extends State<KgGlassMenuButton<T>> {
 class _KgGlassMenuRoute<T> extends PopupRoute<T> {
   _KgGlassMenuRoute({
     required this.anchor,
+    required this.asContact,
+    this.anchorGlyph,
     required this.items,
     required this.initialValue,
     required this.reduceMotion,
@@ -130,6 +155,8 @@ class _KgGlassMenuRoute<T> extends PopupRoute<T> {
        );
 
   final Rect anchor;
+  final bool asContact;
+  final Widget? anchorGlyph;
   final List<KgGlassMenuItem<T>> items;
   final T? initialValue;
   final bool reduceMotion;
@@ -153,6 +180,23 @@ class _KgGlassMenuRoute<T> extends PopupRoute<T> {
       reduceMotion ? Duration.zero : const Duration(milliseconds: 205);
 
   @override
+  Simulation? createSimulation({required bool forward}) {
+    if (reduceMotion) return null;
+    final current = controller!;
+    // On mid-entrance dismissal, preserve the instantaneous opening velocity.
+    // The menu coasts one or two frames before turning instead of snapping.
+    final rate = asContact ? 25.0 : 23.0;
+    return SpringSimulation(
+      SpringDescription.withDampingRatio(mass: 1, stiffness: rate * rate),
+      current.value,
+      forward ? 1 : 0,
+      current.velocity.clamp(-8, 8),
+      tolerance: const Tolerance(distance: 0.0005, velocity: 0.01),
+      snapToEnd: true,
+    );
+  }
+
+  @override
   Widget buildPage(
     BuildContext context,
     Animation<double> animation,
@@ -161,6 +205,8 @@ class _KgGlassMenuRoute<T> extends PopupRoute<T> {
     _AnchoredGlassMenu<T>(
       animation: animation,
       anchor: anchor,
+      asContact: asContact,
+      anchorGlyph: anchorGlyph,
       items: items,
       initialValue: initialValue,
     ),
@@ -171,12 +217,16 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
   const _AnchoredGlassMenu({
     required this.animation,
     required this.anchor,
+    required this.asContact,
+    this.anchorGlyph,
     required this.items,
     required this.initialValue,
   });
 
   final Animation<double> animation;
   final Rect anchor;
+  final bool asContact;
+  final Widget? anchorGlyph;
   final List<KgGlassMenuItem<T>> items;
   final T? initialValue;
 
@@ -286,42 +336,77 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
           animation: animation,
           child: list,
           builder: (context, child) {
-            final raw = animation.value;
-            final t = Curves.easeOutCubic.transform(raw);
-            final rect = Rect.lerp(initial, target, t)!;
-            final transient = math.sin(math.pi * raw) * 0.025;
-            final opacity = ((raw - 0.16) / 0.55).clamp(0.0, 1.0);
+            final progress = animation.value.clamp(0.0, 1.0);
+            // A small contact first lifts, then becomes a menu. A button begins
+            // with its own material and expands along its attachment edge.
+            final widthT = asContact
+                ? const Interval(0.06, 1).transform(progress)
+                : progress;
+            final heightT = Interval(
+              asContact ? 0.20 : 0.11,
+              1,
+            ).transform(progress);
+            final vertical = Rect.lerp(initial, target, heightT)!;
+            final horizontal = Rect.lerp(initial, target, widthT)!;
+            final rect = Rect.fromLTWH(
+              horizontal.left,
+              vertical.top,
+              horizontal.width,
+              vertical.height,
+            );
+            final radius = ui.lerpDouble(
+              initial.shortestSide * 0.5,
+              18,
+              Curves.easeOut.transform(progress),
+            )!;
+            final opacity = const Interval(
+              0.37,
+              0.88,
+              curve: Curves.easeOut,
+            ).transform(progress);
+            final acceptsInput =
+                animation.status != AnimationStatus.reverse && progress >= 0.72;
             return Stack(
               children: [
                 Positioned.fromRect(
                   rect: rect,
-                  child: Transform.scale(
-                    alignment: alignment,
-                    scaleX: 1 + transient,
-                    scaleY: 1 - transient * 0.60,
-                    transformHitTests: false,
-                    child: KgGlass(
-                      key: const ValueKey('glass-popup-bubble'),
-                      radius: ui.lerpDouble(25, 18, t)!,
-                      clear: true,
-                      interactive: true,
-                      child: ExcludeSemantics(
-                        excluding: raw < 0.55,
-                        child: IgnorePointer(
-                          ignoring: raw < 0.55,
-                          child: OverflowBox(
-                            alignment: alignment,
-                            minWidth: width,
-                            maxWidth: width,
-                            minHeight: height,
-                            maxHeight: height,
-                            child: Opacity(opacity: opacity, child: child),
-                          ),
+                  child: KgGlass(
+                    key: const ValueKey('glass-popup-bubble'),
+                    radius: radius,
+                    role: KgGlassRole.menu,
+                    interactive: true,
+                    child: ExcludeSemantics(
+                      excluding: !acceptsInput,
+                      child: IgnorePointer(
+                        ignoring: !acceptsInput,
+                        child: OverflowBox(
+                          alignment: alignment,
+                          minWidth: width,
+                          maxWidth: width,
+                          minHeight: height,
+                          maxHeight: height,
+                          child: Opacity(opacity: opacity, child: child),
                         ),
                       ),
                     ),
                   ),
                 ),
+                if (anchorGlyph case final glyph? when progress < 0.55)
+                  Positioned.fromRect(
+                    rect: initial.shift(
+                      (rect.center - initial.center) * (progress * 0.25),
+                    ),
+                    child: ExcludeSemantics(
+                      child: IgnorePointer(
+                        child: Opacity(
+                          opacity:
+                              1 -
+                              const Interval(0.10, 0.55).transform(progress),
+                          child: Center(child: glyph),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             );
           },
@@ -364,7 +449,12 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
         : item.destructive
         ? colors.error
         : colors.textPrimary;
-    void select() => Navigator.of(context).pop<T>(item.value);
+    void select() {
+      if (ModalRoute.isCurrentOf(context) ?? false) {
+        Navigator.of(context).pop<T>(item.value);
+      }
+    }
+
     return Semantics(
       role: ui.SemanticsRole.menuItem,
       enabled: item.enabled,

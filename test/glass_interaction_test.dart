@@ -88,6 +88,46 @@ void main() {
     },
   );
 
+  testWidgets('dismissal interrupts opening without a geometry jump', (
+    tester,
+  ) async {
+    var selected = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topRight,
+            child: KgGlassMenuButton<int>(
+              tooltip: '打开菜单',
+              onSelected: (_) => selected++,
+              itemBuilder: (_) => const [
+                KgGlassMenuItem(value: 1, label: '选项甲'),
+                KgGlassMenuItem(value: 2, label: '选项乙'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final button = find.byTooltip('打开菜单');
+    final menu = find.byKey(const ValueKey('glass-popup-bubble'));
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    final atDismissal = tester.getRect(menu);
+    Navigator.of(tester.element(button)).pop();
+    await tester.pump();
+    expect(tester.getRect(menu), atDismissal);
+    await tester.pump(const Duration(milliseconds: 8));
+    // Live velocity lets the material coast briefly in the old direction.
+    expect(tester.getSize(menu).width, greaterThan(atDismissal.width));
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+    expect(selected, 0);
+    expect(button.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('menu can be operated from a keyboard and dismissed', (
     tester,
   ) async {
@@ -123,6 +163,7 @@ void main() {
     expect(find.byKey(const ValueKey('glass-gel-transform')), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(selected, 3);

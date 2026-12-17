@@ -35,8 +35,15 @@ void main() {
         'UI_FONT',
         defaultValue: '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
       );
+      const requireRefraction = bool.fromEnvironment('UI_REQUIRE_REFRACTION');
+      if (requireRefraction) {
+        expect(ui.ImageFilter.isShaderFilterSupported, isTrue);
+      }
       final output = Directory(outputPath).absolute;
       await tester.runAsync(() async {
+        if (requireRefraction) {
+          await ui.FragmentProgram.fromAsset('shaders/liquid_glass.frag');
+        }
         await output.create(recursive: true);
         final font = File(fontPath);
         if (await font.exists()) {
@@ -185,6 +192,19 @@ void main() {
         }
 
         await capture('home');
+        if (requireRefraction) {
+          expect(
+            tester
+                .widgetList<BackdropFilter>(find.byType(BackdropFilter))
+                .any(
+                  (widget) =>
+                      widget.filter.toString().contains('ImageFilter.shader'),
+                ),
+            isTrue,
+            reason:
+                'Preview must sample the real backdrop, not the blur fallback.',
+          );
+        }
         if (configuration.name == 'phone') {
           await tester.dragFrom(const Offset(195, 350), const Offset(0, -400));
           await capture('home-scrolled');
@@ -227,7 +247,12 @@ void main() {
           await record(34);
           final more = find.byTooltip('更多播放操作');
           await tester.tap(more);
-          await record(23);
+          await record(5);
+          closeGlassMenu();
+          await record(28);
+          await tester.pumpAndSettle();
+          await tester.tap(more);
+          await record(25);
           Navigator.of(tester.element(more), rootNavigator: true).pop();
           await record(16);
           final quality = find.byTooltip('切换播放音质');
@@ -270,6 +295,26 @@ void main() {
           await hold.up();
           closeGlassMenu();
           await record(17);
+          await tester.pumpAndSettle();
+          harness.router.go('/');
+          await tester.pumpAndSettle();
+          final expand = find.byTooltip('展开导航').hitTestable();
+          if (expand.evaluate().isNotEmpty) {
+            await tester.tap(expand);
+            await tester.pumpAndSettle();
+          }
+          await record(8);
+          final scroll = await tester.startGesture(const Offset(195, 370));
+          for (var index = 0; index < 15; index++) {
+            await scroll.moveBy(const Offset(0, -14));
+            await record(1);
+          }
+          await scroll.up();
+          await record(27);
+          await tester.tap(expand);
+          await record(27);
+          await tester.pumpAndSettle();
+          harness.router.push<void>('/playlist', extra: playlist);
           await tester.pumpAndSettle();
           await tester.pumpWidget(
             harness.app(

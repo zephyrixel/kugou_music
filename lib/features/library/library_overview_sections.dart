@@ -33,6 +33,7 @@ class LibraryHeader extends StatelessWidget {
     padding: EdgeInsets.zero,
     actions: [
       KgGlass(
+        role: KgGlassRole.toolbar,
         interactive: true,
         child: Row(
           mainAxisSize: MainAxisSize.min,
