@@ -11,7 +11,8 @@ out vec4 fragColor;
 
 vec4 readBackdrop(vec2 p) {
   vec2 uv = clamp(p / uSize, vec2(0.0), vec2(1.0));
-#ifdef IMPELLER_TARGET_OPENGLES
+// Flutter 3.47+ already stores GLES render targets top-down.
+#if defined(IMPELLER_TARGET_OPENGLES) && !defined(IMPELLER_OPENGLES_UNFLIPPED_DEPRECATED)
   uv.y = 1.0 - uv.y;
 #endif
   return texture(uBackdrop, uv);
