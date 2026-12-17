@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -76,7 +75,7 @@ void main() {
           bytes: split,
           total: audio.length,
           etag: '"v1"',
-          identity: _identity(uri),
+          identity: DownloadTransfer.resourceIdentity(uri),
         ),
         progress: (_) async {},
       );
@@ -114,7 +113,7 @@ void main() {
           bytes: 713,
           total: audio.length,
           etag: '"old"',
-          identity: _identity(uri),
+          identity: DownloadTransfer.resourceIdentity(uri),
         ),
         progress: (_) async {},
       );
@@ -359,14 +358,15 @@ void main() {
             // Closing the client socket is the expected pause path.
           }
         } else {
+          final from = int.parse(range.substring(6, range.length - 1));
           response
             ..statusCode = HttpStatus.partialContent
             ..headers.set(
               'content-range',
               'bytes $split-${media.length - 1}/${media.length}',
             )
-            ..contentLength = media.length - split
-            ..add(media.sublist(split));
+            ..contentLength = media.length - from
+            ..add(media.sublist(from));
         }
         try {
           await response.close();
@@ -403,12 +403,13 @@ void main() {
       final part = File('${directory.path}/1/${row.id}.part');
       await _until(() async => await part.length() == split);
       await manager.pause(row.id);
-      expect((await store.jobs(1)).single.status, DownloadState.paused);
+      final checkpoint = (await store.jobs(1)).single;
+      expect(checkpoint.status, DownloadState.paused);
       await manager.resume(row.id);
       await _until(
         () async => (await store.jobs(1)).single.status == DownloadState.ready,
       );
-      expect(requests, [null, 'bytes=$split-']);
+      expect(requests, [null, 'bytes=${checkpoint.receivedBytes}-']);
       expect(await (await manager.localSource(foo))?.file.readAsBytes(), media);
     },
   );
@@ -516,9 +517,6 @@ class _Resolver implements PlayerSdk {
 
 AuthSnapshot _account(int id) =>
     AuthSnapshot(authenticated: true, fingerprintRegistered: true, userId: id);
-
-String _identity(Uri uri) =>
-    sha256.convert(utf8.encode('${uri.origin}${uri.path}')).toString();
 
 Future<void> _until(Future<bool> Function() predicate) async {
   for (var count = 0; count < 250; count++) {

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:kgmusic/core/downloads/download_audio_container.dart';
 import 'package:kgmusic/core/downloads/download_models.dart';
 
 typedef TransferProgress = ({
@@ -67,18 +68,20 @@ class DownloadTransfer {
       }
       await part.parent.create(recursive: true);
       final partial = await part.exists() ? await part.length() : 0;
+      // Bytes past the durable checkpoint may belong to an interrupted
+      // write. A checkpoint whose bytes are missing isn't usable either.
       final saved = previous;
+      final checkpoint = saved?.bytes ?? 0;
       final canResume =
-          partial > 0 &&
-          saved != null &&
-          saved.etag != null &&
-          saved.identity == _identity(uri) &&
-          (saved.total == null || partial < saved.total!);
+          checkpoint > 0 &&
+          partial >= checkpoint &&
+          saved?.etag != null &&
+          _strongTag.hasMatch(saved!.etag!) &&
+          (saved.total == null || checkpoint < saved.total!);
       return await _receive(
         client,
         uri: uri,
         part: part,
-        offset: canResume ? partial : 0,
         saved: canResume ? saved : null,
         control: control,
         progress: progress,
@@ -108,18 +111,22 @@ class DownloadTransfer {
     HttpClient client, {
     required Uri uri,
     required File part,
-    required int offset,
     required TransferProgress? saved,
     required DownloadControl control,
     required Future<void> Function(TransferProgress) progress,
   }) async {
     var current = uri;
-    var start = offset;
+    var checkpoint = saved;
     for (var hop = 0; hop < 7; hop++) {
       control.check();
       if (!_safe(current)) {
         throw const DownloadFailure(DownloadProblem.invalidResponse);
       }
+      // Validators are scoped to a selected representation of this exact
+      // request target, including query. Redirect targets prove themselves.
+      final identity = resourceIdentity(current);
+      final matching = checkpoint?.identity == identity ? checkpoint : null;
+      final start = matching?.bytes ?? 0;
       final request = await client.getUrl(current).timeout(_timeout);
       control.attach(() {
         request.abort(const TransferCancelled());
@@ -129,7 +136,7 @@ class DownloadTransfer {
       request.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
       if (start > 0) {
         request.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-');
-        request.headers.set('if-range', saved!.etag!);
+        request.headers.set('if-range', matching!.etag!);
       }
       final response = await request.close().timeout(_timeout);
       control.check();
@@ -138,9 +145,7 @@ class DownloadTransfer {
         final location = response.headers.value(HttpHeaders.locationHeader);
         await response.listen(null).cancel();
         if (location == null) break;
-        final next = current.resolve(location);
-        if (_identity(next) != _identity(current)) start = 0;
-        current = next;
+        current = current.resolve(location);
         continue;
       }
       if (const [401, 403, 404, 410].contains(status)) {
@@ -153,20 +158,23 @@ class DownloadTransfer {
           : null;
       final rawRange = response.headers.value(HttpHeaders.contentRangeHeader);
       final range = rawRange == null ? null : _range.firstMatch(rawRange);
+      final rangeTotal = range == null ? null : int.tryParse(range[3]!);
       final hasValidRange =
           start > 0 &&
           status == HttpStatus.partialContent &&
-          etag == saved!.etag &&
+          etag == matching!.etag &&
           range != null &&
+          rangeTotal != null &&
+          rangeTotal > start &&
           int.tryParse(range[1]!) == start &&
-          int.tryParse(range[2]!) == (int.tryParse(range[3]!) ?? 0) - 1 &&
-          (saved.total == null || saved.total == int.tryParse(range[3]!));
+          int.tryParse(range[2]!) == rangeTotal - 1 &&
+          (matching.total == null || matching.total == rangeTotal);
       if (start > 0 &&
           (status == HttpStatus.requestedRangeNotSatisfiable ||
               status == HttpStatus.partialContent && !hasValidRange)) {
         // A bad or stale partial is never promoted or appended to.
         await response.listen(null).cancel();
-        start = 0;
+        checkpoint = null;
         continue;
       }
       if (status != HttpStatus.ok && !hasValidRange) {
@@ -186,7 +194,7 @@ class DownloadTransfer {
       }
       final bytes = response.contentLength;
       final total = hasValidRange
-          ? int.parse(range[3]!)
+          ? rangeTotal
           : bytes >= 0
           ? bytes
           : null;
@@ -200,7 +208,7 @@ class DownloadTransfer {
       return _write(
         response,
         part,
-        current: uri,
+        identity: identity,
         initialBytes: hasValidRange ? start : 0,
         total: total,
         etag: etag,
@@ -214,7 +222,7 @@ class DownloadTransfer {
   Future<CompletedTransfer> _write(
     HttpClientResponse response,
     File part, {
-    required Uri current,
+    required String identity,
     required int initialBytes,
     required int? total,
     required String? etag,
@@ -224,13 +232,17 @@ class DownloadTransfer {
     var received = initialBytes;
     var checkpoint = received;
     final clock = Stopwatch()..start();
-    final identity = _identity(current);
     TransferProgress snapshot() =>
         (bytes: received, total: total, etag: etag, identity: identity);
     final file = await part.open(
       mode: initialBytes == 0 ? FileMode.write : FileMode.append,
     );
     try {
+      if (initialBytes > 0) {
+        await file.truncate(initialBytes);
+        await file.setPosition(initialBytes);
+      }
+      await file.flush();
       await progress(snapshot());
       await for (final chunk in response.timeout(_timeout)) {
         control.check();
@@ -255,44 +267,37 @@ class DownloadTransfer {
     if (received == 0 || total != null && received != total) {
       throw const DownloadFailure(DownloadProblem.invalidResponse);
     }
-    final result = await inspect(part);
+    final result = await inspect(part, check: control.check);
     await progress(snapshot());
     control.check();
     return result;
   }
 
-  static Future<CompletedTransfer> inspect(File file) async {
+  static Future<CompletedTransfer> inspect(
+    File file, {
+    void Function()? check,
+  }) async {
     final input = await file.open();
     final int size;
-    final List<int> signature;
+    final String extension;
     try {
       size = await input.length();
-      signature = await input.read(32);
+      if (size < 12 || size > _maxBytes) {
+        throw const DownloadFailure(DownloadProblem.invalidResponse);
+      }
+      extension = await inspectAudioContainer(input, size, check: check);
     } finally {
       await input.close();
     }
-    if (signature.length < 12) {
-      throw const DownloadFailure(DownloadProblem.invalidResponse);
-    }
-    String magic(int start, int end) =>
-        String.fromCharCodes(signature.sublist(start, end));
-    final ext = switch (magic(0, 4)) {
-      'fLaC' => 'flac',
-      'OggS' => 'ogg',
-      'RIFF' when magic(8, 12) == 'WAVE' => 'wav',
-      'DSD ' => 'dsf',
-      _ when magic(4, 8) == 'ftyp' => 'm4a',
-      _ when magic(0, 3) == 'ID3' => 'mp3',
-      _ when signature[0] == 0xff && signature[1] & 0xf6 == 0xf0 => 'aac',
-      _
-          when signature[0] == 0xff &&
-              signature[1] & 0xe0 == 0xe0 &&
-              signature[1] & 0x06 != 0 =>
-        'mp3',
-      _ => throw const DownloadFailure(DownloadProblem.unsupportedFormat),
-    };
-    final digest = await sha256.bind(file.openRead()).first;
-    return (size: size, extension: ext, digest: digest.toString());
+    final digest = await sha256
+        .bind(
+          file.openRead().map((chunk) {
+            check?.call();
+            return chunk;
+          }),
+        )
+        .first;
+    return (size: size, extension: extension, digest: digest.toString());
   }
 
   bool _safe(Uri uri) =>
@@ -303,6 +308,9 @@ class DownloadTransfer {
               uri.scheme == 'http' &&
               ['127.0.0.1', 'localhost', '::1'].contains(uri.host));
 
-  String _identity(Uri uri) =>
-      sha256.convert(utf8.encode('${uri.origin}${uri.path}')).toString();
+  /// Versioned to invalidate old fingerprints that did not include the query.
+  /// Only the digest is persisted, not the signed URL.
+  static String resourceIdentity(Uri uri) => sha256
+      .convert(utf8.encode('kg-transfer:v2:${uri.removeFragment()}'))
+      .toString();
 }
