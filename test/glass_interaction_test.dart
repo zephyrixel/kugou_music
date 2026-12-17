@@ -171,11 +171,11 @@ void main() {
   testWidgets(
     'a song row long press opens the contextual menu without starting playback',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.binding.setSurfaceSize(const Size(320, 568));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final harness = await UiAppHarness.create();
       addTearDown(harness.dispose);
-      await tester.pumpWidget(harness.app(reduceMotion: false));
+      await tester.pumpWidget(harness.app(reduceMotion: false, textScale: 2));
       await tester.pumpAndSettle();
       harness.router.go('/search');
       await tester.pumpAndSettle();
@@ -184,6 +184,7 @@ void main() {
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
       final action = find.byTooltip('更多操作').first;
+      expect(action.hitTestable(), findsOneWidget);
       final tile = find
           .ancestor(of: action, matching: find.byType(ListTile))
           .first;

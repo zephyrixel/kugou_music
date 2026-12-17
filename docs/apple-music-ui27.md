@@ -1,0 +1,47 @@
+# Apple Music iOS 27 参考实现与验收
+
+本分支重做 KGMusic 的界面，不更换 Lite 后端，也不接入 Apple Music 服务或引入 iOS 发布目标。
+Apple 的图标、品牌、字体和封面不是应用资源。这里只复现公开可观察的布局与交互，安卓和桌面继续使用 KGMusic 自己的数据、文字和可访问性接口。
+
+## 参考证据
+
+| 参考 | 能验证什么 | 不能验证什么 |
+| --- | --- | --- |
+| [iOS 27 播放器](https://support.apple.com/guide/iphone/use-the-music-player-controls-iph676daac9b/27/ios/27)、[iOS 27 播放队列](https://support.apple.com/en-euro/guide/iphone/ipha4521ef7d/27/ios/27) | 封面沉浸、播放器控件位置、待播布局、资料库与迷你播放器的关系 | 单张图不能证明三个主题状态或任何动画时序 |
+| [Apple Liquid Glass 材质](https://developer.apple.com/videos/play/wwdc2025/219/)、[锚点菜单和播放器底栏收缩](https://developer.apple.com/videos/play/wwdc2025/284/?time=1139) | 随触点高光、形变、同源展开和回收；媒体配件在导航收起后的布局变化 | 这是平台机制演示，不是 Apple Music iOS 27.3 的逐帧实机对照 |
+| [Apple 开发者版本记录](https://developer.apple.com/news/releases/) | 比对目标版本：iOS 27.3（24C69） | 此工作环境没有该版本的 iPhone 或对照录屏 |
+
+## 实现
+
+- **全应用结构：** 首页、发现、电台、资料库和搜索；设置、账号、日志、歌单与收藏继承同一排版、颜色与玻璃组件。桌面改用可键盘操作的侧栏；歌词、待播与播放器控件在大屏分栏，小屏在同一播放器路由切换。
+- **材质：** `KgGlass` 的 Impeller 图像滤镜从真实背景采样，按玻璃圆角做边缘折射；其余渲染器使用裁剪的模糊底板。减少透明度或高对比度关闭采样，使用不透明材质。玻璃主要给浮动控制件和覆盖层，不装饰整张滚动列表。
+- **触摸：** `KgLiquidResponse` 只改变绘制，不挪动实际命中区；高光跟随接触点，弹簧回弹。导航选择胶囊可横拖，只有真实松手才切换，取消回原位。滚动触发底栏收缩时，复用同一个迷你播放器，不丢播放状态。进度和音量的玻璃胶囊由 Slider 自己的交互状态驱动。
+- **菜单：** `KgGlassMenuButton` 取得触发控件的实际矩形，长按/右键则从触点展开。同一轨迹反向收起，圆角、边缘形变量和标签可见度独立；支持安全区边界折返、滚动、方向键、Enter、Esc 和禁用项。播放器“更多”、歌曲长按、播放器音质选择均使用这条路径；设置中的默认音质仍是独立选择面板。工程曲线不是 Apple 的私有曲线。
+- **播放：** 封面 Hero、可拦截回拉、保留背景淡出和系统返回同步。同一实际队列状态驱动标题、封面、歌词和音量；触摸取消不切歌，歌词手动浏览不被播放进度抢回。音质和歌曲权限仍由原实际服务决定。
+- **可访问性：** 公开控件保留 Flutter 语义、键盘焦点和动作；减少动态效果时关闭玻璃形变与长位移。评审覆盖普通文字、2 倍文字、窄屏、横屏和桌面。屏幕阅读器、外部键盘和物理触觉仍需真机验证。
+
+## 本地复现
+
+从仓库根目录运行。Flutter/Dart 按 [开发说明](development.md) 配置。
+
+```bash
+flutter pub get
+bash tool/analyze.sh
+dart format --output=none --set-exit-if-changed lib test tool
+flutter test --no-pub
+flutter test --no-pub --dart-define=UI_REVIEW_DIR=build/ui-review tool/preview_ui_test.dart
+# 单独验证深色的玻璃菜单、动效和 Impeller：
+flutter test --no-pub --dart-define=UI_REVIEW_LAYOUT=phone --dart-define=UI_REVIEW_DARK=true --dart-define=UI_MOTION=true tool/preview_ui_test.dart
+flutter test --enable-impeller --no-pub --dart-define=UI_REVIEW_LAYOUT=phone tool/preview_ui_test.dart
+```
+
+评审脚本真实运行 Flutter 路由、组件和绘制，使用本地歌单、歌词和控制器夹具，无需登录。
+`UI_GLASS_SOLID=true` 启用不透明材质。`UI_ARTWORK_DIR` 可指定
+`forest.jpg`、`sea.jpg`、`mountain.jpg` 的临时目录，见[历史评审图源](ui-design.md)。
+按 16ms 测试时钟制作的动效视频不是实机帧率或 Android GPU 基准。
+
+## 真机验收清单（尚未通过）
+
+1. 指定 iPhone 机型、iOS build、地区、Apple Music 账号、深浅主题、降低透明度和动态效果开关。用一致素材录制播放器更多、歌曲长按、音质选项、底栏拖动和取消。逐帧标记触点、边框、形变、文字进入、回收和恢复焦点，再判断视觉差异；不能用普通 Flutter 截图给出“一比一”结论。
+2. 在 Android 60/120Hz 实机分别跑 Impeller、模糊降级和不透明路径；录制栅格/界面耗时、掉帧、亮暗封面、前后台切换和内存，结合 TalkBack、系统返回、系统字体和真实媒体键验收。
+3. 在 Windows、Linux 真机核对桌面字体、窗口调整、鼠标右击和大字模式；仅构建成功不代表这些行为验收通过。

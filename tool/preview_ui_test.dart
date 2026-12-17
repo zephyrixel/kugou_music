@@ -120,6 +120,9 @@ void main() {
           songs: songs,
           playlists: playlists,
         );
+        if (const bool.fromEnvironment('UI_GLASS_SOLID')) {
+          await harness.settings.setReduceTransparency(true);
+        }
         final canvas = GlobalKey();
         await tester.pumpWidget(
           harness.app(
@@ -129,6 +132,19 @@ void main() {
                 RepaintBoundary(key: canvas, child: child),
           ),
         );
+
+        Future<void> writeCanvas(String path, double pixelRatio) =>
+            tester.runAsync(() async {
+              final boundary =
+                  canvas.currentContext!.findRenderObject()
+                      as RenderRepaintBoundary;
+              final image = await boundary.toImage(pixelRatio: pixelRatio);
+              final bytes = await image.toByteData(
+                format: ui.ImageByteFormat.png,
+              );
+              await File(path).writeAsBytes(bytes!.buffer.asUint8List());
+              image.dispose();
+            });
 
         Future<void> capture(String name) async {
           await tester.pumpAndSettle();
@@ -146,29 +162,31 @@ void main() {
           }
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          await tester.runAsync(() async {
-            final boundary =
-                canvas.currentContext!.findRenderObject()!
-                    as RenderRepaintBoundary;
-            final image = await boundary.toImage(
-              pixelRatio: configuration.name == 'desktop' ? 1 : 2,
-            );
-            final bytes = await image.toByteData(
-              format: ui.ImageByteFormat.png,
-            );
-            await File(
-              '${output.path}/${configuration.name}-$name.png',
-            ).writeAsBytes(bytes!.buffer.asUint8List());
-            image.dispose();
-          });
+          await writeCanvas(
+            '${output.path}/${configuration.name}-$name.png',
+            configuration.name == 'desktop' ? 1 : 2,
+          );
+        }
+
+        Future<void> tapRevealed(Finder target) async {
+          await Scrollable.ensureVisible(
+            tester.element(target),
+            alignment: 0.5,
+          );
+          await tester.pumpAndSettle();
+          expect(target.hitTestable(), findsOneWidget);
+          await tester.tap(target);
+        }
+
+        void closeGlassMenu() {
+          final menu = find.byKey(const ValueKey('glass-popup-bubble'));
+          expect(menu, findsOneWidget);
+          Navigator.of(tester.element(menu), rootNavigator: true).pop();
         }
 
         await capture('home');
         if (configuration.name == 'phone') {
-          await tester.drag(
-            find.byType(CustomScrollView).first,
-            const Offset(0, -400),
-          );
+          await tester.dragFrom(const Offset(195, 350), const Offset(0, -400));
           await capture('home-scrolled');
         }
         harness.router.go('/discover');
@@ -194,52 +212,64 @@ void main() {
           Future<void> record(int count) async {
             for (var index = 0; index < count; index++) {
               await tester.pump(const Duration(milliseconds: 16));
-              final target =
-                  '${frames.path}/${(frame++).toString().padLeft(3, '0')}.png';
-              await tester.runAsync(() async {
-                final boundary =
-                    canvas.currentContext!.findRenderObject()!
-                        as RenderRepaintBoundary;
-                final image = await boundary.toImage(pixelRatio: 2);
-                final bytes = await image.toByteData(
-                  format: ui.ImageByteFormat.png,
-                );
-                await File(target).writeAsBytes(bytes!.buffer.asUint8List());
-                image.dispose();
-              });
+              final number = (frame++).toString().padLeft(3, '0');
+              await writeCanvas('${frames.path}/$number.png', 1);
             }
           }
 
-          await record(12);
-          await tester.tap(find.byKey(const ValueKey('mini-player-open')));
-          await record(42);
-          await tester.tap(find.byTooltip('收起播放器'));
-          await record(36);
-          await tester.longPress(find.byTooltip('下一首'));
-          await record(28);
-          Navigator.of(
-            tester.element(find.text('播放队列')),
-            rootNavigator: true,
-          ).pop();
-          await record(24);
-          harness.router.push<void>('/account/settings');
-          await record(28);
-          harness.router.pop();
-          await record(24);
-          harness.router.go('/search');
-          await record(24);
-          await tester.tap(find.text('歌单'));
-          await record(24);
-          harness.router.go('/library');
-          await record(24);
-          await tester.tap(find.byTooltip('创建歌单'));
-          await record(24);
-          final press = await tester.startGesture(
-            tester.getCenter(find.text('取消')),
+          final open = find.byKey(const ValueKey('mini-player-open'));
+          await record(8);
+          final press = await tester.startGesture(tester.getCenter(open));
+          await record(9);
+          await press.cancel();
+          await record(17);
+          await tester.tap(open);
+          await record(34);
+          final more = find.byTooltip('更多播放操作');
+          await tester.tap(more);
+          await record(23);
+          Navigator.of(tester.element(more), rootNavigator: true).pop();
+          await record(16);
+          final quality = find.byTooltip('切换播放音质');
+          await tester.tap(quality);
+          await record(22);
+          Navigator.of(tester.element(quality), rootNavigator: true).pop();
+          await record(15);
+          final bar = tester.getRect(find.byType(Slider).first);
+          final drag = await tester.startGesture(
+            Offset(bar.left + bar.width * 0.25, bar.center.dy),
           );
-          await record(6);
-          await press.up();
-          await record(24);
+          for (var index = 1; index <= 12; index++) {
+            await drag.moveTo(
+              Offset(
+                bar.left + bar.width * (0.25 + index * 0.04),
+                bar.center.dy,
+              ),
+            );
+            await record(1);
+          }
+          await drag.up();
+          await record(12);
+          await tester.tap(find.byTooltip('歌词'));
+          await record(20);
+          await tester.tap(find.byTooltip('收起播放器'));
+          await record(30);
+          await tester.pumpAndSettle();
+          final songAction = find.byTooltip('更多操作').first;
+          final songRow = find
+              .ancestor(of: songAction, matching: find.byType(ListTile))
+              .first;
+          await Scrollable.ensureVisible(
+            tester.element(songRow),
+            alignment: 0.5,
+          );
+          await tester.pumpAndSettle();
+          final hold = await tester.startGesture(tester.getCenter(songRow));
+          await tester.pump(const Duration(milliseconds: 500));
+          await record(22);
+          await hold.up();
+          closeGlassMenu();
+          await record(17);
           await tester.pumpAndSettle();
           await tester.pumpWidget(
             harness.app(
@@ -261,10 +291,21 @@ void main() {
         }
         harness.router.push<void>('/player');
         await capture('player');
-        await tester.tap(find.byTooltip('歌词'));
+        final playerMore = find.byTooltip('更多播放操作');
+        await tapRevealed(playerMore);
+        await capture('player-menu');
+        closeGlassMenu();
+        await tester.pumpAndSettle();
+        final playerQuality = find.byTooltip('切换播放音质');
+        await tapRevealed(playerQuality);
+        await capture('player-quality');
+        closeGlassMenu();
+        await tester.pumpAndSettle();
+        await tapRevealed(find.byTooltip('歌词'));
         await capture('lyrics');
-        await tester.tap(find.byTooltip('播放队列'));
+        await tapRevealed(find.byTooltip('播放队列'));
         await capture('inline-queue');
+        expect(find.text('待播清单'), findsOneWidget);
         harness.router.go('/library');
         await capture('library');
         await Scrollable.ensureVisible(
@@ -280,12 +321,11 @@ void main() {
         await tester.pumpAndSettle();
         harness.router.push<void>('/account/settings');
         await capture('settings');
-        await tester.tap(find.text('默认播放音质'));
+        await tapRevealed(find.text('默认播放音质'));
         await capture('quality');
-        Navigator.of(
-          tester.element(find.text('默认播放音质').last),
-          rootNavigator: true,
-        ).pop();
+        final settingsSheet = find.byType(BottomSheet);
+        expect(settingsSheet, findsOneWidget);
+        Navigator.of(tester.element(settingsSheet), rootNavigator: true).pop();
         await tester.pumpAndSettle();
         {
           harness.router.go('/search');
@@ -294,6 +334,17 @@ void main() {
           await tester.pump(const Duration(milliseconds: 500));
           FocusManager.instance.primaryFocus?.unfocus();
           await capture('search');
+          final action = find.byTooltip('更多操作').first;
+          final row = find
+              .ancestor(of: action, matching: find.byType(ListTile))
+              .first;
+          await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
+          await tester.pumpAndSettle();
+          expect(row.hitTestable(), findsOneWidget);
+          await tester.longPressAt(tester.getCenter(row));
+          await capture('song-menu');
+          closeGlassMenu();
+          await tester.pumpAndSettle();
           await tester.tap(find.text('歌单'));
           await capture('search-playlists');
           harness.router.push<void>('/account');

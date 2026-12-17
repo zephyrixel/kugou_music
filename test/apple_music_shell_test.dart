@@ -63,6 +63,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('all destinations remain reachable in a short desktop window', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(844, 390));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final harness = await UiAppHarness.create();
+    addTearDown(harness.dispose);
+    await tester.pumpWidget(harness.app());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final search = find.descendant(
+      of: find.byType(NavigationRail),
+      matching: find.text('搜索'),
+    );
+    await tester.ensureVisible(search);
+    await tester.pumpAndSettle();
+    await tester.tap(search);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('reduced transparency preserves controls without a backdrop', (
     tester,
   ) async {

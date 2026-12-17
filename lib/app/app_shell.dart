@@ -211,15 +211,17 @@ class _TabLabel extends StatelessWidget {
       const SizedBox(height: 2),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: Text(
-          destination.label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 10,
-            height: 1.15,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-            color: color,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            destination.label,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 10,
+              height: 1.15,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+              color: color,
+            ),
           ),
         ),
       ),
@@ -246,6 +248,7 @@ class _WideShell extends StatelessWidget {
         child: Row(
           children: [
             NavigationRail(
+              scrollable: true,
               minWidth: KgNavigation.railWidthOf(context),
               selectedIndex: currentIndex,
               onDestinationSelected: onDestinationSelected,

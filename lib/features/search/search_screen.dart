@@ -203,7 +203,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     child: KgContentWidth(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final compact = constraints.maxHeight < 400;
+          final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+          final compact =
+              constraints.maxHeight < 400 ||
+              (largeText &&
+                  constraints.maxHeight < KgBreakpoints.compactHeight);
           final colors = KgColors.of(context);
           final search = TextField(
             controller: _controller,
