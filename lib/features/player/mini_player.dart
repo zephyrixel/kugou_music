@@ -9,6 +9,7 @@ import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
+import 'package:kgmusic/features/player/player_metadata_swap.dart';
 import 'package:kgmusic/features/player/player_queue_sheet.dart';
 import 'package:kgmusic/features/player/player_transport_state.dart';
 import 'package:kgmusic/features/player/track_swipe.dart';
@@ -160,12 +161,7 @@ class _MiniTrackInfo extends StatelessWidget {
       ),
       const SizedBox(width: 9),
       Expanded(
-        child: AnimatedSwitcher(
-          duration: KgMotion.resolve(context, KgMotion.medium),
-          layoutBuilder: (child, previous) => Stack(
-            alignment: Alignment.centerLeft,
-            children: [...previous, ?child],
-          ),
+        child: PlayerMetadataSwap(
           child: Column(
             key: ValueKey(item.id),
             crossAxisAlignment: CrossAxisAlignment.start,

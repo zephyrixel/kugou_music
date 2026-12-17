@@ -2,6 +2,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
 
@@ -46,6 +47,40 @@ void main() {
       expect(find.byType(PlayerScreen), findsOneWidget);
     },
   );
+
+  testWidgets('rapid skips show one readable title without outgoing overlap', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final harness = await UiAppHarness.create(
+      songs: const [
+        Song(id: 'a', title: '潮声', hashes: AudioHashes()),
+        Song(id: 'b', title: '夜色', hashes: AudioHashes()),
+        Song(id: 'c', title: '山行', hashes: AudioHashes()),
+      ],
+    );
+    addTearDown(harness.dispose);
+    await tester.pumpWidget(harness.app(reduceMotion: false));
+    await tester.pumpAndSettle();
+    harness.handler.selectSong(1);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 56));
+    harness.handler.selectSong(2);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    Finder inDock(String title) => find.descendant(
+      of: find.byType(MiniPlayer),
+      matching: find.text(title),
+    );
+    final observed = [
+      for (final title in ['潮声', '夜色', '山行'])
+        if (inDock(title).evaluate().isNotEmpty) title,
+    ];
+    expect(observed, ['山行']);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a loading transport pauses without opening the full player', (
     tester,

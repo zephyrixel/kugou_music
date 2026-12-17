@@ -4,15 +4,14 @@ import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
-import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/core/widgets/add_to_playlist_button.dart';
-import 'package:kgmusic/core/widgets/kg_motion.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_favorite_button.dart';
 import 'package:kgmusic/features/downloads/download_prompt.dart';
 import 'package:kgmusic/features/player/playback_progress_bar.dart';
+import 'package:kgmusic/features/player/player_metadata_swap.dart';
 import 'package:kgmusic/features/player/player_pane.dart';
 import 'package:kgmusic/features/player/player_playback_controls.dart';
 import 'package:kgmusic/features/player/player_quality_selector.dart';
@@ -161,8 +160,7 @@ class PlayerTrackHeading extends ConsumerWidget {
           child: TrackSwipe(
             onPrevious: handler.skipToPrevious,
             onNext: handler.skipToNext,
-            child: KgStateTransition(
-              duration: KgMotion.resolve(context, KgMotion.medium),
+            child: PlayerMetadataSwap(
               child: Column(
                 key: ValueKey(item.id),
                 mainAxisSize: MainAxisSize.min,
