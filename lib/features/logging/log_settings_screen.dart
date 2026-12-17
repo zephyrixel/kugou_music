@@ -108,7 +108,7 @@ class _LogSettingsScreenState extends ConsumerState<LogSettingsScreen> {
             if (_loading)
               const SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator()),
+                child: KgLoadingView(label: '正在读取日志', compact: true),
               )
             else if (entries.isEmpty)
               const SliverFillRemaining(

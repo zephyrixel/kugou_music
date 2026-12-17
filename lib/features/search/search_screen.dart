@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/kg_motion.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
@@ -389,7 +390,9 @@ class _SearchHeader extends StatelessWidget {
         const SizedBox(height: KgSpacing.xs),
         SizedBox(
           height: 2,
-          child: loading ? const LinearProgressIndicator(minHeight: 2) : null,
+          child: loading
+              ? const KgLinearProgress(minHeight: 2, label: '正在搜索')
+              : null,
         ),
       ],
     ),

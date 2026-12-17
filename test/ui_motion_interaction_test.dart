@@ -13,6 +13,7 @@ import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/features/library/library_collection_screen.dart';
 import 'package:kgmusic/core/widgets/kg_motion.dart';
+import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_favorite_button.dart';
 
 import 'support/ui_app_harness.dart';
@@ -82,6 +83,59 @@ void main() {
       findsNothing,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Reduce Motion makes app feedback readable on its first frame', (
+    tester,
+  ) async {
+    final harness = await UiAppHarness.create();
+    addTearDown(harness.dispose);
+    await tester.pumpWidget(harness.app(reduceMotion: true));
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(Scaffold).last);
+    showAppMessage(context, '已加入下载队列');
+    await tester.pump();
+    final snackBar = tester.widget<SnackBar>(find.byType(SnackBar).first);
+    expect(snackBar.animation?.status, AnimationStatus.completed);
+    expect(find.text('已加入下载队列').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('an unknown progress stays static without inventing a percent', (
+    tester,
+  ) async {
+    final reduced = ValueNotifier(false);
+    final semantics = tester.ensureSemantics();
+    addTearDown(reduced.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<bool>(
+          valueListenable: reduced,
+          builder: (context, disabled, _) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: disabled),
+            child: const Scaffold(
+              body: Column(
+                children: [
+                  KgLinearProgress(label: '正在读取'),
+                  KgLinearProgress(label: '已收到', value: 0.5),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
+    reduced.value = true;
+    await tester.pumpAndSettle();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      0.5,
+    );
+    expect(find.bySemanticsLabel('正在读取'), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('departing content cannot receive taps or keyboard activation', (

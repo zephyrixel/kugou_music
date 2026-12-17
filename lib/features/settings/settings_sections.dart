@@ -97,7 +97,8 @@ class StorageSettingsPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          LinearProgressIndicator(
+          KgLinearProgress(
+            label: '缓存用量',
             value: progress,
             minHeight: 5,
             borderRadius: BorderRadius.circular(3),

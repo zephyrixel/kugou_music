@@ -322,10 +322,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
           if (status == DownloadState.transferring)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: LinearProgressIndicator(
-                value: ratio,
-                semanticsLabel: '下载进度',
-              ),
+              child: KgLinearProgress(value: ratio, label: '下载进度'),
             ),
         ],
       ),

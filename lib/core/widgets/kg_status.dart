@@ -31,6 +31,48 @@ class KgBusyIndicator extends StatelessWidget {
   );
 }
 
+/// Keeps the same geometry without fake percentage or an endlessly moving
+/// segment when the user asks for less motion.
+class KgLinearProgress extends StatelessWidget {
+  const KgLinearProgress({
+    super.key,
+    this.value,
+    this.minHeight = 4,
+    this.borderRadius,
+    this.backgroundColor,
+    this.label = '正在加载',
+  });
+
+  final double? value;
+  final double minHeight;
+  final BorderRadius? borderRadius;
+  final Color? backgroundColor;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    if (value == null && MediaQuery.disableAnimationsOf(context)) {
+      return Semantics(
+        label: label,
+        child: Container(
+          height: minHeight,
+          decoration: BoxDecoration(
+            color: backgroundColor ?? KgColors.of(context).borderSubtle,
+            borderRadius: borderRadius,
+          ),
+        ),
+      );
+    }
+    return LinearProgressIndicator(
+      value: value,
+      minHeight: minHeight,
+      borderRadius: borderRadius,
+      backgroundColor: backgroundColor,
+      semanticsLabel: label,
+    );
+  }
+}
+
 class KgLoadingView extends StatelessWidget {
   const KgLoadingView({super.key, this.label, this.compact = false});
 
@@ -258,6 +300,7 @@ void showAppErrorWithMessenger(
   final colors = Theme.of(context).colorScheme;
   _showSnackBar(
     messenger,
+    reduceMotion: MediaQuery.maybeDisableAnimationsOf(context) ?? false,
     message: message,
     icon: Icons.error_outline_rounded,
     backgroundColor: colors.errorContainer,
@@ -285,6 +328,7 @@ void _showAppSnackBar(
 }) {
   _showSnackBar(
     ScaffoldMessenger.of(context),
+    reduceMotion: MediaQuery.disableAnimationsOf(context),
     message: message,
     icon: icon,
     backgroundColor: backgroundColor,
@@ -294,6 +338,7 @@ void _showAppSnackBar(
 
 void _showSnackBar(
   ScaffoldMessengerState messenger, {
+  required bool reduceMotion,
   required String message,
   required IconData icon,
   required Color backgroundColor,
@@ -312,5 +357,11 @@ void _showSnackBar(
         ],
       ),
     ),
+    snackBarAnimationStyle: reduceMotion
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(
+            duration: KgMotion.fast,
+            reverseDuration: KgMotion.fast,
+          ),
   );
 }

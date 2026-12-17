@@ -95,7 +95,7 @@ class _DownloadPickerState extends State<_DownloadPicker> {
           );
         }
         if (songs == null) {
-          return const Center(child: CircularProgressIndicator());
+          return const KgLoadingView(label: '正在准备歌曲清单', compact: true);
         }
         final selected = widget.selectTracks
             ? [

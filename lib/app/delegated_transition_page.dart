@@ -67,15 +67,18 @@ class PlayerDismissRegion extends StatelessWidget {
     final route = context
         .dependOnInheritedWidgetOfExactType<_PlayerRouteScope>()
         ?.route;
-    if (route == null || MediaQuery.disableAnimationsOf(context)) return child;
+    if (route == null) return child;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Listener(
       // DragGestureRecognizer reports onEnd for a pointer cancellation after
       // accepting the arena. Treat a system/OS cancellation as a real cancel.
       onPointerCancel: (_) => route.endDrag(0, cancelled: true),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onVerticalDragStart: (_) =>
-            route.beginDrag(PlayerDockFrame.viewportOf(context)),
+        onVerticalDragStart: (_) => route.beginDrag(
+          PlayerDockFrame.viewportOf(context),
+          reduceMotion: reduceMotion,
+        ),
         onVerticalDragUpdate: (details) => route.updateDrag(details.delta.dy),
         onVerticalDragEnd: (details) =>
             route.endDrag(details.primaryVelocity ?? 0),
@@ -102,6 +105,8 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
 
   double _dragExtent = 1;
   double _dragStartProgress = 1;
+  double _dragProgress = 1;
+  bool _dragWithoutMotion = false;
   double _dismissVelocity = 0;
   bool _dragging = false;
   NavigatorState? _gestureNavigator;
@@ -118,7 +123,7 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
     );
   }
 
-  void beginDrag(Size viewport) {
+  void beginDrag(Size viewport, {required bool reduceMotion}) {
     if (!isCurrent || _dragging || popDisposition != RoutePopDisposition.pop) {
       return;
     }
@@ -126,8 +131,11 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
         (PlayerDockFrame.resolve(_playerPage.dockFrame, viewport)?.top ??
                 viewport.height)
             .clamp(1, double.infinity);
-    _dragStartProgress = controller!.value;
+    _dragProgress = _dragStartProgress = controller!.value;
     _dragging = true;
+    // Reduced motion removes the spatial transition, not the dismiss gesture.
+    _dragWithoutMotion = reduceMotion;
+    if (reduceMotion) return;
     controller!
       ..removeStatusListener(_finishGesture)
       // Complete the route's push Future if we interrupt its entrance.
@@ -147,19 +155,25 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
   }
 
   void updateDrag(double delta) {
-    if (_dragging) {
-      controller!.value = (controller!.value - delta / _dragExtent).clamp(0, 1);
-    }
+    if (!_dragging) return;
+    _dragProgress = (_dragProgress - delta / _dragExtent).clamp(0, 1);
+    if (!_dragWithoutMotion) controller!.value = _dragProgress;
   }
 
   void endDrag(double velocity, {bool cancelled = false}) {
     if (!_dragging) return;
     _dragging = false;
     final startingVelocity = cancelled ? 0.0 : -velocity / _dragExtent;
-    final progress = controller!.value;
+    final progress = _dragProgress;
     final projected = progress + startingVelocity * 0.13;
+    final shouldDismiss =
+        !cancelled && _dragStartProgress - projected > 0.21 && isCurrent;
+    if (_dragWithoutMotion) {
+      if (shouldDismiss) navigator!.pop();
+      return;
+    }
     controller!.addStatusListener(_finishGesture);
-    if (!cancelled && _dragStartProgress - projected > 0.21 && isCurrent) {
+    if (shouldDismiss) {
       _dismissVelocity = startingVelocity;
       navigator!.pop();
     } else if (progress < 1) {

@@ -85,6 +85,40 @@ void main() {
     },
   );
 
+  testWidgets('Reduce Motion keeps swipe to dismiss without moving the sheet', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final harness = await UiAppHarness.create();
+    addTearDown(harness.dispose);
+    await tester.pumpWidget(harness.app(reduceMotion: true));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mini-player-open')));
+    await tester.pumpAndSettle();
+
+    final region = find.byKey(const ValueKey('player-grabber'));
+    final start = tester.getCenter(region);
+    final cancelled = await tester.startGesture(start);
+    await cancelled.moveBy(const Offset(0, 24));
+    await cancelled.moveBy(const Offset(0, 220));
+    await tester.pump();
+    expect(tester.getCenter(region), start);
+    await cancelled.cancel();
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsOneWidget);
+    final dismissed = await tester.startGesture(start);
+    await dismissed.moveBy(const Offset(0, 24));
+    await dismissed.moveBy(const Offset(0, 400));
+    await tester.pump();
+    expect(tester.getCenter(region), start);
+    await dismissed.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(find.byType(MiniPlayer), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('side and bottom edges open the floating player', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
