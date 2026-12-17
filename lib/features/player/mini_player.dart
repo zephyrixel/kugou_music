@@ -63,7 +63,10 @@ class MiniPlayer extends ConsumerWidget {
                     child: InkWell(
                       key: const ValueKey('mini-player-open'),
                       customBorder: const StadiumBorder(),
-                      onTap: () => openPlayer(GoRouter.of(context)),
+                      onTap: () => openPlayer(
+                        GoRouter.of(context),
+                        dockContext: context,
+                      ),
                     ),
                   ),
                 ),

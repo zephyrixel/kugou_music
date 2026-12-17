@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/app/music_destination.dart';
+import 'package:kgmusic/app/player_navigation.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
@@ -127,6 +128,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PlayerScreen), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('player sheet narrows to the measured dock on close', (
+    tester,
+  ) async {
+    const viewport = Size(390, 844);
+    await tester.binding.setSurfaceSize(viewport);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final harness = await UiAppHarness.create();
+    addTearDown(harness.dispose);
+    await tester.pumpWidget(harness.app(reduceMotion: false));
+    await tester.pumpAndSettle();
+
+    final open = find.byKey(const ValueKey('mini-player-open'));
+    final dock = find.byType(MiniPlayer);
+    final before = tester.getRect(dock);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    final surface = find.byKey(const ValueKey('player-dock-return'));
+    final player = find.byType(PlayerScreen);
+    Rect clip() =>
+        tester.widget<ClipRRect>(surface).clipper!.getClip(viewport).outerRect;
+    expect(clip(), Offset.zero & viewport);
+
+    await tester.tap(find.byTooltip('收起播放器'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 105));
+    final route = ModalRoute.of(tester.element(player))!;
+    final progress = route.animation!.value;
+    final result = clip();
+    final expected = Rect.lerp(before, Offset.zero & viewport, progress)!;
+    expect(result.left, closeTo(expected.left, 0.001));
+    expect(result.top, closeTo(expected.top, 0.001));
+    expect(result.width, lessThan(viewport.width));
+    expect(find.byTooltip('更多播放操作').hitTestable(), findsNothing);
+    await tester.pumpAndSettle();
+    expect(player, findsNothing);
+    expect(tester.getRect(dock), before);
+    expect(open.hitTestable(), findsOneWidget);
+
+    expect(
+      PlayerDockFrame.resolve([
+        before.left,
+        before.top,
+        before.width,
+        before.height,
+        390,
+        844,
+      ], const Size(844, 390)),
+      isNull,
+    );
   });
 
   testWidgets('all destinations remain reachable in a short desktop window', (

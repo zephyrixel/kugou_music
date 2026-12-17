@@ -368,6 +368,73 @@ void main() {
           }
 
           final open = find.byKey(const ValueKey('mini-player-open'));
+          if (const bool.fromEnvironment('UI_PLAYER_RETURN')) {
+            final close = find.byTooltip('收起播放器');
+            final grabber = find.byKey(const ValueKey('player-grabber'));
+            Future<void> enter() async {
+              await tester.tap(open);
+              await tester.pumpAndSettle();
+              expect(find.byType(PlayerScreen), findsOneWidget);
+              await record(5);
+            }
+
+            await enter();
+            await tester.tap(close);
+            await record(36);
+            expect(find.byType(PlayerScreen), findsNothing);
+
+            await enter();
+            final wrist = await tester.startGesture(tester.getCenter(grabber));
+            for (var step = 1; step <= 13; step++) {
+              await wrist.moveBy(
+                const Offset(0, 13),
+                timeStamp: Duration(milliseconds: step * 16),
+              );
+              await record(1);
+            }
+            for (var step = 14; step <= 19; step++) {
+              await wrist.moveBy(
+                const Offset(0, -12),
+                timeStamp: Duration(milliseconds: step * 16),
+              );
+              await record(1);
+            }
+            await wrist.cancel();
+            await record(33);
+            expect(find.byType(PlayerScreen), findsOneWidget);
+
+            final slow = await tester.startGesture(tester.getCenter(grabber));
+            for (var step = 1; step <= 17; step++) {
+              await slow.moveBy(
+                const Offset(0, 15),
+                timeStamp: Duration(milliseconds: step * 20),
+              );
+              await record(1);
+            }
+            await slow.up(timeStamp: const Duration(milliseconds: 370));
+            await record(36);
+            expect(find.byType(PlayerScreen), findsNothing);
+
+            await enter();
+            final flick = await tester.startGesture(tester.getCenter(grabber));
+            for (var step = 1; step <= 5; step++) {
+              await flick.moveBy(
+                const Offset(0, 36),
+                timeStamp: Duration(milliseconds: step * 16),
+              );
+              await record(1);
+            }
+            await flick.up(timeStamp: const Duration(milliseconds: 83));
+            await record(35);
+            expect(find.byType(PlayerScreen), findsNothing);
+            expect(open.hitTestable(), findsOneWidget);
+            expect(tester.takeException(), isNull);
+
+            await tester.pumpWidget(const SizedBox.shrink());
+            await harness.dispose();
+            continue;
+          }
+
           await record(8);
           final press = await tester.startGesture(tester.getCenter(open));
           await record(9);

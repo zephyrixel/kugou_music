@@ -92,3 +92,10 @@ flutter test --enable-impeller --no-pub --dart-define=UI_REVIEW_LAYOUT=phone too
 - 导航标签先绘制并单独保留纹理，选中胶囊在原底栏上对背景和标签分别折射。只在按住/回收时做局部放大、边缘折射与轻微色散，不增加一整屏模糊处理，也不复制可访问性树。保留标签纹理是为了避免主底栏已有背景滤镜时，Impeller 的第二层背景滤镜把原文字漏掉。
 - 静止胶囊不折射，按住时双轴浮起。相对手速受独立带阻尼的形变影响，按住不放来回换向时保持浮起高度，只改变水平宽度和偏移，速度分量跟随反向并回弹；停住只减弱速度分量，不消掉透镜。iOS 27 电话实录抽查轮廓未见明显压扁，不凭 Kotlin 示例加上。松手提交，系统取消不切页。
 - 不支持 ImageFilter.shader、用户降低透明度或需要高对比度时保留几何、颜色和触控，不强行启用折射。减少动效保留静态焦点和即时导航，不浮起、不回弹。用 `tool/tab_lens_optics_test.dart` 在完全同样的几何下开关着色器，比较实际字形亮区双向位移；实录模式可另设 `UI_DOCK_WIGGLE=true` 验证整个往返过程中不离手。
+
+## 全屏播放器回到迷你条
+
+- [SimpMusic 的 Now Playing（固定源码）](https://github.com/maxrave-dev/SimpMusic/blob/04b39c5f1021d53e4486c074317e1cb0448a207b/composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/player/NowPlayingScreen.kt#L129-L170) 使用标准 Compose 全高模态 Sheet，禁止停在半开；点收起先等待 Sheet 隐藏再关闭播放器。参考的是关闭时序和下拉手感，不把这份源码说成共享封面形变，也不移植它。Apple [WWDC22 8:59](https://developer.apple.com/videos/play/wwdc2022/10147/?time=539) 说明 Music 从迷你条呈现、可跟手下拉关闭；这是较早的交互语义，不是 Apple Music iOS 27.3 的原生尺寸或弹簧参数。
+- 旧版全屏卡片退出到屏幕下缘，但封面飞往小条；新版从用户实际点击的迷你条采集几何，全屏外框、背景揭露和控件消失由同一进度驱动。封面继续使用原 Hero 与既有下缘渐隐，不让标题/按钮整体挤成缩略图。
+- 点击、慢拉、快甩以及取消用同一条进度，反向不切另一条透明度曲线。全屏控件进入退场后让出焦点和命中；不另建第二份播放控件。通知进入、恢复路由或视口变化导致找不到有效小条坐标时用普通滑动，不伪造落点。减少动效跳过位移。
+- 在离线截取中，`UI_PLAYER_RETURN=true` 配合 `UI_MOTION=true` 同轨迹录制四种动作；这是项目的真实 Flutter 渲染，不是苹果真机的逐帧比对。

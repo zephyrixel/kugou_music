@@ -155,6 +155,7 @@ GoRouter createAppRouter(AuthController auth) => GoRouter(
       pageBuilder: (context, state) => PlayerTransitionPage<void>(
         key: state.pageKey,
         reduceMotion: MediaQuery.disableAnimationsOf(context),
+        dockFrame: state.extra,
         child: const PlayerScreen(),
       ),
     ),

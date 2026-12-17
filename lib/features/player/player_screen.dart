@@ -145,26 +145,28 @@ class _PlayerContent extends StatelessWidget {
             pane: pane,
             immersive: immersive,
           );
-          final controls = Padding(
-            padding: EdgeInsets.fromLTRB(
-              wide ? 18 : 26,
-              6,
-              wide ? 18 : 26,
-              roomy ? 18 : 8,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PlayerControlDeck(
-                  handler: handler,
-                  item: item,
-                  song: song,
-                  pane: pane,
-                  onPaneChanged: onPaneChanged,
-                  compact: !roomy,
-                ),
-                _PlayerMessageBanner(handler: handler),
-              ],
+          final controls = PlayerTransitionControls(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                wide ? 18 : 26,
+                6,
+                wide ? 18 : 26,
+                roomy ? 18 : 8,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PlayerControlDeck(
+                    handler: handler,
+                    item: item,
+                    song: song,
+                    pane: pane,
+                    onPaneChanged: onPaneChanged,
+                    compact: !roomy,
+                  ),
+                  _PlayerMessageBanner(handler: handler),
+                ],
+              ),
             ),
           );
           final headerPadding = safe.top + 44;

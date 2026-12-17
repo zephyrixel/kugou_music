@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/app/player_navigation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:go_router/go_router.dart';
@@ -36,6 +37,7 @@ class PlayerTransitionPage<T> extends DelegatedCustomTransitionPage<T> {
     required super.child,
     super.key,
     bool reduceMotion = false,
+    this.dockFrame,
   }) : super(
          transitionDuration: reduceMotion
              ? Duration.zero
@@ -49,6 +51,8 @@ class PlayerTransitionPage<T> extends DelegatedCustomTransitionPage<T> {
 
   @override
   Route<T> createRoute(BuildContext context) => _PlayerPageRoute<T>(this);
+
+  final Object? dockFrame;
 }
 
 /// Opts only the header and cover into the route's dismiss gesture. Lyrics and
@@ -71,7 +75,7 @@ class PlayerDismissRegion extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onVerticalDragStart: (_) =>
-            route.beginDrag(MediaQuery.sizeOf(context).height),
+            route.beginDrag(PlayerDockFrame.viewportOf(context)),
         onVerticalDragUpdate: (details) => route.updateDrag(details.delta.dy),
         onVerticalDragEnd: (details) =>
             route.endDrag(details.primaryVelocity ?? 0),
@@ -92,7 +96,9 @@ class _PlayerRouteScope extends InheritedWidget {
 }
 
 class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
-  _PlayerPageRoute(super.page);
+  _PlayerPageRoute(this._playerPage) : super(_playerPage);
+
+  final PlayerTransitionPage<T> _playerPage;
 
   double _dragExtent = 1;
   double _dragStartProgress = 1;
@@ -112,11 +118,14 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
     );
   }
 
-  void beginDrag(double height) {
+  void beginDrag(Size viewport) {
     if (!isCurrent || _dragging || popDisposition != RoutePopDisposition.pop) {
       return;
     }
-    _dragExtent = height.clamp(1, double.infinity);
+    _dragExtent =
+        (PlayerDockFrame.resolve(_playerPage.dockFrame, viewport)?.top ??
+                viewport.height)
+            .clamp(1, double.infinity);
     _dragStartProgress = controller!.value;
     _dragging = true;
     controller!
@@ -211,6 +220,20 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
   );
 
   @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => _buildPlayerTransition(
+    context,
+    animation,
+    secondaryAnimation,
+    child,
+    dockFrame: _playerPage.dockFrame,
+  );
+
+  @override
   void dispose() {
     _stopGesture();
     super.dispose();
@@ -221,25 +244,116 @@ Widget _buildPlayerTransition(
   BuildContext context,
   Animation<double> animation,
   Animation<double> secondaryAnimation,
-  Widget child,
-) {
+  Widget child, {
+  Object? dockFrame,
+}) {
   if (MediaQuery.disableAnimationsOf(context)) return child;
-  return SlideTransition(
-    position: Tween(
-      begin: const Offset(0, 1),
-      end: Offset.zero,
-    ).animate(animation),
-    child: AnimatedBuilder(
-      animation: animation,
-      child: child,
-      builder: (context, child) => ClipRRect(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(26 * (1 - animation.value)),
-        ),
+  if (dockFrame != null) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        final dock = PlayerDockFrame.resolve(dockFrame, size);
+        if (dock == null) return _plainPlayerSlide(animation, child);
+        final area = Offset.zero & size;
+        return AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (context, child) {
+            final open = animation.value.clamp(0.0, 1.0);
+            final frame = Rect.lerp(dock, area, open)!;
+            final radius = dock.height * 0.5 * (1 - open);
+            // Leave the current page and mini-player underneath. Only the
+            // outgoing surface narrows; it doesn't scale controls or text.
+            return ClipRRect(
+              key: const ValueKey('player-dock-return'),
+              clipper: _PlayerSheetClip(frame, radius),
+              child: ColoredBox(
+                color: const Color(0xFF151518).withValues(
+                  alpha: const Interval(
+                    0.04,
+                    0.28,
+                    curve: Curves.easeOut,
+                  ).transform(open),
+                ),
+                child: Transform.translate(
+                  offset: Offset(0, frame.top),
+                  child: Opacity(
+                    opacity: const Interval(
+                      0.27,
+                      0.76,
+                      curve: Curves.easeOut,
+                    ).transform(open),
+                    child: child,
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+  return _plainPlayerSlide(animation, child);
+}
+
+Widget _plainPlayerSlide(Animation<double> animation, Widget child) =>
+    SlideTransition(
+      position: Tween(
+        begin: const Offset(0, 1),
+        end: Offset.zero,
+      ).animate(animation),
+      child: AnimatedBuilder(
+        animation: animation,
         child: child,
+        builder: (context, child) => ClipRRect(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(26 * (1 - animation.value)),
+          ),
+          child: child,
+        ),
       ),
-    ),
-  );
+    );
+
+class _PlayerSheetClip extends CustomClipper<RRect> {
+  const _PlayerSheetClip(this.rect, this.radius);
+  final Rect rect;
+  final double radius;
+
+  @override
+  RRect getClip(Size size) =>
+      RRect.fromRectAndRadius(rect, Radius.circular(radius));
+
+  @override
+  bool shouldReclip(_PlayerSheetClip oldClipper) =>
+      oldClipper.rect != rect || oldClipper.radius != radius;
+}
+
+/// Keep controls out of pointer and keyboard traversal as the outgoing pane
+/// disappears; the separate grab handle stays catchable during entry/reversal.
+class PlayerTransitionControls extends StatelessWidget {
+  const PlayerTransitionControls({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = ModalRoute.of(context)?.animation;
+    if (progress == null || MediaQuery.disableAnimationsOf(context))
+      return child;
+    return AnimatedBuilder(
+      animation: progress,
+      child: child,
+      builder: (context, child) {
+        final hidden = progress.value < 0.55;
+        return ExcludeSemantics(
+          excluding: hidden,
+          child: ExcludeFocus(
+            excluding: hidden,
+            child: IgnorePointer(ignoring: hidden, child: child),
+          ),
+        );
+      },
+    );
+  }
 }
 
 Widget? _buildPlayerDelegatedTransition(
@@ -255,13 +369,12 @@ Widget? _buildPlayerDelegatedTransition(
     animation: secondaryAnimation,
     child: child,
   );
-  final opacity = Tween(begin: 1.0, end: 0.0).animate(
-    CurvedAnimation(
-      parent: secondaryAnimation,
-      curve: const Interval(0, 0.86, curve: Curves.easeOutCubic),
-      reverseCurve: const Interval(0.14, 1, curve: Curves.easeInCubic),
-    ),
-  );
+  // Use a direction-independent reveal so cancellation/reversal doesn't
+  // swap curves and make the underlying page pulse or disappear.
+  final opacity = Tween(
+    begin: 1.0,
+    end: 0.0,
+  ).chain(CurveTween(curve: Curves.easeInCubic)).animate(secondaryAnimation);
   return FadeTransition(opacity: opacity, child: transitionChild);
 }
 
