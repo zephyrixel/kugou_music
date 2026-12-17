@@ -182,6 +182,7 @@ class KgLiquidSelection extends StatefulWidget {
     required this.onSelected,
     required this.fill,
     required this.child,
+    this.active = true,
   });
 
   final int selectedIndex;
@@ -189,41 +190,55 @@ class KgLiquidSelection extends StatefulWidget {
   final ValueChanged<int> onSelected;
   final Color fill;
   final Widget child;
+  final bool active;
 
   @override
   State<KgLiquidSelection> createState() => _KgLiquidSelectionState();
 }
 
 class _KgLiquidSelectionState extends State<KgLiquidSelection>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final _position = AnimationController.unbounded(
     value: widget.selectedIndex.toDouble(),
     vsync: this,
   );
-  bool _dragging = false;
-  bool _reduced = false;
-  bool _pointerCanceled = false;
+  late final _lift = AnimationController.unbounded(vsync: this);
+  late final _paintChanges = Listenable.merge([_position, _lift]);
+  int? _settlingTo;
   int? _primaryPointer;
+  double? _grabOffset;
+  bool _reduced = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduced = MediaQuery.disableAnimationsOf(context);
-    if (_reduced) _position.value = widget.selectedIndex.toDouble();
+    if (_reduced) {
+      _position.value = widget.selectedIndex.toDouble();
+      _lift.value = 0;
+    }
   }
 
   @override
   void didUpdateWidget(covariant KgLiquidSelection oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_dragging && widget.selectedIndex != oldWidget.selectedIndex) {
+    if (!widget.active && oldWidget.active) {
+      _primaryPointer = null;
+      _grabOffset = null;
+      _relax();
+      _settle(widget.selectedIndex);
+    } else if (_grabOffset == null &&
+        widget.selectedIndex != oldWidget.selectedIndex) {
+      // The drag release already launched this exact spring. Routing should
+      // not restart it and discard momentum on the next rebuild.
       _settle(widget.selectedIndex, _position.velocity);
     }
   }
 
-  void _settle(int target, double velocity) {
-    if (_reduced) {
+  void _settle(int target, [double velocity = 0]) {
+    if (_reduced || _position.value == target && velocity.abs() < 0.012) {
       _position.value = target.toDouble();
-    } else {
+    } else if (_settlingTo != target || !_position.isAnimating) {
       _position.animateWith(
         kgLiquidSpring(
           _position.value,
@@ -232,17 +247,27 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
         ),
       );
     }
+    _settlingTo = target;
+  }
+
+  void _relax() {
+    if (!_reduced && (_lift.isAnimating || _lift.value != 0)) {
+      _lift.animateWith(
+        kgLiquidSpring(_lift.value, 0, _lift.velocity.clamp(-5, 5)),
+      );
+    }
   }
 
   void _cancelDrag() {
-    if (!_dragging) return;
-    setState(() => _dragging = false);
-    _settle(widget.selectedIndex, 0);
+    if (_grabOffset == null) return;
+    _grabOffset = null;
+    _settle(widget.selectedIndex);
   }
 
   @override
   void dispose() {
     _position.dispose();
+    _lift.dispose();
     super.dispose();
   }
 
@@ -252,46 +277,55 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
       final rtl = Directionality.of(context) == TextDirection.rtl;
       final width = constraints.maxWidth;
       final slot = width / widget.count;
-      double indexOf(double dx) =>
-          ((rtl ? width - dx : dx) / slot - 0.5).clamp(0.0, widget.count - 1.0);
-      void update(double x) {
-        if (!_reduced) _position.value = indexOf(x);
-      }
+      double indexAt(double dx) => (rtl ? width - dx : dx) / slot - 0.5;
+      double bounded(double x) => x.clamp(0.0, widget.count - 1.0);
+      double destination(double dx) => bounded(indexAt(dx) - _grabOffset!);
 
       return Listener(
         onPointerDown: (event) {
-          if (_primaryPointer != null) return;
+          if (!widget.active || _primaryPointer != null) return;
           _primaryPointer = event.pointer;
-          _pointerCanceled = false;
+          if (!_reduced) {
+            _lift.animateTo(
+              1,
+              duration: const Duration(milliseconds: 85),
+              curve: Curves.easeOutCubic,
+            );
+          }
         },
         onPointerUp: (event) {
-          if (_primaryPointer == event.pointer) _primaryPointer = null;
+          if (_primaryPointer != event.pointer) return;
+          _primaryPointer = null;
+          _relax();
         },
         onPointerCancel: (event) {
           if (_primaryPointer != event.pointer) return;
           _primaryPointer = null;
-          // Flutter's drag recognizer also emits DragEnd for an accepted cancel.
-          _pointerCanceled = true;
+          // A cancelled accepted drag may still emit onHorizontalDragEnd.
+          _cancelDrag();
+          _relax();
         },
         child: GestureDetector(
           excludeFromSemantics: true,
           dragStartBehavior: DragStartBehavior.down,
           onHorizontalDragStart: (details) {
+            if (!widget.active) return;
             _position.stop();
-            setState(() => _dragging = true);
-            update(details.localPosition.dx);
+            _settlingTo = null;
+            _grabOffset =
+                indexAt(details.localPosition.dx) - bounded(_position.value);
           },
-          onHorizontalDragUpdate: (details) => update(details.localPosition.dx),
-          onHorizontalDragEnd: (details) {
-            if (_pointerCanceled) {
-              _cancelDrag();
-              return;
+          onHorizontalDragUpdate: (details) {
+            if (_grabOffset != null && !_reduced) {
+              _position.value = destination(details.localPosition.dx);
             }
-            final x = details.localPosition.dx;
-            final to = indexOf(x).round();
+          },
+          onHorizontalDragEnd: (details) {
+            if (_grabOffset == null) return;
+            final to = destination(details.localPosition.dx).round();
             final velocity =
                 (details.primaryVelocity ?? 0) / slot * (rtl ? -1 : 1);
-            setState(() => _dragging = false);
+            _grabOffset = null;
             _settle(to, velocity);
             widget.onSelected(to);
           },
@@ -303,12 +337,12 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
                 child: CustomPaint(
                   key: const ValueKey('glass-selection-paint'),
                   painter: _SelectionLens(
-                    _position,
-                    widget.selectedIndex,
-                    widget.count,
-                    widget.fill,
-                    _dragging && !_reduced,
-                    rtl,
+                    position: _position,
+                    lift: _lift,
+                    count: widget.count,
+                    fill: widget.fill,
+                    rtl: rtl,
+                    repaint: _paintChanges,
                   ),
                 ),
               ),
@@ -322,53 +356,58 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
 }
 
 class _SelectionLens extends CustomPainter {
-  _SelectionLens(
-    this.position,
-    this.target,
-    this.count,
-    this.fill,
-    this.dragging,
-    this.rtl,
-  ) : super(repaint: position);
+  _SelectionLens({
+    required this.position,
+    required this.lift,
+    required this.count,
+    required this.fill,
+    required this.rtl,
+    required Listenable repaint,
+  }) : super(repaint: repaint);
 
-  final AnimationController position;
-  final int target;
+  final Animation<double> position;
+  final Animation<double> lift;
   final int count;
   final Color fill;
-  final bool dragging;
   final bool rtl;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
     final unit = size.width / count;
     final x = position.value.clamp(0.0, count - 1.0);
-    final travel = (x - target).abs();
-    final extension =
-        (travel * 0.08 + position.velocity.abs() * 0.010).clamp(0.0, 0.25) +
-        (dragging ? 0.12 : 0);
+    final energy = lift.value.clamp(0.0, 1.05);
+    final halfWidth = math.min(size.width / 2, unit * (0.5 + 0.12 * energy));
+    final naturalCenter = (rtl ? count - x - 0.5 : x + 0.5) * unit;
+    // Follow the outer wall at either edge without clipping an enlarged lens.
     final center = Offset(
-      (rtl ? count - x - 0.5 : x + 0.5) * unit,
+      naturalCenter.clamp(halfWidth, size.width - halfWidth),
       size.height / 2,
     );
     final rect = Rect.fromCenter(
       center: center,
-      width: unit * (1 + extension),
-      height: size.height * (1 - extension * 0.28),
+      width: 2 * halfWidth,
+      height: size.height * (1 - 0.07 * energy),
     );
     final shape = RRect.fromRectAndRadius(
       rect,
       Radius.circular(rect.height / 2),
     );
-    canvas.drawRRect(shape, Paint()..color = fill);
-    if (extension > 0.005) {
+    // The outer surface owns the backdrop; the lens contributes only a tint
+    // and rim to it, rather than filtering already-filtered glass.
+    canvas.drawRRect(
+      shape,
+      Paint()..color = fill.withValues(alpha: fill.a * (1 - 0.30 * energy)),
+    );
+    if (energy > 0) {
       canvas.drawRRect(
         shape.deflate(0.5),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1
           ..shader = ui.Gradient.linear(rect.topLeft, rect.bottomRight, [
-            Colors.white.withValues(alpha: 0.32 + extension * 0.7),
-            Colors.white.withValues(alpha: 0.05),
+            Colors.white.withValues(alpha: 0.57 * energy),
+            Colors.white.withValues(alpha: 0.11 * energy),
           ]),
       );
     }
@@ -377,9 +416,8 @@ class _SelectionLens extends CustomPainter {
   @override
   bool shouldRepaint(_SelectionLens oldDelegate) =>
       position != oldDelegate.position ||
-      target != oldDelegate.target ||
+      lift != oldDelegate.lift ||
       count != oldDelegate.count ||
       fill != oldDelegate.fill ||
-      dragging != oldDelegate.dragging ||
       rtl != oldDelegate.rtl;
 }

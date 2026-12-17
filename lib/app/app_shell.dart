@@ -28,16 +28,17 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  bool _trackContentScroll(ScrollUpdateNotification notification) {
+  bool _trackContentScroll(ScrollNotification notification) {
     final metrics = notification.metrics;
-    final delta = notification.scrollDelta;
-    if (notification.depth != 0 ||
+    if (notification.depth != 0 || metrics.axis != Axis.vertical) return false;
+    if (notification is ScrollStartNotification) _travel = 0;
+    if (notification is! ScrollUpdateNotification ||
         notification.dragDetails == null ||
-        metrics.axis != Axis.vertical ||
-        metrics.outOfRange ||
-        delta == null) {
+        metrics.outOfRange) {
       return false;
     }
+    final delta = notification.scrollDelta;
+    if (delta == null) return false;
     if ((_travel < 0) != (delta < 0)) _travel = 0;
     _travel += delta;
     final compress = metrics.extentBefore > 36 && _travel > 36;
@@ -62,7 +63,7 @@ class _AppShellState extends State<AppShell> {
       }
       return Scaffold(
         extendBody: true,
-        body: NotificationListener<ScrollUpdateNotification>(
+        body: NotificationListener<ScrollNotification>(
           onNotification: _trackContentScroll,
           child: widget.navigationShell,
         ),
@@ -100,9 +101,11 @@ class MusicTabBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = KgColors.of(context);
     final foreground = colors.textPrimary;
+    final compactActive = density >= 0.54;
     final content = KgLiquidSelection(
       selectedIndex: selectedIndex,
       count: MusicDestination.values.length,
+      active: !compactActive,
       onSelected: onDestinationSelected,
       fill: colors.selected,
       child: Row(
@@ -159,7 +162,6 @@ class MusicTabBar extends StatelessWidget {
             ).transform(density);
             final fullOpacity =
                 1 - const Interval(0.18, 0.66).transform(density);
-            final compactActive = density >= 0.54;
             Widget face(double opacity, bool active, Widget child) => Offstage(
               offstage: opacity == 0,
               child: ExcludeSemantics(

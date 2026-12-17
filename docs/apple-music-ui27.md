@@ -76,3 +76,11 @@ flutter test --enable-impeller --no-pub --dart-define=UI_REVIEW_LAYOUT=phone too
 | KG 搜索范围、短确认、任务面板 | 以上 Apple Music 图未展示这三个与本应用等价的状态，不能量出精确半径或尺寸 | 分段范围保留 48 dp 点击行，普通文字可见轨道约 34 dp；确认框桌面/手机上限 320 dp、半径 30 dp 是本项目的收敛选择，不是 Apple 参数。任务面板保持键盘避让、等操作优先级与 28 dp 外圆角；缺乏同一面板截图，不作假精调。 |
 
 [Apple 按钮](https://developer.apple.com/design/human-interface-guidelines/buttons)、[无障碍](https://developer.apple.com/design/human-interface-guidelines/accessibility)、[提示框](https://developer.apple.com/design/human-interface-guidelines/alerts)和[面板](https://developer.apple.com/design/human-interface-guidelines/sheets)是通用指导，不是 Apple Music 的私有规格。没有把系统热区缩到可见轮廓，也没有声称 Flutter 的圆角/折射与原生连续曲线完全相同。
+
+## 底栏点击、拖拽和收起
+
+- [WWDC26 UIKit Modernization 10:53](https://developer.apple.com/videos/play/wwdc2026/278/?time=653) 确认 iOS 27 能配置折叠后保留的突出标签；它是 UIKit 示例，不说明 Apple Music 每个标签的配置。继续保留 KGMusic 当前选择、展开入口和连续路由。
+- [WWDC25 UIKit 8:35](https://developer.apple.com/videos/play/wwdc2025/284/?time=515) 说明反向滚动会展开栏、底栏附件从上方移到同行、空间不足时隐藏部分播放控件；其中有 Music 示例，但不是 27.3 同机录像。[Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/) 和 [SwiftUI 示例](https://developer.apple.com/videos/play/wwdc2025/323/) 解释随手指提升、光学回收及共享取样，不能据此抄出原生时长、弹簧或页面切换时刻。
+- 旧实现松手会从位置维度直接删掉拖动加宽量，又让新路由重启已在运行的弹簧。现将手指定位和材质形变分别随连续进度计算，并保留接管偏移；松手时不重置胶囊宽度、起点或初始弹簧速度。触边只让轮廓沿原有玻璃的内侧贴合，不叠第二层背景模糊。保持“松手切页，光学回弹完成；取消不切页”的既有语义。
+- 纵向滚动只累计本次手势行程，方向反转可中断上一次收起；收起切换交互面时取消已失效的横拖。减少动效继续使用即时定位，不启动回弹；语义、键盘焦点和单一迷你播放器保持原职责。
+- 录制可复现：`UI_DOCK_HANDOFF=true` 配合 `UI_MOTION=true`、`UI_REQUIRE_REFRACTION=true` 运行 `tool/preview_ui_test.dart`，同一批离线数据拍点击、横拖松手/取消、滚动反向/收起/展开。没有获得能证明 Apple Music iOS 27.3 原生手势轨迹的录屏，不能宣称 1:1 或真机帧率。

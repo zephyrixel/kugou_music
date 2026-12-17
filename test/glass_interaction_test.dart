@@ -1,9 +1,13 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
+import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/track_swipe.dart';
 
@@ -177,7 +181,7 @@ void main() {
   });
 
   testWidgets(
-    'dragging the tab lens commits only at rest and cancellation keeps the old branch',
+    'dragging the tab lens commits on release and cancellation keeps the old branch',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -208,6 +212,96 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('tab lens keeps its silhouette at release and can be regrabbed', (
+    tester,
+  ) async {
+    final surface = GlobalKey();
+    final selected = ValueNotifier<int>(0);
+    addTearDown(selected.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: RepaintBoundary(
+            key: surface,
+            child: ColoredBox(
+              color: Colors.black,
+              child: SizedBox(
+                width: 320,
+                height: 56,
+                child: ValueListenableBuilder<int>(
+                  valueListenable: selected,
+                  builder: (context, index, child) => KgLiquidSelection(
+                    selectedIndex: index,
+                    count: 5,
+                    onSelected: (index) => selected.value = index,
+                    fill: Colors.red,
+                    child: const ColoredBox(color: Colors.transparent),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<({int width, double center})> outline() async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(surface),
+      );
+      final shape = await tester.runAsync(() async {
+        final image = boundary.toImageSync();
+        try {
+          final rgba = (await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!;
+          final y = image.height ~/ 2;
+          final pixels = [
+            for (var x = 0; x < image.width; x++)
+              if (rgba.getUint8((y * image.width + x) * 4) > 128) x,
+          ];
+          return (
+            width: pixels.last - pixels.first + 1,
+            center: (pixels.first + pixels.last) / 2,
+          );
+        } finally {
+          image.dispose();
+        }
+      });
+      return shape!;
+    }
+
+    final rect = tester.getRect(find.byKey(surface));
+    final first = Offset(rect.left + 32, rect.center.dy);
+    final resting = await outline();
+    final drag = await tester.startGesture(first);
+    await drag.moveBy(const Offset(169, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 85));
+    final held = await outline();
+    expect(held.width, greaterThan(resting.width + 8));
+    await drag.up();
+    await tester.pump();
+    expect(selected.value, 3);
+    final released = await outline();
+    expect(released.width, closeTo(held.width, 1));
+    expect(released.center, closeTo(held.center, 1));
+    await tester.pumpAndSettle();
+
+    selected.value = 4;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    final inFlight = await outline();
+    final pickup = await tester.startGesture(first);
+    await pickup.moveBy(const Offset(-24, 0));
+    await pickup.moveBy(const Offset(-10, 0));
+    await tester.pump();
+    final captured = await outline();
+    expect(captured.center - inFlight.center, inInclusiveRange(-36, -7));
+    await pickup.cancel();
+    await tester.pumpAndSettle();
+    expect(selected.value, 4);
+  });
 
   testWidgets(
     'a song row long press opens the contextual menu without starting playback',

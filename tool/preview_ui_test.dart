@@ -252,6 +252,79 @@ void main() {
             }
           }
 
+          if (const bool.fromEnvironment('UI_DOCK_HANDOFF')) {
+            harness.router.go('/');
+            await tester.pumpAndSettle();
+            final expand = find.byTooltip('展开导航').hitTestable();
+            if (expand.evaluate().isNotEmpty) {
+              await tester.tap(expand);
+              await tester.pumpAndSettle();
+            }
+            Offset tab(String name) =>
+                tester.getCenter(find.byTooltip(name).hitTestable());
+            await record(5);
+            await tester.tap(find.byTooltip('资料库').hitTestable());
+            await record(25);
+            await tester.tap(find.byTooltip('首页').hitTestable());
+            await record(24);
+            for (final cancel in [false, true]) {
+              final start = tab('首页');
+              final end = tab('资料库');
+              final drag = await tester.startGesture(start);
+              for (var step = 1; step <= 14; step++) {
+                await drag.moveTo(Offset.lerp(start, end, step / 15)!);
+                await record(1);
+              }
+              // Sample the last held frame, the release frame, and recovery.
+              await record(4);
+              if (cancel) {
+                await drag.cancel();
+              } else {
+                await drag.up();
+              }
+              await record(27);
+              expect(
+                harness.router.routeInformationProvider.value.uri.path,
+                cancel ? '/' : '/library',
+              );
+              if (!cancel) {
+                await tester.tap(find.byTooltip('首页').hitTestable());
+                await record(26);
+              }
+            }
+            final mini = find.byType(MiniPlayer);
+            final expanded = tester.getRect(mini);
+            final instance = tester.element(mini);
+            final scroll = await tester.startGesture(const Offset(195, 360));
+            for (var step = 0; step < 7; step++) {
+              await scroll.moveBy(const Offset(0, -14));
+              await record(1);
+            }
+            expect(tester.getRect(mini).top, greaterThan(expanded.top));
+            for (var step = 0; step < 6; step++) {
+              await scroll.moveBy(const Offset(0, 13));
+              await record(1);
+            }
+            await scroll.up();
+            await record(25);
+            expect(tester.getRect(mini).top, closeTo(expanded.top, 1));
+            expect(tester.element(mini), same(instance));
+            final down = await tester.startGesture(const Offset(195, 360));
+            for (var step = 0; step < 14; step++) {
+              await down.moveBy(const Offset(0, -15));
+              await record(1);
+            }
+            await down.up();
+            await record(25);
+            await tester.tap(find.byTooltip('展开导航').hitTestable());
+            await record(25);
+            expect(find.byTooltip('下一首').hitTestable(), findsOneWidget);
+            expect(tester.takeException(), isNull);
+            await tester.pumpWidget(const SizedBox.shrink());
+            await harness.dispose();
+            continue;
+          }
+
           final open = find.byKey(const ValueKey('mini-player-open'));
           await record(8);
           final press = await tester.startGesture(tester.getCenter(open));
