@@ -15,6 +15,7 @@ import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/kg_motion.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
+import 'package:kgmusic/features/settings/settings_screen.dart';
 
 import '../test/support/ui_app_harness.dart';
 
@@ -175,7 +176,14 @@ void main() {
           );
         }
 
-        Future<void> tapRevealed(Finder target) async {
+        Future<void> tapRevealed(Finder target, {Finder? scrollable}) async {
+          if (scrollable != null && target.evaluate().isEmpty) {
+            await tester.scrollUntilVisible(
+              target,
+              160,
+              scrollable: scrollable,
+            );
+          }
           await Scrollable.ensureVisible(
             tester.element(target),
             alignment: 0.5,
@@ -184,6 +192,13 @@ void main() {
           expect(target.hitTestable(), findsOneWidget);
           await tester.tap(target);
         }
+
+        Finder settingsScroll() => find
+            .descendant(
+              of: find.byType(SettingsScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first;
 
         void closeGlassMenu() {
           final menu = find.byKey(const ValueKey('glass-popup-bubble'));
@@ -330,8 +345,7 @@ void main() {
           await tester.pumpAndSettle();
           harness.router.push<void>('/account/settings');
           await tester.pumpAndSettle();
-          await Scrollable.ensureVisible(tester.element(find.text('清理临时缓存')));
-          await tester.tap(find.text('清理临时缓存'));
+          await tapRevealed(find.text('清理临时缓存'), scrollable: settingsScroll());
           await record(23);
           await tester.tap(find.text('取消'));
           await record(20);
@@ -390,9 +404,12 @@ void main() {
         await tester.pumpAndSettle();
         harness.router.push<void>('/account/settings');
         await capture('settings');
-        await tapRevealed(find.text('清理临时缓存'));
+        await tapRevealed(find.text('清理临时缓存'), scrollable: settingsScroll());
         await capture('settings-confirmation');
         await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+        final settingsList = tester.state<ScrollableState>(settingsScroll());
+        settingsList.position.jumpTo(0);
         await tester.pumpAndSettle();
         await tapRevealed(find.text('默认播放音质'));
         await capture('quality');
