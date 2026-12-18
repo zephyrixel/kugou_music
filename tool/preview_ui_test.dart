@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kgmusic/core/design_system/kg_glass_backdrop.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
@@ -218,13 +219,10 @@ void main() {
         await capture('home');
         if (requireRefraction) {
           expect(
-            tester
-                .widgetList<BackdropFilter>(find.byType(BackdropFilter))
-                .any(
-                  (widget) =>
-                      widget.filter.toString().contains('ImageFilter.shader'),
-                ),
-            isTrue,
+            find.byWidgetPredicate(
+              (widget) => widget is KgGlassBackdrop && widget.shader != null,
+            ),
+            findsWidgets,
             reason:
                 'Preview must sample the real backdrop, not the blur fallback.',
           );

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/core/design_system/kg_glass_backdrop.dart';
 import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
 import 'package:kgmusic/app/music_destination.dart';
@@ -538,7 +539,7 @@ void main() {
     });
     expect(colors, (accent, Colors.white));
     expect(selected, 0);
-    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(KgGlassBackdrop), findsNothing);
     await finger.cancel();
     await tester.pumpAndSettle();
     expect(selected, 0);

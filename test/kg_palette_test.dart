@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/core/design_system/kg_glass_backdrop.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 
 void main() {
@@ -78,7 +79,7 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.byType(BackdropFilter), findsNothing);
+        expect(find.byType(KgGlassBackdrop), findsNothing);
         expect(find.byType(TextButton).hitTestable(), findsNWidgets(3));
         expect(tester.takeException(), isNull);
       }

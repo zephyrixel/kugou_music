@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/core/design_system/kg_glass_backdrop.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 import 'package:kgmusic/core/preferences/app_settings.dart';
@@ -99,7 +100,7 @@ void main() {
       expect(tester.getSize(picker).width, lessThan(320));
       final sheet = tester.widget<KgGlass>(find.byType(KgGlass));
       expect(sheet.radius, closeTo(40.5, 0.001));
-      expect(find.byType(BackdropFilter), findsNothing);
+      expect(find.byType(KgGlassBackdrop), findsNothing);
       expect(
         find.widgetWithText(ListTile, AudioQuality.standard.label),
         findsOneWidget,

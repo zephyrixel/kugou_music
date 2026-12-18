@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:kgmusic/core/design_system/kg_glass_backdrop.dart';
 
 /// Paint-only lens over label-free chrome. Label ink is sampled separately
 /// inside this shape; the neutral labels are clipped out of it by the tray.
@@ -109,15 +110,14 @@ class _KgTabLensState extends State<KgTabLens> {
         lift > 0.002) {
       // Sample no labels in this pass. A directional rim reacts to the tray
       // and background instead of drawing a uniform white outline.
-      backdrop
-        ..setFloat(2, lift * 0.10)
-        ..setFloat(3, 999)
-        ..setFloat(4, 0)
-        ..setFloat(5, lift * 0.28)
-        ..setFloat(6, lift * widget.visibility);
-      glass = BackdropFilter(
+      glass = KgGlassBackdrop(
         key: const ValueKey('tab-lens-refraction'),
-        filter: ui.ImageFilter.shader(backdrop),
+        shader: backdrop,
+        bend: lift * 0.46,
+        radius: 999,
+        frost: 0,
+        rim: lift * 0.34,
+        strength: lift * widget.visibility,
         child: CustomPaint(
           foregroundPainter: _RefractedGlyphs(
             shader: glyphs,

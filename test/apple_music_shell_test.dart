@@ -5,6 +5,7 @@ import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/app/player_navigation.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/core/design_system/kg_glass_backdrop.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
@@ -297,9 +298,9 @@ void main() {
       ),
     );
     await render(false);
-    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(find.byType(KgGlassBackdrop), findsOneWidget);
     await render(true);
-    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(KgGlassBackdrop), findsNothing);
     expect(find.text('操作').hitTestable(), findsOneWidget);
   });
 }

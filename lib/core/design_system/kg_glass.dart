@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/design_system/kg_glass_backdrop.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 
@@ -161,15 +162,15 @@ class _KgGlassState extends State<KgGlass> {
     final surface = DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: materialDecoration(
-        edge: BorderSide(
-          color: solid
-              ? paint(
+        edge: solid
+            ? BorderSide(
+                color: paint(
                   dark ? const Color(0xFF62626B) : const Color(0xFF767680),
                   1,
-                )
-              : paint(Colors.white, dark ? 0.24 : 0.80),
-          width: 0.75,
-        ),
+                ),
+                width: 0.75,
+              )
+            : BorderSide.none,
       ),
       child: ColoredBox(
         color: paint(tint, tintAlpha),
@@ -182,9 +183,9 @@ class _KgGlassState extends State<KgGlass> {
                     end: Alignment.bottomRight,
                     stops: const [0, 0.42, 1],
                     colors: [
-                      paint(Colors.white, dark ? 0.17 : 0.52),
+                      paint(Colors.white, dark ? 0.08 : 0.15),
                       Colors.transparent,
-                      paint(Colors.black, dark ? 0.12 : 0.04),
+                      paint(Colors.black, dark ? 0.07 : 0.03),
                     ],
                   ),
           ),
@@ -192,33 +193,27 @@ class _KgGlassState extends State<KgGlass> {
         ),
       ),
     );
-    final ui.ImageFilter? filter;
-    if (solid || strength == 0) {
-      filter = null;
-    } else if (shader != null && role.bend > 0) {
-      // uSize and the first sampler are supplied by ImageFilter.shader.
-      shader
-        ..setFloat(2, role.bend)
-        ..setFloat(3, widget.radius)
-        ..setFloat(4, role.frost)
-        ..setFloat(5, role.rim)
-        ..setFloat(6, strength);
-      filter = ui.ImageFilter.shader(shader);
-    } else if (strength == 1) {
-      filter = _blurs[role];
+    final Widget backdrop;
+    if (solid) {
+      backdrop = surface;
     } else {
       final sigma = role.blur * strength;
-      filter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
+      final blur = strength == 1
+          ? _blurs[role]!
+          : ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
+      // Keep the render object (and descendant focus/scroll state) when
+      // the asynchronously loaded shader becomes available or strength is 0.
+      backdrop = KgGlassBackdrop(
+        shader: role.bend > 0 ? shader : null,
+        fallback: blur,
+        radius: widget.radius,
+        bend: role.bend,
+        frost: role.frost,
+        rim: role.rim,
+        strength: strength,
+        child: surface,
+      );
     }
-    final backdrop = solid
-        ? surface
-        : BackdropFilter(
-            // Keep child focus and scroll state when the filter reaches
-            // zero, but do not read the backdrop for a solid surface.
-            enabled: filter != null,
-            filter: filter ?? _blurs[role]!,
-            child: surface,
-          );
     final glass = DecoratedBox(
       decoration: materialDecoration(
         shadows: [
