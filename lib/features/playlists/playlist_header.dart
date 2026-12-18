@@ -16,9 +16,14 @@ class PlaylistHeader extends StatelessWidget {
     required this.count,
     this.subtitle,
     this.description,
+    this.titlePaintKey,
   });
 
   final String title;
+
+  /// Enables the enclosing pinned toolbar to own the accessible title and
+  /// anchor its visual handoff to the actual layout of this heading.
+  final Key? titlePaintKey;
   final String? subtitle;
   final String? description;
   final String? artwork;
@@ -49,8 +54,10 @@ class PlaylistHeader extends StatelessWidget {
             : CrossAxisAlignment.center,
         children: [
           Semantics(
-            header: true,
+            header: titlePaintKey == null,
+            excludeSemantics: titlePaintKey != null,
             child: Text(
+              key: titlePaintKey,
               title,
               textAlign: wide ? TextAlign.start : TextAlign.center,
               style: Theme.of(context).textTheme.headlineMedium,

@@ -1,12 +1,15 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:kgmusic/core/widgets/kg_back_button.dart';
 import 'package:kgmusic/core/widgets/kg_refresh.dart';
+import 'package:kgmusic/core/widgets/kg_scroll_edge.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
@@ -20,7 +23,7 @@ import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:kgmusic/features/downloads/download_prompt.dart';
 
 /// Shared playlist detail body: header + play-all row + loading/error/empty/list.
-class PlaylistSongsView extends ConsumerWidget {
+class PlaylistSongsView extends ConsumerStatefulWidget {
   const PlaylistSongsView({
     super.key,
     required this.title,
@@ -74,7 +77,65 @@ class PlaylistSongsView extends ConsumerWidget {
   final Future<List<Song>> Function()? downloadSongs;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlaylistSongsView> createState() => _PlaylistSongsViewState();
+}
+
+class _PlaylistSongsViewState extends ConsumerState<PlaylistSongsView> {
+  final _titlePaintKey = GlobalKey();
+  final _headingEnd = ValueNotifier<double?>(null);
+  bool _measurementPending = false;
+
+  void _measureTitleAfterLayout() {
+    if (_measurementPending) return;
+    _measurementPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measurementPending = false;
+      if (!mounted) return;
+      final title = _titlePaintKey.currentContext?.findRenderObject();
+      if (title is! RenderBox || !title.hasSize) return;
+      final viewport = RenderAbstractViewport.maybeOf(title);
+      if (viewport == null) return;
+      // Flutter's reveal offset already accounts for the pinned toolbar. Add
+      // the real text height to find the offset where its last line clears it.
+      final headingEnd =
+          viewport.getOffsetToReveal(title, 0).offset + title.size.height;
+      if (headingEnd.isFinite &&
+          (_headingEnd.value == null ||
+              (headingEnd - _headingEnd.value!).abs() > 0.5)) {
+        _headingEnd.value = headingEnd;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _headingEnd.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final PlaylistSongsView(
+      :title,
+      :artwork,
+      :cacheId,
+      :count,
+      :subtitle,
+      :description,
+      :songs,
+      :loading,
+      :error,
+      :onRefresh,
+      :onRetry,
+      :scrollController,
+      :appBarActions,
+      :actions,
+      :trailing,
+      :footerSlivers,
+      :onRemoveSong,
+      :queueRequest,
+      :downloadSongs,
+    ) = widget;
     final downloadsEnabled = ref.watch(downloadManagerProvider) != null;
     PlaybackQueueRequest request() =>
         queueRequest?.call(songs) ??
@@ -87,70 +148,97 @@ class PlaylistSongsView extends ConsumerWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverLayoutBuilder(
-              builder: (context, constraints) => SliverAppBar(
-                automaticallyImplyLeading: false,
-                leading: KgBackButton.forRoute(context),
-                pinned: true,
-                backgroundColor: KgColors.of(context).background.withValues(
-                  alpha: (constraints.scrollOffset / 120).clamp(0, 1),
-                ),
-                actions: [
-                  if (downloadSongs case final load? when downloadsEnabled)
-                    KgGlassMenuButton<_PlaylistDownload>(
-                      tooltip: '歌单下载',
-                      icon: const Icon(Icons.download_rounded),
-                      itemBuilder: (_) => const [
-                        KgGlassMenuItem(
-                          value: _PlaylistDownload.all,
-                          label: '下载整张歌单',
-                          icon: Icons.download_rounded,
-                        ),
-                        KgGlassMenuItem(
-                          value: _PlaylistDownload.select,
-                          label: '选择歌曲下载',
-                          icon: Icons.checklist_rounded,
-                        ),
-                        KgGlassMenuItem(
-                          value: _PlaylistDownload.quality,
-                          label: '整张歌单下载为…',
-                          icon: Icons.graphic_eq_rounded,
-                        ),
-                      ],
-                      onSelected: (action) async {
-                        if (action == _PlaylistDownload.all) {
-                          await downloadAtPreferredQuality(
+              builder: (context, constraints) {
+                _measureTitleAfterLayout();
+                final offset = constraints.scrollOffset;
+                return SliverAppBar(
+                  automaticallyImplyLeading: false,
+                  excludeHeaderSemantics: true,
+                  leading: KgBackButton.forRoute(context),
+                  pinned: true,
+                  backgroundColor: Colors.transparent,
+                  flexibleSpace: KgScrollEdge(
+                    progress: (offset / KgSpacing.xl).clamp(0, 1),
+                    child: const SizedBox.expand(),
+                  ),
+                  actions: [
+                    if (downloadSongs case final load? when downloadsEnabled)
+                      KgGlassMenuButton<_PlaylistDownload>(
+                        tooltip: '歌单下载',
+                        icon: const Icon(Icons.download_rounded),
+                        itemBuilder: (_) => const [
+                          KgGlassMenuItem(
+                            value: _PlaylistDownload.all,
+                            label: '下载整张歌单',
+                            icon: Icons.download_rounded,
+                          ),
+                          KgGlassMenuItem(
+                            value: _PlaylistDownload.select,
+                            label: '选择歌曲下载',
+                            icon: Icons.checklist_rounded,
+                          ),
+                          KgGlassMenuItem(
+                            value: _PlaylistDownload.quality,
+                            label: '整张歌单下载为…',
+                            icon: Icons.graphic_eq_rounded,
+                          ),
+                        ],
+                        onSelected: (action) async {
+                          if (action == _PlaylistDownload.all) {
+                            await downloadAtPreferredQuality(
+                              context,
+                              ref,
+                              title: title,
+                              songs: load,
+                              showPreparation: true,
+                            );
+                            return;
+                          }
+                          await showDownloadPrompt(
                             context,
                             ref,
                             title: title,
                             songs: load,
-                            showPreparation: true,
+                            selectTracks: action == _PlaylistDownload.select,
                           );
-                          return;
-                        }
-                        await showDownloadPrompt(
-                          context,
-                          ref,
-                          title: title,
-                          songs: load,
-                          selectTracks: action == _PlaylistDownload.select,
+                        },
+                      ),
+                    ...appBarActions,
+                  ],
+                  title: Semantics(
+                    header: true,
+                    label: title,
+                    excludeSemantics: true,
+                    child: ValueListenableBuilder(
+                      valueListenable: _headingEnd,
+                      builder: (context, end, child) {
+                        // Keep the painted large title from showing through
+                        // the lower edge as its compact counterpart arrives.
+                        final reveal = end == null
+                            ? 0.0
+                            : ((offset - end - KgSpacing.xs) / KgSpacing.sm)
+                                  .clamp(0.0, 1.0);
+                        return Opacity(
+                          opacity: MediaQuery.disableAnimationsOf(context)
+                              ? (reveal >= 0.5 ? 1.0 : 0.0)
+                              : reveal,
+                          child: child,
                         );
                       },
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ...appBarActions,
-                ],
-                title: Opacity(
-                  opacity: (constraints.scrollOffset / 120).clamp(0, 1),
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ),
+                );
+              },
             ),
             SliverToBoxAdapter(
               child: PlaylistHeader(
                 title: title,
+                titlePaintKey: _titlePaintKey,
                 subtitle: subtitle,
                 description: description,
                 artwork: artwork,
