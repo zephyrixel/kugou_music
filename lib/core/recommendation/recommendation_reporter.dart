@@ -7,13 +7,11 @@ import 'package:kgmusic/core/logging/app_log.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 import 'package:kgmusic/core/recommendation/recommendation_profile_store.dart';
-import 'package:kgmusic/core/errors/app_error_bus.dart';
 
 class RecommendationReporter {
   RecommendationReporter(
     this._sdk,
-    this._store,
-    this._errors, {
+    this._store, {
     DateTime Function()? now,
     int Function()? jitterSeconds,
     this._accountSession,
@@ -32,7 +30,6 @@ class RecommendationReporter {
           (_accountSession.userId == _userId &&
               _accountSession.isCurrent(_accountGeneration!)));
   final RecommendationProfileStore _store;
-  final AppErrorBus _errors;
   final DateTime Function() _now;
   final int Function() _jitterSeconds;
 
@@ -146,10 +143,10 @@ class RecommendationReporter {
     }
   }
 
-  void reportError(String label, Object error) {
+  /// Reporting failures must not interrupt the action that created the event.
+  void logFailure(String label, Object error) {
     if (_disposed) return;
     AppLog.warn('推荐$label失败', target: 'recommendation.report', error: error);
-    _errors.add('推荐反馈暂未同步，不影响继续播放');
   }
 
   void _startProfileSync() {
@@ -160,7 +157,7 @@ class RecommendationReporter {
     tracked = _syncProfile(generation)
         .catchError((Object error) {
           if (isCurrent(generation)) {
-            reportError('画像同步', error);
+            logFailure('画像同步', error);
           }
         })
         .whenComplete(() {
@@ -265,7 +262,7 @@ class RecommendationReporter {
         await action();
         AppLog.debug('推荐$label上报成功', target: 'recommendation.report');
       } catch (error) {
-        if (isCurrent(generation)) reportError('$label上报', error);
+        if (isCurrent(generation)) logFailure('$label上报', error);
       }
     });
   }

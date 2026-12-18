@@ -123,7 +123,6 @@ class AppRuntime {
       _reporter = RecommendationReporter(
         _sdk!,
         RecommendationProfileStore(_database!),
-        _errors,
         accountSession: _session,
         now: _database!.now,
       );

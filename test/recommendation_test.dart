@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io';
 
 import 'package:drift/native.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/auth/account_session.dart';
 import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/library/library_store.dart';
+import 'package:kgmusic/core/logging/app_log.dart';
+import 'package:kgmusic/core/logging/app_log_level.dart';
+import 'package:kgmusic/core/logging/app_log_store.dart';
 import 'package:kgmusic/core/models/account.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/recommendation.dart';
@@ -17,7 +20,6 @@ import 'package:kgmusic/core/recommendation/recommendation_playback.dart';
 import 'package:kgmusic/core/recommendation/recommendation_profile_store.dart';
 import 'package:kgmusic/core/recommendation/recommendation_queue_source.dart';
 import 'package:kgmusic/core/recommendation/recommendation_reporter.dart';
-import 'package:kgmusic/core/widgets/app_error_bus.dart';
 
 void main() {
   late AppDatabase database;
@@ -35,14 +37,12 @@ void main() {
 
   RecommendationReporter reporter(
     _FakeMusicSdk sdk, {
-    AppErrorBus? errors,
     DateTime Function()? now,
     int Function()? jitterSeconds,
   }) {
     final value = RecommendationReporter(
       sdk,
       profileStore,
-      errors ?? AppErrorBus(),
       now: now,
       jitterSeconds: jitterSeconds,
     );
@@ -193,15 +193,12 @@ void main() {
       );
       final session = AccountSession()..update(account);
       final sdk = _FakeMusicSdk();
-      final errors = AppErrorBus();
       final value = RecommendationReporter(
         sdk,
         profileStore,
-        errors,
         accountSession: session,
       )..activate(7);
       addTearDown(session.dispose);
-      addTearDown(errors.dispose);
       addTearDown(value.dispose);
 
       value.reportFavoriteChanged(songA, liked: true);
@@ -372,17 +369,11 @@ void main() {
     expect(second.lastUploadHash, 'hash-1');
   });
 
-  test('report 失败通过全局错误总线暴露且仍计入同步限频', () async {
+  test('画像上报失败只记诊断且仍计入同步限频', () async {
     var now = DateTime(2026, 7, 18, 9);
     final sdk = _FakeMusicSdk()..reportError = StateError('network down');
-    final errors = AppErrorBus();
-    final value = reporter(
-      sdk,
-      errors: errors,
-      now: () => now,
-      jitterSeconds: () => 60,
-    );
-    final nextMessage = errors.messages.first;
+    final logs = await captureLogs();
+    final value = reporter(sdk, now: () => now, jitterSeconds: () => 60);
     await value.recordPlayback(
       songA,
       listened: const Duration(seconds: 10),
@@ -391,8 +382,12 @@ void main() {
 
     value.onPersonalFmSuccess(syncNeed: 1, syncPoint: 0);
 
-    expect(await nextMessage, '推荐反馈暂未同步，不影响继续播放');
     await value.flush();
+    final diagnostic = (await logs.readEntries()).singleWhere(
+      (entry) => entry.target == 'recommendation.report',
+    );
+    expect(diagnostic.level, AppLogLevel.warn);
+    expect(diagnostic.message, '推荐画像同步失败');
     final failedPolicy = await profileStore.syncPolicy(7, '2026-07-18');
     expect(failedPolicy.syncCount, 1);
 
@@ -477,27 +472,51 @@ void main() {
     );
   });
 
-  testWidgets('全局错误监听器使用通用错误提示展示 report 失败', (tester) async {
-    final errors = AppErrorBus();
-    final messengerKey = GlobalKey<ScaffoldMessengerState>();
-    await tester.pumpWidget(
-      MaterialApp(
-        scaffoldMessengerKey: messengerKey,
-        builder: (context, child) => AppErrorListener(
-          bus: errors,
-          messengerKey: messengerKey,
-          child: child ?? const SizedBox.shrink(),
-        ),
-        home: const Scaffold(body: Text('home')),
+  test('不感兴趣本地落库与 FM 服务器确认区分', () async {
+    final logs = await captureLogs();
+    final attempted = Completer<void>();
+    final sdk = _FakeMusicSdk()
+      ..dislikeStarted = attempted
+      ..dislikeError = StateError('backend unavailable');
+    final value = reporter(sdk);
+    addTearDown(value.dispose);
+    final source = RecommendationQueueSource(
+      sdk,
+      value,
+      kind: RecommendationKind.personalFm,
+    );
+    source.reportDislike(
+      const RecommendationFeedbackContext(
+        song: songA,
+        remainSongCount: 2,
+        position: Duration(seconds: 13),
       ),
     );
-
-    errors.add('推荐反馈暂未同步，不影响继续播放');
-    await tester.pump();
-
-    expect(find.text('推荐反馈暂未同步，不影响继续播放'), findsOneWidget);
-    expect(find.textContaining('network down'), findsNothing);
+    await attempted.future;
+    await Future<void>.delayed(Duration.zero);
+    expect(sdk.personalInputs.single.action, PersonalFmAction.garbage);
+    final profile = await profileStore.snapshot(7);
+    expect(profile.items.single.action, RecommendationProfileAction.trash);
+    expect(profile.items.single.standardHash, songA.hashes.standard);
+    final diagnostic = (await logs.readEntries()).single;
+    expect(diagnostic.message, '推荐不感兴趣服务端同步失败');
   });
+}
+
+Future<AppLogStore> captureLogs() async {
+  final directory = await Directory.systemTemp.createTemp(
+    'kgmusic-recommendation-',
+  );
+  final store = AppLogStore(directory);
+  await store.initialize();
+  AppLog.initialize(store, AppLogLevel.warn);
+  addTearDown(() async {
+    AppLog.detach(store);
+    AppLog.setLevel(AppLogLevel.info);
+    await store.dispose();
+    await directory.delete(recursive: true);
+  });
+  return store;
 }
 
 const songA = Song(
@@ -551,12 +570,18 @@ class _FakeMusicSdk implements RecommendationSdk {
   final List<_RepeatedReport> repeatedReports = [];
   final List<Song> favoriteClicks = [];
   Object? reportError;
+  Object? dislikeError;
+  Completer<void>? dislikeStarted;
   Completer<void>? reportGate;
   Completer<void>? reportStarted;
 
   @override
   Future<RecommendationBatch> personalFm(PersonalFmInput input) async {
     personalInputs.add(input);
+    if (input.action == PersonalFmAction.garbage) {
+      dislikeStarted?.complete();
+      if (dislikeError case final error?) throw error;
+    }
     return personalBatches.removeFirst();
   }
 

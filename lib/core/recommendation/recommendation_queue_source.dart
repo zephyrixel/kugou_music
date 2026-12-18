@@ -92,10 +92,14 @@ class RecommendationQueueSource
   }
 
   Future<void> _recordDislike(RecommendationFeedbackContext context) async {
+    // Playback handles the skip before reporting. Failure of the independent
+    // local record or FM request is not a playback result.
+    var stage = '不感兴趣本地记录';
     try {
       if (!_reporter.isCurrent(_generation)) return;
       await _reporter.recordTrash(context.song);
       if (kind == RecommendationKind.personalFm) {
+        stage = '不感兴趣服务端同步';
         final batch = await _serialized(
           () => _fetch(
             action: PersonalFmAction.garbage,
@@ -110,7 +114,7 @@ class RecommendationQueueSource
       }
     } catch (error) {
       if (_reporter.isCurrent(_generation)) {
-        _reporter.reportError('不感兴趣', error);
+        _reporter.logFailure(stage, error);
       }
     }
   }
