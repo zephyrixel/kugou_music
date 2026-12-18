@@ -40,3 +40,23 @@ jobs:
           else
             echo 'Historical v1.0.0 certificate match: no'
           fi
+
+  verify-public-apk-on-runner:
+    if: github.ref == 'refs/heads/release/android-signer-check' && inputs.diagnose_signer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Compare hosted build-tools certificate output for the public v1.0.0 APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$RUNNER_TEMP/old-arm64.apk"
+          curl -fsSL --retry 2 \
+            https://github.com/zephyrixel/kugou_music/releases/download/v1.0.0/KGMusic-v1.0.0-android-arm64-v8a.apk \
+            -o "$apk"
+          printf '%s  %s\n' 0be4d4f5741f699d15b35ece46ec6bb2805fcbafaafacbe96ea151da98e12124 "$apk" | sha256sum -c -
+          while IFS= read -r tool; do
+            printf 'Testing %s\n' "$tool"
+            result="$("$tool" verify --print-certs "$apk" 2>&1)" || { echo "$result"; continue; }
+            grep -Ei 'certificate.*sha-256|sha-256.*certificate' <<<"$result" || :
+          done < <(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V -r)
