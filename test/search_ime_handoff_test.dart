@@ -42,6 +42,28 @@ Future<void> _inset(WidgetTester tester, double bottom) async {
 }
 
 void main() {
+  testWidgets('空搜索先展示可达入口，切歌单则聚焦原编辑器', (tester) async {
+    await _start(tester, size: const Size(320, 568), textScale: 2);
+    final editor = tester.state<EditableTextState>(find.byType(EditableText));
+    final mode = find.text('找歌单');
+    expect(mode.hitTestable(), findsOneWidget);
+    expect(find.text('歌单').hitTestable(), findsNothing);
+    expect(find.byTooltip('账号与会员').hitTestable(), findsNothing);
+    await tester.tap(mode);
+    await tester.pump();
+    expect(editor.widget.focusNode.hasFocus, isTrue);
+    expect(
+      tester.state<EditableTextState>(find.byType(EditableText)),
+      same(editor),
+    );
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).decoration?.hintText,
+      '搜索公开歌单',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
   testWidgets(
     'one search editor follows the IME and retains composition on rotate',
     (tester) async {

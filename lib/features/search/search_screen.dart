@@ -17,6 +17,7 @@ import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/core/widgets/paged_list_controller.dart';
+import 'package:kgmusic/features/account/account_avatar_button.dart';
 import 'package:kgmusic/features/search/search_input_handoff.dart';
 import 'package:kgmusic/features/search/search_results.dart';
 
@@ -268,6 +269,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ),
           );
+          final showModes =
+              _focusNode.hasFocus ||
+              _controller.text.isNotEmpty ||
+              _searchKeyboardSession;
           final tabs = KgChoiceTabs<SearchKind>(
             options: const {SearchKind.songs: '歌曲', SearchKind.playlists: '歌单'},
             value: _kind,
@@ -327,13 +332,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 compact:
                     MediaQuery.sizeOf(context).height <
                     (largeText ? KgBreakpoints.compactHeight : 400),
-                title: Semantics(
-                  header: true,
-                  child: Text(
-                    '搜索',
-                    style: Theme.of(context).textTheme.headlineLarge,
-                  ),
-                ),
+                title: const _SearchTitle(),
+                showTabs: showModes,
                 editor: search,
                 tabs: tabs,
                 compactTabs: IconButton(
@@ -356,7 +356,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           }
           final header = _SearchHeader(
             search: search,
-            tabs: tabs,
+            tabs: showModes ? tabs : null,
             compact: compact,
             horizontal:
                 compact && constraints.maxWidth >= KgBreakpoints.mediumWidth,
@@ -414,7 +414,7 @@ class _SearchHeader extends StatelessWidget {
   });
 
   final Widget search;
-  final Widget tabs;
+  final Widget? tabs;
   final bool compact;
   final bool horizontal;
   final bool loading;
@@ -431,21 +431,23 @@ class _SearchHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (!compact) ...[
-          const KgPageHeader(title: '搜索', padding: EdgeInsets.zero),
+          const _SearchTitle(),
           const SizedBox(height: KgSpacing.lg),
         ],
-        if (horizontal)
+        if (horizontal && tabs != null)
           Row(
             children: [
               Expanded(child: search),
               const SizedBox(width: KgSpacing.lg),
-              tabs,
+              tabs!,
             ],
           )
         else ...[
           search,
-          const SizedBox(height: KgSpacing.xs),
-          tabs,
+          if (tabs case final modes?) ...[
+            const SizedBox(height: KgSpacing.xs),
+            modes,
+          ],
         ],
         const SizedBox(height: KgSpacing.xs),
         SizedBox(
@@ -456,6 +458,23 @@ class _SearchHeader extends StatelessWidget {
         ),
       ],
     ),
+  );
+}
+
+class _SearchTitle extends StatelessWidget {
+  const _SearchTitle();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Semantics(
+          header: true,
+          child: Text('搜索', style: Theme.of(context).textTheme.headlineLarge),
+        ),
+      ),
+      const AccountAvatarButton(),
+    ],
   );
 }
 
@@ -549,8 +568,8 @@ class _SearchCategory extends StatelessWidget {
       onTap: onTap,
       child: Stack(
         children: [
-          Positioned(
-            right: -12,
+          PositionedDirectional(
+            end: -12,
             bottom: -15,
             child: ExcludeSemantics(
               child: Transform.rotate(
@@ -566,12 +585,15 @@ class _SearchCategory extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
-              child: Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 17,
+              child: Align(
+                alignment: AlignmentDirectional.bottomStart,
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                  ),
                 ),
               ),
             ),

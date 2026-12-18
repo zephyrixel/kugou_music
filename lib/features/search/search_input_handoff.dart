@@ -15,6 +15,7 @@ class SearchInputHandoff extends StatelessWidget {
     required this.progress,
     required this.compact,
     required this.title,
+    required this.showTabs,
     required this.tabs,
     required this.compactTabs,
     required this.progressBar,
@@ -25,6 +26,7 @@ class SearchInputHandoff extends StatelessWidget {
   final double progress;
   final bool compact;
   final Widget title;
+  final bool showTabs;
   final Widget tabs;
   final Widget compactTabs;
   final Widget progressBar;
@@ -48,7 +50,7 @@ class SearchInputHandoff extends StatelessWidget {
           width * _SearchInputLayout.sideFraction >= 2 * (2 * labelEm + 32) &&
           constraints.maxHeight >= tabsHeight;
       final useCompactTabs =
-          !fitsFullSide && constraints.maxHeight < stackedHeight;
+          showTabs && !fitsFullSide && constraints.maxHeight < stackedHeight;
 
       return ClipRect(
         child: CustomMultiChildLayout(
@@ -58,15 +60,19 @@ class SearchInputHandoff extends StatelessWidget {
             compact,
             Directionality.of(context),
             useCompactTabs: useCompactTabs,
+            showTabs: showTabs,
           ),
           children: [
             LayoutId(
               id: _Slot.title,
               child: ExcludeSemantics(
                 excluding: progress == 1 || compact || useCompactTabs,
-                child: Opacity(
-                  opacity: compact || useCompactTabs ? 0 : 1 - progress,
-                  child: title,
+                child: IgnorePointer(
+                  ignoring: progress > 0 || compact || useCompactTabs,
+                  child: Opacity(
+                    opacity: compact || useCompactTabs ? 0 : 1 - progress,
+                    child: title,
+                  ),
                 ),
               ),
             ),
@@ -76,7 +82,9 @@ class SearchInputHandoff extends StatelessWidget {
             ),
             LayoutId(
               id: _Slot.tabs,
-              child: useCompactTabs ? compactTabs : tabs,
+              child: showTabs
+                  ? (useCompactTabs ? compactTabs : tabs)
+                  : const SizedBox.shrink(),
             ),
             LayoutId(id: _Slot.progress, child: progressBar),
             LayoutId(id: _Slot.editor, child: editor),
@@ -93,6 +101,7 @@ class _SearchInputLayout extends MultiChildLayoutDelegate {
     this.compact,
     this.direction, {
     required this.useCompactTabs,
+    required this.showTabs,
   });
 
   static const minFullRowWidth = 300.0;
@@ -105,13 +114,16 @@ class _SearchInputLayout extends MultiChildLayoutDelegate {
   final bool compact;
   final TextDirection direction;
   final bool useCompactTabs;
+  final bool showTabs;
 
   @override
   void performLayout(Size size) {
     final margin = _margin(size.width);
     final width = contentWidth(size.width);
     final height = size.height;
-    final side = useCompactTabs
+    final side = !showTabs
+        ? 0.0
+        : useCompactTabs
         ? 1.0
         : width >= minFullRowWidth
         ? ((162 - height) / 44).clamp(0.0, 1.0)
@@ -185,7 +197,11 @@ class _SearchInputLayout extends MultiChildLayoutDelegate {
 
     // Results never paint through the moving edit surface. On tiny landscape
     // heights retain category navigation next to the editor when space allows.
-    final contentTop = (tabsY + tabs.height + KgSpacing.xs).clamp(0.0, height);
+    final contentTop =
+        (showTabs
+                ? tabsY + tabs.height + KgSpacing.xs
+                : editorY + editor.height + KgSpacing.xs)
+            .clamp(0.0, height);
     final contentBottom = lerpDouble(
       height,
       editorY - KgSpacing.xs,
@@ -212,5 +228,6 @@ class _SearchInputLayout extends MultiChildLayoutDelegate {
       progress != oldDelegate.progress ||
       compact != oldDelegate.compact ||
       direction != oldDelegate.direction ||
-      useCompactTabs != oldDelegate.useCompactTabs;
+      useCompactTabs != oldDelegate.useCompactTabs ||
+      showTabs != oldDelegate.showTabs;
 }
