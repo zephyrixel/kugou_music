@@ -43,6 +43,7 @@ class PlaylistSongsView extends ConsumerStatefulWidget {
     this.trailing,
     this.footerSlivers = const [],
     this.onRemoveSong,
+    this.onAddSong,
     this.queueRequest,
     this.downloadSongs,
   });
@@ -72,6 +73,7 @@ class PlaylistSongsView extends ConsumerStatefulWidget {
 
   /// Optional removal action for an editable playlist.
   final Future<void> Function(Song song)? onRemoveSong;
+  final VoidCallback? onAddSong;
 
   final PlaybackQueueRequest Function(List<Song> songs)? queueRequest;
   final Future<List<Song>> Function()? downloadSongs;
@@ -133,6 +135,7 @@ class _PlaylistSongsViewState extends ConsumerState<PlaylistSongsView> {
       :trailing,
       :footerSlivers,
       :onRemoveSong,
+      :onAddSong,
       :queueRequest,
       :downloadSongs,
     ) = widget;
@@ -246,30 +249,33 @@ class _PlaylistSongsViewState extends ConsumerState<PlaylistSongsView> {
                 count: count,
               ),
             ),
-            PinnedHeaderSliver(
-              child: _PlaylistControls(
-                actions: actions,
-                trailing: trailing,
-                onPlay: songs.isEmpty
-                    ? null
-                    : () => playSong(
-                        context,
-                        ref,
-                        songs.first,
-                        queueRequest: request(),
-                        startOrder: PlaybackOrder.sequential,
-                      ),
-                onShuffle: songs.isEmpty
-                    ? null
-                    : () => playSong(
-                        context,
-                        ref,
-                        songs[Random().nextInt(songs.length)],
-                        queueRequest: request(),
-                        startOrder: PlaybackOrder.shuffle,
-                      ),
+            if (songs.isNotEmpty ||
+                actions?.isNotEmpty == true ||
+                trailing != null)
+              PinnedHeaderSliver(
+                child: _PlaylistControls(
+                  actions: actions,
+                  trailing: trailing,
+                  onPlay: songs.isEmpty
+                      ? null
+                      : () => playSong(
+                          context,
+                          ref,
+                          songs.first,
+                          queueRequest: request(),
+                          startOrder: PlaybackOrder.sequential,
+                        ),
+                  onShuffle: songs.isEmpty
+                      ? null
+                      : () => playSong(
+                          context,
+                          ref,
+                          songs[Random().nextInt(songs.length)],
+                          queueRequest: request(),
+                          startOrder: PlaybackOrder.shuffle,
+                        ),
+                ),
               ),
-            ),
             if (loading && songs.isEmpty)
               const SliverToBoxAdapter(child: KgSongListSkeleton())
             else if (error != null && songs.isEmpty)
@@ -278,9 +284,19 @@ class _PlaylistSongsViewState extends ConsumerState<PlaylistSongsView> {
                 child: KgErrorView(message: '歌单加载失败', onRetry: onRetry),
               )
             else if (songs.isEmpty)
-              const SliverFillRemaining(
+              SliverFillRemaining(
                 hasScrollBody: false,
-                child: KgEmptyView('歌单中没有歌曲'),
+                child: KgEmptyView(
+                  '歌单中没有歌曲',
+                  action: onAddSong == null
+                      ? null
+                      : _PlaylistAction(
+                          onPressed: onAddSong,
+                          icon: Icons.add_rounded,
+                          label: '添加歌曲',
+                          emphasized: true,
+                        ),
+                ),
               )
             else
               DecoratedSliver(
@@ -342,37 +358,30 @@ class _PlaylistControls extends StatelessWidget {
       color: colors.background,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _PlaylistAction(
-                    onPressed: onPlay,
-                    icon: Icons.play_arrow_rounded,
-                    label: '播放全部',
-                    emphasized: true,
-                  ),
+        child: Center(
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (onPlay != null) ...[
+                _PlaylistAction(
+                  onPressed: onPlay,
+                  icon: Icons.play_arrow_rounded,
+                  label: '播放全部',
+                  emphasized: true,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _PlaylistAction(
-                    onPressed: onShuffle,
-                    icon: Icons.shuffle_rounded,
-                    label: '随机播放',
-                  ),
+                _PlaylistAction(
+                  onPressed: onShuffle,
+                  icon: Icons.shuffle_rounded,
+                  label: '随机播放',
                 ),
               ],
-            ),
-            if (actions?.isNotEmpty == true || trailing != null)
-              Wrap(
-                spacing: 8,
-                runSpacing: 3,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [...?actions, ?trailing],
-              ),
-          ],
+              ...?actions,
+              ?trailing,
+            ],
+          ),
         ),
       ),
     );
@@ -398,7 +407,7 @@ class _PlaylistAction extends StatelessWidget {
     style: kgPlaybackButtonStyle(
       context,
       emphasized: emphasized,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
     ),
     icon: Icon(icon, size: 20),
     label: Text(label, textAlign: TextAlign.center),
