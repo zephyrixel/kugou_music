@@ -325,9 +325,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 compact:
                     MediaQuery.sizeOf(context).height <
                     (largeText ? KgBreakpoints.compactHeight : 400),
-                title: const KgPageHeader(
-                  title: '搜索',
-                  padding: EdgeInsets.zero,
+                title: Semantics(
+                  header: true,
+                  child: Text(
+                    '搜索',
+                    style: Theme.of(context).textTheme.headlineLarge,
+                  ),
                 ),
                 editor: search,
                 tabs: tabs,

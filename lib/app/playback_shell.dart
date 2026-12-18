@@ -147,6 +147,8 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
                 final margins = layout.margins;
                 final left = margins.left + (rtl ? 0.0 : reserved);
                 final right = margins.right + (rtl ? reserved : 0.0);
+                final restingBottom =
+                    margins.bottom + (visible ? layout.playerLift(density) : 0);
                 return PlaybackInsets(
                   bottom: visible
                       ? (_playerHeight + 12) *
@@ -168,9 +170,11 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
                     floatingActionButtonLocation: _PlayerLocation(
                       left: left,
                       right: right,
-                      bottom:
-                          margins.bottom +
-                          (visible ? layout.playerLift(density) : 0),
+                      // Scaffold positions feedback relative to this FAB even
+                      // while its visible content is offstage.
+                      bottom: visible && keyboard
+                          ? math.max(restingBottom, keyboardInset)
+                          : restingBottom,
                     ),
                     floatingActionButton: !visible
                         ? navigationSpace
