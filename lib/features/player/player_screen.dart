@@ -24,6 +24,10 @@ class PlayerScreen extends ConsumerStatefulWidget {
 
 class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   PlayerPane _pane = PlayerPane.artwork;
+  // Reparent the live lyrics and controls when the available space changes,
+  // rather than resetting a user's lyric scroll or the transport's focus.
+  final _lyricsKey = GlobalKey();
+  final _controlsKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +79,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         frames: frames,
                         requestedArtwork: source,
                         pane: item == null ? PlayerPane.artwork : _pane,
+                        lyricsKey: _lyricsKey,
+                        controlsKey: _controlsKey,
                         onPaneChanged: (pane) => setState(() => _pane = pane),
                       )
                     else if (issue case final failure?)
@@ -140,6 +146,8 @@ class _PlayerContent extends StatelessWidget {
     required this.frames,
     required this.requestedArtwork,
     required this.pane,
+    required this.lyricsKey,
+    required this.controlsKey,
     required this.onPaneChanged,
   });
   final MusicAudioHandler handler;
@@ -148,6 +156,8 @@ class _PlayerContent extends StatelessWidget {
   final PlayerArtworkFrames frames;
   final ImageProvider<Object>? requestedArtwork;
   final PlayerPane pane;
+  final GlobalKey lyricsKey;
+  final GlobalKey controlsKey;
   final ValueChanged<PlayerPane> onPaneChanged;
 
   @override
@@ -173,19 +183,17 @@ class _PlayerContent extends StatelessWidget {
           const wideBottomPadding = 10.0;
           final wideHeight =
               constraints.maxHeight - headerPadding - wideBottomPadding;
-          // Reserve room for a real cover and readable lyrics. Short or
-          // large-text layouts keep the independent scrollable controls.
-          const artworkSpace = 144.0;
-          const compactControlsSpace = 288.0;
           final lyricsBesideArtwork =
               wide &&
               pane == PlayerPane.lyrics &&
               !textLarge &&
               constraints.maxWidth >= 720 &&
-              wideHeight >= artworkSpace + compactControlsSpace;
+              wideHeight >= 280;
+          final compactLyrics = lyricsBesideArtwork && wideHeight < 432;
           PlayerVisual buildVisual(
             PlayerPane target, {
-            bool showPanelHeading = true,
+            bool showPanelArtwork = true,
+            double artworkInset = 19,
           }) => PlayerVisual(
             handler: handler,
             item: item,
@@ -194,13 +202,16 @@ class _PlayerContent extends StatelessWidget {
             song: song,
             pane: target,
             immersive: immersive,
-            showPanelHeading: showPanelHeading,
+            lyricsKey: lyricsKey,
+            showPanelArtwork: showPanelArtwork,
+            artworkInset: artworkInset,
           );
           final visual = buildVisual(
             pane,
-            showPanelHeading: !lyricsBesideArtwork,
+            showPanelArtwork: !lyricsBesideArtwork,
           );
           final controls = PlayerTransitionControls(
+            key: controlsKey,
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 wide ? 18 : 26,
@@ -218,8 +229,7 @@ class _PlayerContent extends StatelessWidget {
                     pane: pane,
                     onPaneChanged: onPaneChanged,
                     compact: !roomy,
-                    showTrackHeading:
-                        pane == PlayerPane.artwork || lyricsBesideArtwork,
+                    showTrackHeading: pane == PlayerPane.artwork,
                   ),
                   if (issue case final failure?) ...[
                     const SizedBox(height: 4),
@@ -230,7 +240,7 @@ class _PlayerContent extends StatelessWidget {
               ),
             ),
           );
-          if (wide) {
+          if (wide && (pane != PlayerPane.lyrics || lyricsBesideArtwork)) {
             final controlsWidth = (constraints.maxWidth * 0.43).clamp(
               280.0,
               510.0,
@@ -253,12 +263,17 @@ class _PlayerContent extends StatelessWidget {
                           width: controlsWidth,
                           child: Column(
                             children: [
-                              Expanded(child: buildVisual(PlayerPane.artwork)),
-                              // Long metadata or error feedback scroll here
-                              // without squeezing the art or the lyrics to zero.
+                              Expanded(
+                                child: buildVisual(
+                                  PlayerPane.artwork,
+                                  artworkInset: compactLyrics ? 6 : 19,
+                                ),
+                              ),
+                              // A long error message must not displace the cover.
                               ConstrainedBox(
                                 constraints: BoxConstraints(
-                                  maxHeight: wideHeight - artworkSpace,
+                                  maxHeight:
+                                      wideHeight - (compactLyrics ? 108 : 162),
                                 ),
                                 child: scrollableControls,
                               ),
@@ -278,7 +293,7 @@ class _PlayerContent extends StatelessWidget {
               ),
             );
           }
-          if (!roomy) {
+          if (!roomy || wide) {
             return SingleChildScrollView(
               padding: EdgeInsets.only(top: headerPadding),
               child: Column(

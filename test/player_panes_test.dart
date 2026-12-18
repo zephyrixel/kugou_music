@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/features/player/lyrics/lyrics_panel.dart';
@@ -96,6 +97,10 @@ void main() {
     expect(cover.height, closeTo(cover.width, 0.01));
     expect(cover.right, lessThan(lyricsBounds.left));
     expect(play.dx, lessThan(lyricsBounds.left));
+    expect(
+      tester.getTopLeft(inside(find.text('山和海之间'))).dx,
+      greaterThan(cover.right),
+    );
 
     await tester.tapAt(lyricsBounds.center);
     await tester.pumpAndSettle();
@@ -117,6 +122,12 @@ void main() {
     expect(inside(find.byType(PlayerQueuePanel)), findsOneWidget);
     expect(lyrics, findsNothing);
     await tapControl('歌词');
+    expect(lyrics, findsOneWidget);
+    final toggle = inside(find.byTooltip('歌词'));
+    await tester.tap(toggle);
+    await tester.pump(const Duration(milliseconds: 30));
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
     expect(lyrics, findsOneWidget);
     await tapControl('收起播放器');
     expect(player, findsNothing);
@@ -143,9 +154,29 @@ void main() {
       final cover = inside(find.byType(Hero));
       final lyrics = inside(find.byType(LyricsPanel));
 
+      final lyricsState = tester.state(lyrics);
+      await tester.drag(lyrics, const Offset(0, -100));
+      await tester.pumpAndSettle();
+      final follow = inside(find.text('回到当前歌词'));
+      expect(follow, findsOneWidget);
+
+      FocusNode? focusedPlay() {
+        final node = FocusManager.instance.primaryFocus;
+        final tip = node?.context?.findAncestorWidgetOfExactType<Tooltip>();
+        return tip?.message == '播放' ? node : null;
+      }
+
+      for (var i = 0; i < 25 && focusedPlay() == null; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      final playFocus = focusedPlay();
+      expect(playFocus, isNotNull);
+
       for (final (size, textScale, split) in [
         (const Size(900, 520), 1.0, true),
-        (const Size(844, 390), 1.0, false),
+        (const Size(844, 390), 1.0, true),
+        (const Size(620, 340), 1.0, false),
         (const Size(900, 520), 2.0, false),
         (const Size(390, 844), 1.0, false),
         (const Size(900, 520), 1.0, true),
@@ -156,12 +187,23 @@ void main() {
         expect(harness.router.routerDelegate.state.uri.path, '/player');
         expect(cover, split ? findsOneWidget : findsNothing);
         expect(lyrics, findsOneWidget);
+        expect(tester.state(lyrics), same(lyricsState));
+        expect(follow, findsOneWidget);
         expect(tester.getSize(lyrics).height, greaterThan(180));
+        if (split) {
+          final coverBounds = tester.getRect(cover);
+          expect(coverBounds.right, lessThan(tester.getTopLeft(lyrics).dx));
+          expect(coverBounds.width, greaterThanOrEqualTo(90));
+        }
         final play = inside(find.byTooltip('播放'));
         await tester.ensureVisible(play);
         expect(play.hitTestable(), findsOneWidget);
+        expect(focusedPlay(), same(playFocus));
         expect(tester.takeException(), isNull);
       }
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(harness.handler.playCalls, 1);
     },
   );
 }

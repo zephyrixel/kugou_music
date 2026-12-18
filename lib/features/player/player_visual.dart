@@ -24,7 +24,9 @@ class PlayerVisual extends StatelessWidget {
     required this.song,
     required this.pane,
     required this.immersive,
-    this.showPanelHeading = true,
+    this.lyricsKey,
+    this.showPanelArtwork = true,
+    this.artworkInset = 19,
   });
 
   final MusicAudioHandler handler;
@@ -34,10 +36,15 @@ class PlayerVisual extends StatelessWidget {
   final Song? song;
   final PlayerPane pane;
   final bool immersive;
-  final bool showPanelHeading;
+  final GlobalKey? lyricsKey;
+  final bool showPanelArtwork;
+  final double artworkInset;
 
   @override
   Widget build(BuildContext context) => KgStateTransition(
+    // A live lyric scroll can move to another responsive layout. Do not
+    // retain its outgoing global key if the user quickly reopens the pane.
+    retainOutgoing: pane != PlayerPane.lyrics,
     child: KeyedSubtree(
       key: ValueKey(pane),
       child: switch (pane) {
@@ -47,12 +54,14 @@ class PlayerVisual extends StatelessWidget {
             frames: frames,
             requested: requestedArtwork,
             immersive: immersive,
+            inset: artworkInset,
           ),
         ),
         PlayerPane.lyrics => _panel(
           song == null
               ? const Center(child: Text('暂无歌词'))
               : LyricsPanel(
+                  key: lyricsKey,
                   song: song!,
                   positionStream: handler.positionStream,
                   onSeek: handler.seek,
@@ -66,9 +75,13 @@ class PlayerVisual extends StatelessWidget {
     ),
   );
 
-  Widget _panel(Widget child) => showPanelHeading
-      ? _PlayerPanel(handler: handler, item: item!, song: song, child: child)
-      : child;
+  Widget _panel(Widget child) => _PlayerPanel(
+    handler: handler,
+    item: item!,
+    song: song,
+    showArtwork: showPanelArtwork,
+    child: child,
+  );
 }
 
 class _PlayerPanel extends StatelessWidget {
@@ -76,12 +89,14 @@ class _PlayerPanel extends StatelessWidget {
     required this.handler,
     required this.item,
     required this.song,
+    required this.showArtwork,
     required this.child,
   });
 
   final MusicAudioHandler handler;
   final MediaItem item;
   final Song? song;
+  final bool showArtwork;
   final Widget child;
 
   @override
@@ -94,12 +109,14 @@ class _PlayerPanel extends StatelessWidget {
           item: item,
           song: song,
           compact: true,
-          leading: SongArtwork(
-            url: item.artUri?.toString(),
-            cacheId: 'song:${item.id}',
-            size: 52,
-            radius: 9,
-          ),
+          leading: showArtwork
+              ? SongArtwork(
+                  url: item.artUri?.toString(),
+                  cacheId: 'song:${item.id}',
+                  size: 52,
+                  radius: 9,
+                )
+              : null,
         ),
       ),
       Expanded(child: child),
@@ -113,12 +130,14 @@ class _PlayerArtwork extends StatelessWidget {
     required this.frames,
     required this.requested,
     required this.immersive,
+    required this.inset,
   });
 
   final MediaItem? item;
   final PlayerArtworkFrames frames;
   final ImageProvider<Object>? requested;
   final bool immersive;
+  final double inset;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -126,7 +145,7 @@ class _PlayerArtwork extends StatelessWidget {
       final item = this.item;
       final edge = math.max(
         1.0,
-        math.min(constraints.maxWidth, constraints.maxHeight) - 38,
+        math.min(constraints.maxWidth, constraints.maxHeight) - 2 * inset,
       );
       final width = immersive ? constraints.maxWidth : edge;
       final height = immersive ? constraints.maxHeight : edge;
