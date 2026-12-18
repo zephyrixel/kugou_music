@@ -260,6 +260,7 @@ class _PlaylistControls extends StatelessWidget {
                     onPressed: onPlay,
                     icon: Icons.play_arrow_rounded,
                     label: '播放全部',
+                    emphasized: true,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -291,25 +292,25 @@ class _PlaylistAction extends StatelessWidget {
     required this.onPressed,
     required this.icon,
     required this.label,
+    this.emphasized = false,
   });
+
   final VoidCallback? onPressed;
   final IconData icon;
   final String label;
+  final bool emphasized;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = KgColors.of(context);
-    return FilledButton.tonalIcon(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        foregroundColor: colors.accent,
-        backgroundColor: colors.surface,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      ),
-      icon: Icon(icon, size: 20),
-      label: Text(label, textAlign: TextAlign.center),
-    );
-  }
+  Widget build(BuildContext context) => FilledButton.tonalIcon(
+    onPressed: onPressed,
+    style: kgPlaybackButtonStyle(
+      context,
+      emphasized: emphasized,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+    ),
+    icon: Icon(icon, size: 20),
+    label: Text(label, textAlign: TextAlign.center),
+  );
 }
 
 enum _PlaylistDownload { all, select, quality }

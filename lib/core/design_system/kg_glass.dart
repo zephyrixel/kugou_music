@@ -2,13 +2,15 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
+import 'package:kgmusic/core/design_system/kg_theme.dart';
 
 /// Choose a recipe by UI role, not by lightness of the screen behind it.
 enum KgGlassRole {
   surface(0, 16, 0, 0.84, 0.84, 0),
   dock(0.40, 12, 2.0, 0.63, 0.69, 0.28),
+  miniPlayer(0.40, 12, 2.0, 0.75, 0.77, 0.28),
   toolbar(0.27, 15, 2.7, 0.74, 0.77, 0.20),
-  menu(0.34, 17, 3.4, 0.79, 0.82, 0.16);
+  menu(0.34, 17, 3.4, 0.82, 0.85, 0.16);
 
   const KgGlassRole(
     this.bend,
@@ -125,11 +127,14 @@ class _KgGlassState extends State<KgGlass> {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final colors = KgColors.of(context);
     final solid = _solid;
     final shader = _shader;
     // The parent clip constrains the sampled backdrop to the surface bounds.
     final radius = BorderRadius.circular(widget.radius);
-    final tint = dark ? const Color(0xFF202024) : const Color(0xFFFAFAFD);
+    // Choose a neutral surface before compositing; reflected album colors
+    // come from the sampled backdrop, never from a hard-coded tinted sheet.
+    final tint = colors.elevated;
     final role = widget.role;
     final strength = widget.strength;
     Color paint(Color color, double alpha) =>

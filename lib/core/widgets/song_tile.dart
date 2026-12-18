@@ -35,6 +35,7 @@ class SongTile extends StatelessWidget {
         (index == null ? SongTileVariant.artwork : SongTileVariant.indexed);
     assert(style != SongTileVariant.indexed || index != null);
     final current = playback != SongTilePlayback.none;
+    final colors = KgColors.of(context);
     return Semantics(
       selected: current,
       value: current
@@ -47,13 +48,11 @@ class SongTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(KgRadii.medium),
           clipBehavior: Clip.antiAlias,
           child: Ink(
-            decoration: BoxDecoration(
-              gradient: current ? KgGradients.selected : null,
-            ),
+            decoration: BoxDecoration(color: current ? colors.selected : null),
             child: ListTile(
               minTileHeight: style == SongTileVariant.compact ? 64 : 72,
               selected: current,
-              selectedColor: KgColors.of(context).accent,
+              selectedColor: colors.textPrimary,
               selectedTileColor: Colors.transparent,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: KgSpacing.sm,
@@ -102,9 +101,7 @@ class SongTile extends StatelessWidget {
                   fontSize: 16,
                   height: 1.4,
                   fontWeight: FontWeight.w500,
-                  color: current
-                      ? KgColors.of(context).accent
-                      : KgColors.of(context).textPrimary,
+                  color: colors.textPrimary,
                 ),
               ),
               subtitle: Text(

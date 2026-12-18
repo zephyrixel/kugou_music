@@ -32,7 +32,7 @@ class MiniPlayer extends ConsumerWidget {
             1 - const Interval(0.20, 0.72).transform(density.clamp(0.0, 1.0));
         final nextInteractive = nextVisibility >= 0.86;
         return KgGlass(
-          role: KgGlassRole.dock,
+          role: KgGlassRole.miniPlayer,
           interactive: true,
           child: Stack(
             alignment: Alignment.centerRight,

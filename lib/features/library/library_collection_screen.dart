@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
@@ -270,6 +271,7 @@ class _SongCollectionView extends ConsumerWidget {
                           kind: queueKind,
                         ),
                   ),
+                  style: kgPlaybackButtonStyle(context, emphasized: true),
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('播放全部'),
                 ),

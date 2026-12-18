@@ -27,6 +27,7 @@ final class KgColors {
     required this.onAccent,
     required this.accentSecondary,
     required this.accentSoft,
+    required this.accentHighContrast,
     required this.textPrimary,
     required this.textMuted,
     required this.divider,
@@ -58,15 +59,16 @@ final class KgColors {
     onAccent: Color(0xFFFFFFFF),
     accentSecondary: Color(0xFF0053AF),
     accentSoft: Color(0xFFE6F0FC),
-    textPrimary: Color(0xFF161619),
-    textMuted: Color(0xFF616169),
-    divider: Color(0xFFDADAE0),
+    accentHighContrast: Color(0xFF00509F),
+    textPrimary: Color(0xFF111113),
+    textMuted: Color(0xFF626268),
+    divider: Color(0xFFE8E8EB),
     borderSubtle: Color(0x16000000),
     borderHighlight: Color(0x1F000000),
     hover: Color(0x0B000000),
     pressed: Color(0x130068D7),
     focus: Color(0x290068D7),
-    selected: Color(0x180068D7),
+    selected: Color(0x12000000),
     disabled: Color(0xFF8A8A94),
     warning: Color(0xFF7B5000),
     error: Color(0xFFB91F34),
@@ -75,21 +77,22 @@ final class KgColors {
   static const dark = KgColors._(
     background: Color(0xFF000000),
     surface: Color(0xFF1C1C1E),
-    elevated: Color(0xFF252528),
-    elevatedHigh: Color(0xFF303033),
+    elevated: Color(0xFF242426),
+    elevatedHigh: Color(0xFF303032),
     accent: Color(0xFF58A9FF),
     onAccent: Color(0xFF001A36),
     accentSecondary: Color(0xFFB3D8FF),
     accentSoft: Color(0xFF142A44),
-    textPrimary: Color(0xFFF6F6F8),
-    textMuted: Color(0xFFADADB4),
-    divider: Color(0xFF3A3A3E),
+    accentHighContrast: Color(0xFFA6D3FF),
+    textPrimary: Color(0xFFF5F5F7),
+    textMuted: Color(0xFFABABB0),
+    divider: Color(0xFF2F2F31),
     borderSubtle: Color(0x1AFFFFFF),
     borderHighlight: Color(0x2BFFFFFF),
     hover: Color(0x0FFFFFFF),
     pressed: Color(0x2058A9FF),
     focus: Color(0x3058A9FF),
-    selected: Color(0x2458A9FF),
+    selected: Color(0x25FFFFFF),
     disabled: Color(0xFF6D6D77),
     warning: Color(0xFFFFCF7A),
     error: Color(0xFFFF7C86),
@@ -103,6 +106,7 @@ final class KgColors {
   final Color onAccent;
   final Color accentSecondary;
   final Color accentSoft;
+  final Color accentHighContrast;
   final Color textPrimary;
   final Color textMuted;
   final Color divider;
@@ -129,8 +133,24 @@ abstract final class KgGradients {
     end: Alignment.bottomRight,
     colors: [Color(0x240068D7), Color(0x080068D7), Color(0x00E7B36A)],
   );
-  static const selected = LinearGradient(
-    colors: [Color(0x2B0068D7), Color(0x0C0068D7)],
+}
+
+/// Playback is a content action, not a settings/link tint.
+ButtonStyle kgPlaybackButtonStyle(
+  BuildContext context, {
+  bool emphasized = false,
+  EdgeInsetsGeometry? padding,
+}) {
+  final colors = KgColors.of(context);
+  final foreground = emphasized ? colors.background : colors.textPrimary;
+  return FilledButton.styleFrom(
+    foregroundColor: foreground,
+    backgroundColor: emphasized ? colors.textPrimary : colors.surface,
+    disabledBackgroundColor: colors.surface,
+    disabledForegroundColor: colors.disabled,
+    overlayColor: foreground,
+    padding: padding,
+    shape: const StadiumBorder(),
   );
 }
 

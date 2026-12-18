@@ -74,14 +74,20 @@ class DailyRecommendationHero extends StatelessWidget {
         );
         final action = FilledButton.tonalIcon(
           onPressed: failed ? onRetry : onPlay,
-          style: FilledButton.styleFrom(
-            shape: const StadiumBorder(),
-            foregroundColor: colors.accent,
-            backgroundColor: colors.accentSoft,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-          ),
+          style: failed
+              ? FilledButton.styleFrom(
+                  shape: const StadiumBorder(),
+                  foregroundColor: colors.accent,
+                  backgroundColor: colors.accentSoft,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                )
+              : kgPlaybackButtonStyle(
+                  context,
+                  emphasized: true,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                ),
           icon: loading
-              ? KgBusyIndicator(size: 17, color: colors.accent)
+              ? KgBusyIndicator(size: 17, color: colors.textMuted)
               : Icon(failed ? Icons.refresh_rounded : Icons.play_arrow_rounded),
           label: Text(failed ? '重试' : '播放全部'),
         );

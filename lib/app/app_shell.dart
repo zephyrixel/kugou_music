@@ -104,6 +104,9 @@ class MusicTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KgColors.of(context);
+    final accent = MediaQuery.highContrastOf(context)
+        ? colors.accentHighContrast
+        : colors.accent;
     final compactActive = density >= 0.54;
     Widget label(MusicDestination destination, Color color) => _TabLabel(
       destination: destination,
@@ -180,11 +183,11 @@ class MusicTabBar extends StatelessWidget {
                   selectedIndex: selectedIndex,
                   opticalSource: labels,
                   accentInk: (
-                    color: colors.accent,
+                    color: accent,
                     child: Row(
                       children: [
                         for (final destination in MusicDestination.values)
-                          Expanded(child: label(destination, colors.accent)),
+                          Expanded(child: label(destination, accent)),
                       ],
                     ),
                   ),
@@ -235,7 +238,7 @@ class MusicTabBar extends StatelessWidget {
                                   MusicDestination
                                       .values[selectedIndex]
                                       .selectedIcon,
-                                  color: colors.accent,
+                                  color: accent,
                                 ),
                               ),
                             ),
