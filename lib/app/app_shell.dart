@@ -85,7 +85,7 @@ class _AppShellState extends State<AppShell> {
   );
 }
 
-class MusicTabBar extends StatelessWidget {
+class MusicTabBar extends StatefulWidget {
   const MusicTabBar({
     super.key,
     required this.selectedIndex,
@@ -100,7 +100,22 @@ class MusicTabBar extends StatelessWidget {
   final VoidCallback? onExpand;
 
   @override
+  State<MusicTabBar> createState() => _MusicTabBarState();
+}
+
+class _MusicTabBarState extends State<MusicTabBar> {
+  final _focusedSlot = ValueNotifier<int?>(null);
+
+  @override
+  void dispose() {
+    _focusedSlot.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final selectedIndex = widget.selectedIndex;
+    final density = widget.density;
     final colors = KgColors.of(context);
     final highContrast = MediaQuery.highContrastOf(context);
     final solid = highContrast || KgGlassSettings.solidOf(context);
@@ -126,7 +141,15 @@ class MusicTabBar extends StatelessWidget {
             child: _DockTabControl(
               label: destination.label,
               selected: selectedIndex == destination.index,
-              onActivate: () => onDestinationSelected(destination.index),
+              onActivate: () => widget.onDestinationSelected(destination.index),
+              onHighlight: (visible) {
+                final index = destination.index;
+                if (visible) {
+                  _focusedSlot.value = index;
+                } else if (_focusedSlot.value == index) {
+                  _focusedSlot.value = null;
+                }
+              },
               child: label(destination, colors.textPrimary),
             ),
           ),
@@ -184,7 +207,22 @@ class MusicTabBar extends StatelessWidget {
                     trackWidth: expanded,
                     inset: 4,
                     optics: !solid,
-                    onSelected: onDestinationSelected,
+                    onSelected: widget.onDestinationSelected,
+                    foreground: ValueListenableBuilder<int?>(
+                      valueListenable: _focusedSlot,
+                      builder: (context, slot, _) => Row(
+                        children: [
+                          for (final destination in MusicDestination.values)
+                            Expanded(
+                              child: slot == destination.index
+                                  ? const _DockFocusRing(
+                                      key: ValueKey('dock-keyboard-focus'),
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                        ],
+                      ),
+                    ),
                     fill: lensFill,
                     // All ink is painted above this clean tray.
                     child: const KgGlass(
@@ -201,7 +239,7 @@ class MusicTabBar extends StatelessWidget {
                         width: KgNavigation.compactBarWidth,
                         child: IconButton(
                           tooltip: '展开导航',
-                          onPressed: onExpand,
+                          onPressed: widget.onExpand,
                           icon: Icon(
                             MusicDestination.values[selectedIndex].selectedIcon,
                             color: accent,
@@ -222,56 +260,63 @@ class MusicTabBar extends StatelessWidget {
 
 /// Touch is owned by the tray; each slot still has a real keyboard and
 /// accessibility activation target, without a competing long-press Tooltip.
-class _DockTabControl extends StatefulWidget {
+class _DockTabControl extends StatelessWidget {
   const _DockTabControl({
     required this.label,
     required this.selected,
     required this.onActivate,
+    required this.onHighlight,
     required this.child,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onActivate;
+  final ValueChanged<bool> onHighlight;
   final Widget child;
 
   @override
-  State<_DockTabControl> createState() => _DockTabControlState();
-}
-
-class _DockTabControlState extends State<_DockTabControl> {
-  bool _highlight = false;
-
-  @override
   Widget build(BuildContext context) => Semantics(
-    label: widget.label,
+    label: label,
     button: true,
-    selected: widget.selected,
-    onTap: widget.onActivate,
+    selected: selected,
+    onTap: onActivate,
     child: Tooltip(
-      message: widget.label,
+      message: label,
       excludeFromSemantics: true,
       triggerMode: TooltipTriggerMode.manual,
       child: FocusableActionDetector(
         mouseCursor: SystemMouseCursors.click,
-        onShowFocusHighlight: (visible) => setState(() => _highlight = visible),
+        onShowFocusHighlight: onHighlight,
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (_) {
-              widget.onActivate();
+              onActivate();
               return null;
             },
           ),
         },
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            shape: StadiumBorder(
-              side: _highlight
-                  ? BorderSide(color: KgColors.of(context).accent)
-                  : BorderSide.none,
+        child: ExcludeSemantics(child: child),
+      ),
+    ),
+  );
+}
+
+class _DockFocusRing extends StatelessWidget {
+  const _DockFocusRing({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(2),
+    child: SizedBox.expand(
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: StadiumBorder(
+            side: BorderSide(
+              width: 2,
+              color: KgColors.of(context).accentHighContrast,
             ),
           ),
-          child: ExcludeSemantics(child: widget.child),
         ),
       ),
     ),

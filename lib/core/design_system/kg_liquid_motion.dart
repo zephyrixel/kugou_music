@@ -187,6 +187,7 @@ class KgLiquidSelection extends StatefulWidget {
     this.active = true,
     this.optics = true,
     this.labels,
+    this.foreground,
     this.solid = false,
     this.accentInk,
     this.visibility = 1,
@@ -204,6 +205,9 @@ class KgLiquidSelection extends StatefulWidget {
 
   /// Interactive labels, composited outside the lens over the clean tray.
   final Widget? labels;
+
+  /// Non-interactive decoration above both the lens and the label mask.
+  final Widget? foreground;
   final bool solid;
 
   /// Paint-only ink for the non-refracting lens. The widget must match the
@@ -588,6 +592,21 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
                                 child: labelRow,
                               ),
                             ],
+                          ),
+                        ),
+                      ),
+                    if (widget.active && widget.foreground != null)
+                      Positioned(
+                        left: trackLeft,
+                        top: inset,
+                        width: labelSize.width,
+                        height: labelSize.height,
+                        child: IgnorePointer(
+                          child: ExcludeSemantics(
+                            child: Opacity(
+                              opacity: visible,
+                              child: widget.foreground,
+                            ),
                           ),
                         ),
                       ),

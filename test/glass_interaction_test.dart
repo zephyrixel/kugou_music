@@ -299,6 +299,39 @@ void main() {
     },
   );
 
+  testWidgets('real dock paints focus over selected and unselected labels', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final app = await UiAppHarness.create();
+    addTearDown(app.dispose);
+    final manager = FocusManager.instance;
+    final oldMode = manager.highlightStrategy;
+    manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(() => manager.highlightStrategy = oldMode);
+    await tester.pumpWidget(app.app());
+    await tester.pumpAndSettle();
+    final ring = find.byKey(const ValueKey('dock-keyboard-focus'));
+    for (final name in ['首页', '搜索']) {
+      final control = find.byTooltip(name);
+      final label = find.descendant(of: control, matching: find.text(name));
+      Focus.of(tester.element(label)).requestFocus();
+      await tester.pumpAndSettle();
+      expect(ring, findsOneWidget);
+      expect(tester.getRect(ring).center, tester.getRect(control).center);
+
+      // The ring must be a sibling above the paint-only capsule, not inside
+      // the row that is clipped out of it.
+      final selection = find.byType(KgLiquidSelection);
+      expect(find.descendant(of: selection, matching: ring), findsOneWidget);
+      expect(find.descendant(of: control, matching: ring), findsNothing);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(app.router.routeInformationProvider.value.uri.path, '/search');
+  });
+
   testWidgets(
     'RTL dock keeps one keyboard activation and release uses the actual slot',
     (tester) async {
