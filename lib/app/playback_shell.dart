@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/dock_layout.dart';
+import 'package:kgmusic/app/dock_keyboard_transition.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/app/player_navigation.dart';
@@ -105,7 +106,14 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
   @override
   Widget build(BuildContext context) {
     final handler = ref.watch(audioHandlerProvider);
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final keyboard = keyboardInset > 0;
+    final searchHandoff =
+        MusicDestination.search.matches(widget.location) &&
+        PlaybackInsets.mobileSearchHandoffOf(context);
+    final chromeVisibility = searchHandoff
+        ? 1 - PlaybackInsets.searchKeyboardProgress(context, keyboardInset)
+        : null;
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= KgBreakpoints.navigationRail;
@@ -118,19 +126,20 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
         return PlayerMediaBuilder(
           handler: handler,
           builder: (context, item, preparing) {
-            final visible = (item != null || preparing) && !keyboard;
+            final hasPlayer = item != null || preparing;
+            final visible = hasPlayer && (!keyboard || searchHandoff);
             // Keep feedback above the nested navigation bar even before a song
             // is selected. Zero width reserves geometry without intercepting
             // touches or exposing an empty player to accessibility services.
             final navigationSpace = !keyboard && hasTabs
                 ? SizedBox(width: 0, height: layout.height)
                 : null;
-            final canMinimize = visible && hasTabs;
+            final canMinimize = visible && hasTabs && !keyboard;
             return AnimatedBuilder(
               animation: _navigationDensity,
               builder: (context, _) {
-                _measurePlayer();
-                final density = canMinimize
+                if (!keyboard) _measurePlayer();
+                final density = visible && hasTabs
                     ? _navigationDensity.value.clamp(0.0, 1.0)
                     : 0.0;
                 final reserved =
@@ -139,8 +148,14 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
                 final left = margins.left + (rtl ? 0.0 : reserved);
                 final right = margins.right + (rtl ? reserved : 0.0);
                 return PlaybackInsets(
-                  bottom: visible ? (_playerHeight + 12) * (1 - density) : 0,
+                  bottom: visible
+                      ? (_playerHeight + 12) *
+                            (1 - density) *
+                            (chromeVisibility ?? 1)
+                      : 0,
                   keyboardVisible: keyboard,
+                  keyboardInset: keyboardInset,
+                  keyboardChromeVisibility: chromeVisibility,
                   navigationDensity: density,
                   minimizingNavigation: canMinimize && _minimizingNavigation,
                   onMinimizeNavigation: canMinimize ? _setMinimized : null,
@@ -173,9 +188,13 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
                                     return false;
                                   },
                                   child: SizeChangedLayoutNotifier(
-                                    child: MiniPlayer(
-                                      key: _playerKey,
-                                      density: density,
+                                    child: DockKeyboardTransition(
+                                      visibility: chromeVisibility ?? 1,
+                                      blocksInput: keyboard,
+                                      child: MiniPlayer(
+                                        key: _playerKey,
+                                        density: density,
+                                      ),
                                     ),
                                   ),
                                 ),

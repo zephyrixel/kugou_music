@@ -16,6 +16,7 @@ import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/core/widgets/paged_list_controller.dart';
+import 'package:kgmusic/features/search/search_input_handoff.dart';
 import 'package:kgmusic/features/search/search_results.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -38,6 +39,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   SearchKind _kind = SearchKind.songs;
   String _keyword = '';
   PageStorageBucket _resultsStorage = PageStorageBucket();
+  bool _searchKeyboardSession = false;
 
   late final PagedListController<Song> _songPager;
   late final PagedListController<PlaylistSearchHit> _playlistPager;
@@ -48,6 +50,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   void initState() {
     super.initState();
+    _focusNode.addListener(_onEditorFocusChanged);
     _songPager = PagedListController<Song>(
       pageSize: 30,
       itemId: (song) => song.id,
@@ -121,8 +124,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _songScrollController.dispose();
     _playlistScrollController.dispose();
     _controller.dispose();
+    _focusNode.removeListener(_onEditorFocusChanged);
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _onEditorFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   void _onSongPage() => _onPagerChanged(SearchKind.songs);
@@ -265,13 +273,78 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             pill: true,
             onChanged: _selectKind,
           );
+          final loading = _keyword.isNotEmpty && _activePager.initialLoading;
+          final results = PageStorage(
+            bucket: _resultsStorage,
+            child: KgStateTransition(
+              retainOutgoing: false,
+              duration: KgMotion.resolve(context, KgMotion.medium),
+              child: _keyword.isEmpty
+                  ? _SearchSuggestions(
+                      recent: _recent,
+                      onChoose: (query) {
+                        _controller.value = TextEditingValue(
+                          text: query,
+                          selection: TextSelection.collapsed(
+                            offset: query.length,
+                          ),
+                        );
+                        _focusNode.unfocus();
+                        unawaited(_submit(query));
+                      },
+                      onClear: () => setState(_recent.clear),
+                      onCategory: _chooseCategory,
+                    )
+                  : SearchResults(
+                      key: ValueKey(_bodyKey),
+                      kind: _kind,
+                      keyword: _keyword,
+                      songPager: _songPager,
+                      playlistPager: _playlistPager,
+                      scrollController: _scrollController,
+                    ),
+            ),
+          );
+          if (PlaybackInsets.mobileSearchHandoffOf(context)) {
+            final inset = PlaybackInsets.keyboardInsetOf(context);
+            if (inset <= 0) {
+              _searchKeyboardSession = false;
+            } else if (_focusNode.hasFocus) {
+              _searchKeyboardSession = true;
+            }
+            final progress = _searchKeyboardSession
+                ? PlaybackInsets.searchKeyboardProgress(context, inset)
+                : 0.0;
+            return PopScope(
+              canPop: !_focusNode.hasFocus,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop && _focusNode.hasFocus) _focusNode.unfocus();
+              },
+              child: SearchInputHandoff(
+                progress: progress,
+                compact:
+                    MediaQuery.sizeOf(context).height <
+                    (largeText ? KgBreakpoints.compactHeight : 400),
+                title: const KgPageHeader(
+                  title: '搜索',
+                  padding: EdgeInsets.zero,
+                ),
+                editor: search,
+                tabs: tabs,
+                progressBar: loading
+                    ? const KgLinearProgress(minHeight: 2, label: '正在搜索')
+                    : const SizedBox.shrink(),
+                results: results,
+              ),
+            );
+          }
           final header = _SearchHeader(
             search: search,
             tabs: tabs,
             compact: compact,
             horizontal:
                 compact && constraints.maxWidth >= KgBreakpoints.mediumWidth,
-            loading: _keyword.isNotEmpty && _activePager.initialLoading,
+            loading: loading,
           );
           final height = constraints.maxHeight;
           return Column(
@@ -284,39 +357,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 )
               else
                 header,
-              Expanded(
-                child: PageStorage(
-                  bucket: _resultsStorage,
-                  child: KgStateTransition(
-                    retainOutgoing: false,
-                    duration: KgMotion.resolve(context, KgMotion.medium),
-                    child: _keyword.isEmpty
-                        ? _SearchSuggestions(
-                            recent: _recent,
-                            onChoose: (query) {
-                              _controller.value = TextEditingValue(
-                                text: query,
-                                selection: TextSelection.collapsed(
-                                  offset: query.length,
-                                ),
-                              );
-                              _focusNode.unfocus();
-                              unawaited(_submit(query));
-                            },
-                            onClear: () => setState(_recent.clear),
-                            onCategory: _chooseCategory,
-                          )
-                        : SearchResults(
-                            key: ValueKey(_bodyKey),
-                            kind: _kind,
-                            keyword: _keyword,
-                            songPager: _songPager,
-                            playlistPager: _playlistPager,
-                            scrollController: _scrollController,
-                          ),
-                  ),
-                ),
-              ),
+              Expanded(child: results),
             ],
           );
         },

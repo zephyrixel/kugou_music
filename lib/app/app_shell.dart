@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/dock_layout.dart';
+import 'package:kgmusic/app/dock_keyboard_transition.dart';
 import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
@@ -22,7 +23,13 @@ class _AppShellState extends State<AppShell> {
   double _travel = 0;
 
   void _goBranch(int index) {
-    PlaybackInsets.maybeOf(context)?.onMinimizeNavigation?.call(false);
+    final chrome = PlaybackInsets.maybeOf(context);
+    if (chrome != null &&
+        chrome.keyboardVisible &&
+        chrome.keyboardChromeVisibility != null) {
+      return;
+    }
+    chrome?.onMinimizeNavigation?.call(false);
     _travel = 0;
     widget.navigationShell.goBranch(
       index,
@@ -63,22 +70,27 @@ class _AppShellState extends State<AppShell> {
           child: widget.navigationShell,
         );
       }
+      final insets = PlaybackInsets.maybeOf(context);
+      final keyboard = PlaybackInsets.keyboardVisibleOf(context);
+      final chromeVisibility = insets?.keyboardChromeVisibility;
       return Scaffold(
         extendBody: true,
         body: NotificationListener<ScrollNotification>(
           onNotification: _trackContentScroll,
           child: widget.navigationShell,
         ),
-        bottomNavigationBar: PlaybackInsets.keyboardVisibleOf(context)
+        bottomNavigationBar: keyboard && chromeVisibility == null
             ? null
-            : MusicTabBar(
-                selectedIndex: widget.navigationShell.currentIndex,
-                density:
-                    PlaybackInsets.maybeOf(context)?.navigationDensity ?? 0,
-                onExpand: () => PlaybackInsets.maybeOf(
-                  context,
-                )?.onMinimizeNavigation?.call(false),
-                onDestinationSelected: _goBranch,
+            : DockKeyboardTransition(
+                visibility: chromeVisibility ?? 1,
+                blocksInput: keyboard,
+                reserveHeight: true,
+                child: MusicTabBar(
+                  selectedIndex: widget.navigationShell.currentIndex,
+                  density: insets?.navigationDensity ?? 0,
+                  onExpand: () => insets?.onMinimizeNavigation?.call(false),
+                  onDestinationSelected: _goBranch,
+                ),
               ),
       );
     },
