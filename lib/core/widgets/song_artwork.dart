@@ -34,18 +34,43 @@ class SongArtwork extends StatelessWidget {
   final IconData placeholderIcon;
   final bool revealFirstFrame;
 
+  int _requestedSize(BuildContext context) =>
+      decodePixelSize?.clamp(64, 1080) ??
+      (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(240, 1080);
+
+  /// Also used by the playlist hero backdrop. Both consumers resolve the
+  /// same provider key, so Flutter shares the downloaded/decoded image.
+  ImageProvider<Object>? resolveImage(BuildContext context) {
+    final requested = _requestedSize(context);
+    final localUri = Uri.tryParse(url ?? '');
+    if (localUri?.scheme == 'file') {
+      return ResizeImage.resizeIfNeeded(
+        requested,
+        null,
+        FileImage(File.fromUri(localUri!)),
+      );
+    }
+    final pixel = ArtworkCacheService.snapPixelSize(requested);
+    final imageUrl = normalizeArtworkUrl(url, size: pixel);
+    if (imageUrl == null) return null;
+    final cache = ArtworkCacheService.instance;
+    return ResizeImage.resizeIfNeeded(
+      requested,
+      null,
+      CachedNetworkImageProvider(
+        imageUrl,
+        cacheKey: cache.cacheKey(
+          url: imageUrl,
+          cacheId: cacheId,
+          pixelSize: pixel,
+        ),
+        cacheManager: cache.manager,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final requestedSize =
-        decodePixelSize?.clamp(64, 1080) ??
-        (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(
-          240,
-          1080,
-        );
-    // Snap before the size reaches either the URL template or the cache key so
-    // every call site for one cover shares a single download and disk entry.
-    final pixelSize = ArtworkCacheService.snapPixelSize(requestedSize);
-    final imageUrl = normalizeArtworkUrl(url, size: pixelSize);
     final placeholder = Container(
       width: size,
       height: displayHeight ?? size,
@@ -66,16 +91,20 @@ class SongArtwork extends StatelessWidget {
         color: KgColors.of(context).textMuted,
       ),
     );
+    if (revealFirstFrame) {
+      final source = resolveImage(context);
+      return source == null
+          ? _frame(context, placeholder)
+          : _reveal(context, source, placeholder);
+    }
+    final requestedSize = _requestedSize(context);
+    // Snap before the size reaches either the URL template or the cache key so
+    // every call site for one cover shares a single download and disk entry.
+    final pixelSize = ArtworkCacheService.snapPixelSize(requestedSize);
+    final imageUrl = normalizeArtworkUrl(url, size: pixelSize);
     final localUri = Uri.tryParse(url ?? '');
     if (localUri?.scheme == 'file') {
       final file = File.fromUri(localUri!);
-      if (revealFirstFrame) {
-        return _reveal(
-          context,
-          ResizeImage.resizeIfNeeded(requestedSize, null, FileImage(file)),
-          placeholder,
-        );
-      }
       return _frame(
         context,
         Image.file(
@@ -98,21 +127,6 @@ class SongArtwork extends StatelessWidget {
       cacheId: cacheId,
       pixelSize: pixelSize,
     );
-    if (revealFirstFrame) {
-      return _reveal(
-        context,
-        ResizeImage.resizeIfNeeded(
-          requestedSize,
-          null,
-          CachedNetworkImageProvider(
-            imageUrl,
-            cacheKey: cacheKey,
-            cacheManager: cache.manager,
-          ),
-        ),
-        placeholder,
-      );
-    }
     return _frame(
       context,
       CachedNetworkImage(

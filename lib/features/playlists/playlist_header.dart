@@ -1,5 +1,8 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_animated_size.dart';
+import 'package:kgmusic/core/widgets/artwork_first_frame.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
@@ -23,72 +26,160 @@ class PlaylistHeader extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final wide =
-            constraints.maxWidth >= 620 &&
-            MediaQuery.textScalerOf(context).scale(14) <= 21;
-        final edge = wide ? 210.0 : constraints.maxWidth.clamp(110.0, 252.0);
-        final cover = Hero(
-          tag: 'playlist-artwork:$cacheId',
-          child: SongArtwork(
-            url: artwork,
-            cacheId: cacheId,
-            size: edge,
-            radius: 12,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final wide =
+          constraints.maxWidth >= 660 &&
+          MediaQuery.textScalerOf(context).scale(14) <= 21;
+      final edge = wide ? 210.0 : (constraints.maxWidth - 40).clamp(0.0, 252.0);
+      final art = SongArtwork(
+        url: artwork,
+        cacheId: cacheId,
+        size: edge,
+        radius: 12,
+        revealFirstFrame: true,
+      );
+      final cover = Hero(tag: 'playlist-artwork:$cacheId', child: art);
+      final colors = KgColors.of(context);
+      final background = colors.background;
+      final details = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: wide
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              textAlign: wide ? TextAlign.start : TextAlign.center,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
           ),
-        );
-        final details = Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          if (subtitle?.trim().isNotEmpty == true) ...[
+            const SizedBox(height: 8),
+            Text(
+              subtitle!,
+              textAlign: wide ? TextAlign.start : TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: KgColors.of(context).textMuted,
+                fontSize: 13,
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            '$count 首歌曲',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: colors.textMuted),
+          ),
+        ],
+      );
+      final content = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!wide) ...[
+            Center(child: cover),
+            const SizedBox(height: 18),
+            Center(child: details),
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                cover,
+                const SizedBox(width: 20),
+                Expanded(child: details),
+              ],
+            ),
+          if (description?.trim().isNotEmpty == true) ...[
+            const SizedBox(height: 16),
+            _PlaylistDescription(description!),
+          ],
+        ],
+      );
+      final source = MediaQuery.highContrastOf(context)
+          ? null
+          : art.resolveImage(context);
+      return ColoredBox(
+        color: background,
+        child: Stack(
           children: [
-            Text(title, style: Theme.of(context).textTheme.headlineMedium),
-            if (subtitle?.trim().isNotEmpty == true) ...[
-              const SizedBox(height: 8),
-              Text(
-                subtitle!,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: KgColors.of(context).textMuted,
-                  fontSize: 13,
+            if (source != null)
+              Positioned.fill(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: edge + 160),
+                    child: _PlaylistAmbient(source: source, base: background),
+                  ),
                 ),
               ),
-            ],
-            const SizedBox(height: 8),
-            Text('$count 首歌曲', style: Theme.of(context).textTheme.bodySmall),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+              child: constraints.hasBoundedHeight
+                  ? SingleChildScrollView(child: content)
+                  : content,
+            ),
           ],
-        );
-        final content = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (!wide) ...[
-              Center(child: cover),
-              const SizedBox(height: 18),
-              details,
-            ] else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  cover,
-                  const SizedBox(width: 20),
-                  Expanded(child: details),
-                ],
-              ),
-            if (description?.trim().isNotEmpty == true) ...[
-              const SizedBox(height: 16),
-              _PlaylistDescription(description!),
-            ],
-          ],
-        );
-        return constraints.hasBoundedHeight
-            ? SingleChildScrollView(child: content)
-            : content;
-      },
-    ),
+        ),
+      );
+    },
   );
+}
+
+// This samples the exact cover the hero already decodes, rather than running
+// a second asynchronous palette pipeline. The image is decorative: missing
+// art, late images and route replacement cannot change the layout or the text.
+class _PlaylistAmbient extends StatelessWidget {
+  const _PlaylistAmbient({required this.source, required this.base});
+
+  final ImageProvider<Object> source;
+  final Color base;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ExcludeSemantics(
+      child: ClipRect(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Opacity(
+              opacity: dark ? 0.20 : 0.11,
+              child: ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
+                child: Transform.scale(
+                  scale: 1.18,
+                  child: ArtworkFirstFrame(
+                    source: source,
+                    placeholder: const SizedBox.expand(),
+                    filterQuality: FilterQuality.low,
+                  ),
+                ),
+              ),
+            ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0, 0.40, 1],
+                  colors: [
+                    base.withValues(alpha: 0.38),
+                    base.withValues(alpha: 0),
+                    base,
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _PlaylistDescription extends StatefulWidget {
