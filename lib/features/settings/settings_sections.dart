@@ -177,35 +177,36 @@ Future<AudioQuality?> showQualityPicker(
 }) => showKgModalBottomSheet<AudioQuality>(
   context: context,
   isScrollControlled: true,
-  builder: (context) => SafeArea(
-    child: ListView(
-      shrinkWrap: true,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
-          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-        ),
-        KgSettingsGroup(
-          children: [
-            for (final quality in AudioQuality.values)
-              ListTile(
-                selected: quality == selected,
-                selectedColor: KgColors.of(context).textPrimary,
-                selectedTileColor: Colors.transparent,
-                title: Text(quality.label),
-                subtitle: Text(quality.detail),
-                trailing: quality == selected
-                    ? Icon(
-                        Icons.check_rounded,
-                        color: KgColors.of(context).accent,
-                      )
-                    : const SizedBox(width: 24),
-                onTap: () => Navigator.pop(context, quality),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-      ],
-    ),
-  ),
+  builder: (context) {
+    final colors = KgColors.of(context);
+    final selectedFill = colors.selected;
+    const rowShape = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.all(Radius.circular(26)),
+    );
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+          ),
+          for (final quality in AudioQuality.values)
+            ListTile(
+              shape: rowShape,
+              selected: quality == selected,
+              selectedColor: colors.textPrimary,
+              selectedTileColor: selectedFill,
+              title: Text(quality.label),
+              subtitle: Text(quality.detail),
+              trailing: quality == selected
+                  ? Icon(Icons.check_rounded, color: colors.accent)
+                  : const SizedBox(width: 24),
+              onTap: () => Navigator.pop(context, quality),
+            ),
+        ],
+      ),
+    );
+  },
 );

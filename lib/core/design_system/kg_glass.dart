@@ -140,11 +140,28 @@ class _KgGlassState extends State<KgGlass> {
     Color paint(Color color, double alpha) =>
         color.withValues(alpha: alpha * strength);
     final tintAlpha = solid ? 1.0 : (dark ? role.darkTint : role.lightTint);
+    // Only blurred floating sheets use continuous corners. The refractive
+    // roles still use the circular edge described by their shader.
+    final continuous = role == KgGlassRole.surface;
+    Decoration materialDecoration({
+      BorderSide edge = BorderSide.none,
+      List<BoxShadow>? shadows,
+    }) => continuous
+        ? ShapeDecoration(
+            shape: RoundedSuperellipseBorder(borderRadius: radius, side: edge),
+            shadows: shadows,
+          )
+        : BoxDecoration(
+            borderRadius: radius,
+            border: edge.style == BorderStyle.none
+                ? null
+                : Border.fromBorderSide(edge),
+            boxShadow: shadows,
+          );
     final surface = DecoratedBox(
       position: DecorationPosition.foreground,
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        border: Border.all(
+      decoration: materialDecoration(
+        edge: BorderSide(
           color: solid
               ? paint(
                   dark ? const Color(0xFF62626B) : const Color(0xFF767680),
@@ -193,10 +210,18 @@ class _KgGlassState extends State<KgGlass> {
       final sigma = role.blur * strength;
       filter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
     }
+    final backdrop = solid
+        ? surface
+        : BackdropFilter(
+            // Keep child focus and scroll state when the filter reaches
+            // zero, but do not read the backdrop for a solid surface.
+            enabled: filter != null,
+            filter: filter ?? _blurs[role]!,
+            child: surface,
+          );
     final glass = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: [
+      decoration: materialDecoration(
+        shadows: [
           BoxShadow(
             color: paint(Colors.black, dark ? 0.32 : 0.13),
             blurRadius: 24,
@@ -204,18 +229,9 @@ class _KgGlassState extends State<KgGlass> {
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: solid
-            ? surface
-            : BackdropFilter(
-                // Keep child focus and scroll state when the filter reaches
-                // zero, but do not read the backdrop for a solid surface.
-                enabled: filter != null,
-                filter: filter ?? _blurs[role]!,
-                child: surface,
-              ),
-      ),
+      child: continuous
+          ? ClipRSuperellipse(borderRadius: radius, child: backdrop)
+          : ClipRRect(borderRadius: radius, child: backdrop),
     );
     return widget.interactive
         ? KgLiquidResponse(radius: widget.radius, child: glass)

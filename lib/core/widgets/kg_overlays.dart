@@ -33,26 +33,32 @@ Future<T?> showKgModalBottomSheet<T>({
     child: SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-      child: KgGlass(
-        radius: task ? 28 : 25,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!task)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    shape: const StadiumBorder(),
-                    color: KgColors.of(
-                      context,
-                    ).textMuted.withValues(alpha: 0.46),
+      child: LayoutBuilder(
+        builder: (context, constraints) => KgGlass(
+          // Scale the broad continuous corner with the floating sheet, not
+          // with tiny controls; keep compact task forms and desktop bounded.
+          radius: task
+              ? 28
+              : (constraints.maxWidth * 0.135).clamp(28.0, 56.0).toDouble(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!task)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      shape: const StadiumBorder(),
+                      color: KgColors.of(
+                        context,
+                      ).textMuted.withValues(alpha: 0.46),
+                    ),
+                    child: const SizedBox(width: 34, height: 4),
                   ),
-                  child: const SizedBox(width: 34, height: 4),
                 ),
-              ),
-            Flexible(child: Builder(builder: builder)),
-          ],
+              Flexible(child: Builder(builder: builder)),
+            ],
+          ),
         ),
       ),
     ),
