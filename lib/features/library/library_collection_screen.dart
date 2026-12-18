@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_back_button.dart';
+import 'package:kgmusic/core/widgets/kg_refresh.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
@@ -27,6 +29,8 @@ class LibraryCollectionScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
     appBar: AppBar(
+      automaticallyImplyLeading: false,
+      leading: KgBackButton.forRoute(context),
       title: Text(kind == LibraryCollectionKind.favorites ? '我喜欢' : '最近播放'),
     ),
     body: kind == LibraryCollectionKind.favorites
@@ -302,8 +306,6 @@ class _SongCollectionView extends ConsumerWidget {
       },
     );
     final refresh = onRefresh;
-    return refresh == null
-        ? list
-        : RefreshIndicator(onRefresh: refresh, child: list);
+    return refresh == null ? list : KgRefresh(onRefresh: refresh, child: list);
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/app/music_destination.dart';
@@ -190,26 +191,94 @@ void main() {
     );
   });
 
-  testWidgets('all destinations remain reachable in a short desktop window', (
+  testWidgets('wide sidebar keeps destinations and dock aligned', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(844, 390));
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final harness = await UiAppHarness.create();
     addTearDown(harness.dispose);
     await tester.pumpWidget(harness.app());
     await tester.pumpAndSettle();
+
+    final sidebar = find.byType(MusicSidebar);
+    final mini = find.byType(MiniPlayer);
+    expect(sidebar, findsOneWidget);
+    expect(find.byType(MusicTabBar), findsNothing);
+    expect(tester.getRect(sidebar).height, 800);
+    final miniPlayer = tester.state(mini);
+    for (final tab in MusicDestination.values) {
+      final label = find.descendant(
+        of: sidebar,
+        matching: find.byKey(ValueKey(tab)),
+      );
+      expect(label, findsOneWidget);
+      expect(tester.getSize(label).height, greaterThanOrEqualTo(48));
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+      expect(harness.router.routerDelegate.state.uri.path, tab.path);
+      expect(tester.state(mini), same(miniPlayer));
+      expect(
+        tester.getRect(mini).left,
+        greaterThan(tester.getRect(sidebar).right),
+      );
+    }
     expect(tester.takeException(), isNull);
-    final search = find.descendant(
-      of: find.byType(NavigationRail),
-      matching: find.text('搜索'),
-    );
-    await tester.ensureVisible(search);
-    await tester.pumpAndSettle();
-    await tester.tap(search);
-    await tester.pumpAndSettle();
-    expect(find.byType(TextField).hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('short wide window scrolls focus at 2x text size', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(840, 270));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final semantics = tester.ensureSemantics();
+    try {
+      final harness = await UiAppHarness.create();
+      addTearDown(harness.dispose);
+      await tester.pumpWidget(harness.app(textScale: 2));
+      await tester.pumpAndSettle();
+
+      final sidebar = find.byType(MusicSidebar);
+      expect(sidebar, findsOneWidget);
+      final search = find.byKey(const ValueKey(MusicDestination.search));
+      // Begin in the sidebar's group; tabs must scroll the clipped final row
+      // into view, not skip it or move focus to the content pane prematurely.
+      final firstLabel = find.descendant(
+        of: sidebar,
+        matching: find.text(MusicDestination.home.label),
+      );
+      Focus.of(tester.element(firstLabel)).requestFocus();
+      await tester.pumpAndSettle();
+      for (final destination in MusicDestination.values.skip(1)) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        final label = find.descendant(
+          of: sidebar,
+          matching: find.text(destination.label),
+        );
+        expect(Focus.of(tester.element(label)).hasFocus, isTrue);
+      }
+      expect(search.hitTestable(), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(harness.router.routerDelegate.state.uri.path, '/search');
+      expect(
+        tester.getSemantics(search),
+        matchesSemantics(
+          label: '搜索',
+          isButton: true,
+          isSelected: true,
+          hasSelectedState: true,
+          hasTapAction: true,
+          isFocusable: true,
+          hasFocusAction: true,
+        ),
+      );
+      expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('reduced transparency preserves controls without a backdrop', (

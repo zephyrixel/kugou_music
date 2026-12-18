@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_back_button.dart';
+import 'package:kgmusic/core/widgets/kg_refresh.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/core/models/song.dart';
@@ -78,7 +80,7 @@ class PlaylistSongsView extends ConsumerWidget {
         queueRequest?.call(songs) ??
         PlaybackQueueRequest.snapshot(title: title, songs: songs);
     return KgContentWidth(
-      child: RefreshIndicator(
+      child: KgRefresh(
         onRefresh: onRefresh,
         child: CustomScrollView(
           controller: scrollController,
@@ -86,6 +88,8 @@ class PlaylistSongsView extends ConsumerWidget {
           slivers: [
             SliverLayoutBuilder(
               builder: (context, constraints) => SliverAppBar(
+                automaticallyImplyLeading: false,
+                leading: KgBackButton.forRoute(context),
                 pinned: true,
                 backgroundColor: KgColors.of(context).background.withValues(
                   alpha: (constraints.scrollOffset / 120).clamp(0, 1),

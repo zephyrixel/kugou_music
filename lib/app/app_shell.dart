@@ -5,6 +5,7 @@ import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:kgmusic/core/widgets/kg_brand_mark.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 
 class AppShell extends StatefulWidget {
@@ -316,34 +317,162 @@ class _WideShell extends StatelessWidget {
       body: SafeArea(
         child: Row(
           children: [
-            NavigationRail(
-              scrollable: true,
-              minWidth: KgNavigation.railWidthOf(context),
+            MusicSidebar(
               selectedIndex: currentIndex,
               onDestinationSelected: onDestinationSelected,
-              labelType: NavigationRailLabelType.all,
-              backgroundColor: colors.surface,
-              groupAlignment: -0.8,
-              leading: Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 18),
-                child: Icon(
-                  Icons.graphic_eq_rounded,
-                  color: colors.accent,
-                  size: 28,
+            ),
+            VerticalDivider(width: 1, color: colors.divider),
+            Expanded(
+              // The nested route blocks semantics behind its own content,
+              // but the adjacent sidebar is not behind that navigator.
+              child: Semantics(container: true, child: child),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Wide-window companion to the floating phone dock. Navigation stays in a
+/// dedicated panel; selection uses ink and an inset row rather than a second
+/// floating glass surface.
+class MusicSidebar extends StatelessWidget {
+  const MusicSidebar({
+    super.key,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KgColors.of(context);
+    final labelStyle = Theme.of(context).textTheme.bodyLarge;
+    return SizedBox(
+      width: KgNavigation.railWidthOf(context),
+      height: double.infinity,
+      child: Material(
+        color: colors.surface,
+        child: FocusTraversalGroup(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(10, 18, 10, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 18),
+                  child: Row(
+                    children: [
+                      const KgBrandMark(size: 26),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'KGMusic',
+                          style: labelStyle?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              destinations: [
                 for (final destination in MusicDestination.values)
-                  NavigationRailDestination(
-                    icon: Icon(destination.icon),
-                    selectedIcon: Icon(destination.selectedIcon),
-                    label: Text(destination.label),
+                  _SidebarDestination(
+                    destination: destination,
+                    selected: selectedIndex == destination.index,
+                    onTap: () => onDestinationSelected(destination.index),
                   ),
               ],
             ),
-            VerticalDivider(width: 1, color: colors.divider),
-            Expanded(child: child),
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarDestination extends StatelessWidget {
+  const _SidebarDestination({
+    required this.destination,
+    required this.selected,
+    required this.onTap,
+  });
+
+  static const _shape = RoundedSuperellipseBorder(
+    borderRadius: BorderRadius.all(Radius.circular(KgRadii.medium)),
+  );
+
+  final MusicDestination destination;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KgColors.of(context);
+    final contrast = MediaQuery.highContrastOf(context);
+    final accent = contrast ? colors.accentHighContrast : colors.accent;
+    final foreground = selected ? accent : colors.textPrimary;
+    final labelColor = selected && !contrast
+        ? colors.accentSecondary
+        : foreground;
+    return MergeSemantics(
+      key: ValueKey(destination),
+      child: Semantics(
+        label: destination.label,
+        selected: selected,
+        button: true,
+        child: Ink(
+          decoration: ShapeDecoration(
+            color: selected ? colors.selected : null,
+            shape: selected && contrast
+                ? _shape.copyWith(side: BorderSide(color: accent))
+                : _shape,
+          ),
+          child: InkWell(
+            customBorder: _shape,
+            overlayColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.focused)) return colors.focus;
+              if (states.contains(WidgetState.pressed)) return colors.pressed;
+              return null;
+            }),
+            onTap: onTap,
+            child: ExcludeSemantics(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        selected ? destination.selectedIcon : destination.icon,
+                        size: 20,
+                        color: foreground,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          destination.label,
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(
+                                color: labelColor,
+                                fontWeight: selected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

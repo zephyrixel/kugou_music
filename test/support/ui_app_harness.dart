@@ -31,23 +31,25 @@ import 'player_ui_harness.dart';
 /// Real app routes and screens with in-memory data; shared by behavioral tests
 /// and the explicitly invoked visual review tool. No native runtime or network.
 class UiAppHarness {
-  UiAppHarness._(this.handler, this.settings, this.playlists) {
+  UiAppHarness._(this.handler, this.settings, this.playlists, this.auth) {
     router = createAppRouter(auth);
   }
 
   final PlayerUiHandler handler;
   final AppSettingsController settings;
   final List<Playlist> playlists;
-  final auth = UiAuthController();
+  final UiAuthController auth;
   late final GoRouter router;
 
   static Future<UiAppHarness> create({
     List<Song>? songs,
     List<Playlist> playlists = const [],
+    UiAuthController? auth,
   }) async => UiAppHarness._(
     PlayerUiHandler(songs: songs),
     await AppSettingsController.create(_MemoryPreferences()),
     playlists,
+    auth ?? UiAuthController(),
   );
 
   Widget app({
@@ -119,6 +121,7 @@ class UiAppHarness {
       userVipProvider.overrideWith((ref) => Stream.value(const UserVip())),
     ],
     child: MaterialApp.router(
+      debugShowCheckedModeBanner: false,
       theme: theme ?? buildKgTheme(),
       routerConfig: router,
       builder: (context, child) => MediaQuery(
@@ -166,8 +169,11 @@ class UiAuthController extends ChangeNotifier implements AuthController {
     userId: 1,
   );
 
-  void expire() {
-    status = AuthStatus.expired;
+  void expire() => present(AuthStatus.expired);
+
+  void present(AuthStatus next, {String? notice}) {
+    status = next;
+    message = notice;
     notifyListeners();
   }
 

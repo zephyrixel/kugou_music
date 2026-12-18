@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -17,7 +18,7 @@ class AccountAvatarButton extends ConsumerWidget {
       icon: SongArtwork(
         url: profile?.avatarUrl,
         cacheId: 'user:${profile?.userId}',
-        placeholderIcon: Icons.person_outline_rounded,
+        placeholderIcon: CupertinoIcons.person_crop_circle,
         size: 36,
         radius: 18,
       ),

@@ -13,6 +13,7 @@ import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/kg_motion.dart';
+import 'package:kgmusic/features/auth/auth_controller.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
 import 'package:kgmusic/features/settings/settings_screen.dart';
@@ -58,6 +59,12 @@ void main() {
         await (FontLoader(
           'MaterialIcons',
         )..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+        await (FontLoader('packages/cupertino_icons/CupertinoIcons')..addFont(
+              rootBundle.load(
+                'packages/cupertino_icons/assets/CupertinoIcons.ttf',
+              ),
+            ))
+            .load();
       });
       final covers = ['forest', 'sea', 'mountain'].map((name) {
         final file = File('$artworkPath/$name.jpg').absolute;
@@ -654,8 +661,30 @@ void main() {
           await capture('account');
           harness.router.push<void>('/account/logs');
           await capture('logs');
-          harness.auth.expire();
+          final levelChoice = find.text('记录等级').first;
+          if (levelChoice.hitTestable().evaluate().isNotEmpty) {
+            await tester.tap(levelChoice);
+            await capture('logs-level-picker');
+            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            if (find
+                .byKey(const ValueKey('glass-popup-bubble'))
+                .evaluate()
+                .isNotEmpty) {
+              closeGlassMenu();
+            }
+            await tester.pumpAndSettle();
+          }
+          harness.auth.present(AuthStatus.booting);
+          await capture('launch');
+          harness.auth.present(AuthStatus.guest);
           await capture('login');
+          await tapRevealed(find.text('登录'));
+          await capture('login-validation');
+          harness.auth.present(
+            AuthStatus.expired,
+            notice: '本机登录信息已失效或与当前设备不匹配，请重新登录。',
+          );
+          await capture('login-expired');
           if (configuration.name == 'phone') {
             final navigator = Navigator.of(
               tester.element(find.text('登录 KGMusic')),

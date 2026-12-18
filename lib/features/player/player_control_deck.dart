@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -88,7 +89,7 @@ class PlayerControlDeck extends StatelessWidget {
           children: [
             _PaneButton(
               tooltip: '歌词',
-              icon: Icons.lyrics_outlined,
+              icon: CupertinoIcons.quote_bubble,
               active: pane == PlayerPane.lyrics,
               onPressed: preparing ? null : () => _toggle(PlayerPane.lyrics),
             ),
@@ -100,7 +101,7 @@ class PlayerControlDeck extends StatelessWidget {
               ),
             _PaneButton(
               tooltip: '播放队列',
-              icon: Icons.format_list_bulleted_rounded,
+              icon: CupertinoIcons.list_bullet,
               active: pane == PlayerPane.queue,
               onPressed: preparing ? null : () => _toggle(PlayerPane.queue),
             ),

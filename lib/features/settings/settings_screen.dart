@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_back_button.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -44,7 +45,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final limitBytes = _draftLimitBytes ?? settings.audioCacheMaxBytes;
     return Scaffold(
       backgroundColor: KgColors.of(context).surface,
-      appBar: AppBar(title: const Text('设置')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: KgBackButton.forRoute(context),
+        title: const Text('设置'),
+      ),
       body: KgContentWidth(
         maxWidth: KgBreakpoints.readingMaxWidth,
         child: ListView(

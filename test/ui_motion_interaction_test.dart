@@ -124,17 +124,36 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
+    final unknown = find.bySemanticsLabel('正在读取');
+    final known = find.bySemanticsLabel('已收到');
+    expect(unknown, findsOneWidget);
+    expect(known, findsOneWidget);
+    expect(tester.getSemantics(unknown).value, isEmpty);
+    expect(tester.getSemantics(known).value, '50%');
+    final fill = find.descendant(
+      of: unknown,
+      matching: find.byType(FractionallySizedBox),
+    );
+    expect(fill, findsOneWidget);
+    final ink = find.descendant(of: fill, matching: find.byType(DecoratedBox));
+    final start = tester.getTopLeft(ink);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.getTopLeft(ink).dx, greaterThan(start.dx));
+
     reduced.value = true;
     await tester.pumpAndSettle();
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(unknown, findsOneWidget);
+    expect(fill, findsNothing);
+    expect(tester.getSemantics(unknown).value, isEmpty);
+    expect(tester.getSemantics(known).value, '50%');
+    final determinateFill = find.descendant(
+      of: known,
+      matching: find.byType(FractionallySizedBox),
+    );
     expect(
-      tester
-          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
-          .value,
+      tester.widget<FractionallySizedBox>(determinateFill).widthFactor,
       0.5,
     );
-    expect(find.bySemanticsLabel('正在读取'), findsOneWidget);
     semantics.dispose();
   });
 

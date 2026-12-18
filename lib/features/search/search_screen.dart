@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_text_editing.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/kg_motion.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -215,6 +216,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             borderSide: BorderSide.none,
           );
           final search = TextField(
+            contextMenuBuilder: kgTextSelectionToolbar,
+            selectionControls: kgTextSelectionControls,
             controller: _controller,
             focusNode: _focusNode,
             onChanged: _onChanged,

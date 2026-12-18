@@ -1,38 +1,30 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 
 class KgBusyIndicator extends StatelessWidget {
-  const KgBusyIndicator({
-    super.key,
-    this.size = 18,
-    this.strokeWidth = 2,
-    this.color,
-  });
+  const KgBusyIndicator({super.key, this.size = 18, this.color});
 
   final double size;
-  final double strokeWidth;
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: Semantics(
-      label: '正在加载',
-      child: ExcludeSemantics(
-        child: CircularProgressIndicator(
-          value: MediaQuery.disableAnimationsOf(context) ? 0.7 : null,
-          strokeWidth: strokeWidth,
-          color: color,
-        ),
+  Widget build(BuildContext context) => Semantics(
+    label: '正在加载',
+    child: ExcludeSemantics(
+      child: CupertinoActivityIndicator(
+        radius: size / 2,
+        color: color ?? KgColors.of(context).textMuted,
+        animating: !MediaQuery.disableAnimationsOf(context),
       ),
     ),
   );
 }
 
-/// Keeps the same geometry without fake percentage or an endlessly moving
-/// segment when the user asks for less motion.
+/// A thin, continuous track. Only determinate transfers announce percentages;
+/// reduced motion leaves an unknown transfer's track still.
 class KgLinearProgress extends StatelessWidget {
   const KgLinearProgress({
     super.key,
@@ -51,26 +43,73 @@ class KgLinearProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (value == null && MediaQuery.disableAnimationsOf(context)) {
-      return Semantics(
-        label: label,
-        child: Container(
-          height: minHeight,
-          decoration: BoxDecoration(
-            color: backgroundColor ?? KgColors.of(context).borderSubtle,
-            borderRadius: borderRadius,
+    final progress = value?.clamp(0.0, 1.0).toDouble();
+    final colors = KgColors.of(context);
+    final radius = borderRadius ?? BorderRadius.circular(minHeight / 2);
+    final ink = DecoratedBox(
+      decoration: BoxDecoration(color: colors.accent, borderRadius: radius),
+    );
+    return Semantics(
+      container: true,
+      label: label,
+      value: progress == null ? null : '${(progress * 100).round()}%',
+      child: ClipRRect(
+        borderRadius: radius,
+        child: ColoredBox(
+          color: backgroundColor ?? colors.divider,
+          child: SizedBox(
+            height: minHeight,
+            width: double.infinity,
+            child: progress != null
+                ? FractionallySizedBox(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: progress,
+                    child: ink,
+                  )
+                : MediaQuery.disableAnimationsOf(context)
+                ? null
+                : _IndeterminateTrack(child: ink),
           ),
         ),
-      );
-    }
-    return LinearProgressIndicator(
-      value: value,
-      minHeight: minHeight,
-      borderRadius: borderRadius,
-      backgroundColor: backgroundColor,
-      semanticsLabel: label,
+      ),
     );
   }
+}
+
+class _IndeterminateTrack extends StatefulWidget {
+  const _IndeterminateTrack({required this.child});
+  final Widget child;
+
+  @override
+  State<_IndeterminateTrack> createState() => _IndeterminateTrackState();
+}
+
+class _IndeterminateTrackState extends State<_IndeterminateTrack>
+    with SingleTickerProviderStateMixin {
+  late final _position = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _position.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _position,
+    child: widget.child,
+    builder: (context, child) => FractionallySizedBox(
+      alignment: AlignmentDirectional(
+        Curves.easeInOut.transform(_position.value) * 2 - 1,
+        0,
+      ),
+      widthFactor: 0.28,
+      child: child,
+    ),
+  );
 }
 
 class KgLoadingView extends StatelessWidget {
@@ -86,10 +125,7 @@ class KgLoadingView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          KgBusyIndicator(
-            size: compact ? 22 : 30,
-            strokeWidth: compact ? 2 : 2.5,
-          ),
+          KgBusyIndicator(size: compact ? 22 : 30),
           if (label != null) ...[
             const SizedBox(height: KgSpacing.sm),
             Text(
@@ -199,7 +235,7 @@ class KgErrorView extends StatelessWidget {
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: onRetry,
-          icon: const Icon(Icons.refresh_rounded),
+          icon: const Icon(CupertinoIcons.arrow_clockwise),
           label: const Text('重试'),
         ),
       ],
@@ -271,24 +307,14 @@ class _StatusIcon extends StatelessWidget {
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
       shape: BoxShape.circle,
-      gradient: KgGradients.warm,
-      border: Border.all(color: KgColors.of(context).borderSubtle),
+      color: KgColors.of(context).surface,
     ),
-    child: Icon(icon, color: KgColors.of(context).accentSecondary, size: 32),
+    child: Icon(icon, color: KgColors.of(context).textMuted, size: 30),
   );
 }
 
-void showAppError(BuildContext context, String message) {
-  if (!context.mounted) return;
-  final colors = Theme.of(context).colorScheme;
-  _showAppSnackBar(
-    context,
-    message: message,
-    icon: Icons.error_outline_rounded,
-    backgroundColor: colors.errorContainer,
-    foregroundColor: colors.onErrorContainer,
-  );
-}
+void showAppError(BuildContext context, String message) =>
+    _showAppNotice(context, message, isError: true);
 
 void showAppErrorWithMessenger(
   GlobalKey<ScaffoldMessengerState> messengerKey,
@@ -297,67 +323,60 @@ void showAppErrorWithMessenger(
   final messenger = messengerKey.currentState;
   final context = messengerKey.currentContext;
   if (messenger == null || context == null) return;
-  final colors = Theme.of(context).colorScheme;
-  _showSnackBar(
-    messenger,
-    reduceMotion: MediaQuery.maybeDisableAnimationsOf(context) ?? false,
-    message: message,
-    icon: Icons.error_outline_rounded,
-    backgroundColor: colors.errorContainer,
-    foregroundColor: colors.onErrorContainer,
-  );
+  _showSnackBar(context, messenger, message, isError: true);
 }
 
-void showAppMessage(BuildContext context, String message) {
-  if (!context.mounted) return;
-  _showAppSnackBar(
-    context,
-    message: message,
-    icon: Icons.info_outline_rounded,
-    backgroundColor: KgColors.of(context).elevatedHigh,
-    foregroundColor: KgColors.of(context).textPrimary,
-  );
-}
+void showAppMessage(BuildContext context, String message) =>
+    _showAppNotice(context, message, isError: false);
 
-void _showAppSnackBar(
-  BuildContext context, {
-  required String message,
-  required IconData icon,
-  required Color backgroundColor,
-  required Color foregroundColor,
+void _showAppNotice(
+  BuildContext context,
+  String message, {
+  required bool isError,
 }) {
+  if (!context.mounted) return;
   _showSnackBar(
+    context,
     ScaffoldMessenger.of(context),
-    reduceMotion: MediaQuery.disableAnimationsOf(context),
-    message: message,
-    icon: icon,
-    backgroundColor: backgroundColor,
-    foregroundColor: foregroundColor,
+    message,
+    isError: isError,
   );
 }
 
 void _showSnackBar(
-  ScaffoldMessengerState messenger, {
-  required bool reduceMotion,
-  required String message,
-  required IconData icon,
-  required Color backgroundColor,
-  required Color foregroundColor,
+  BuildContext context,
+  ScaffoldMessengerState messenger,
+  String message, {
+  required bool isError,
 }) {
+  final colors = KgColors.of(context);
   messenger.showSnackBar(
     SnackBar(
-      backgroundColor: backgroundColor,
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: colors.elevatedHigh,
+      elevation: 2,
+      shape: RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: colors.borderHighlight),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       content: Row(
         children: [
-          Icon(icon, color: foregroundColor, size: 20),
-          const SizedBox(width: 12),
+          Icon(
+            isError
+                ? CupertinoIcons.exclamationmark_circle
+                : CupertinoIcons.info_circle,
+            color: isError ? colors.error : colors.textMuted,
+            size: 19,
+          ),
+          const SizedBox(width: 10),
           Expanded(
-            child: Text(message, style: TextStyle(color: foregroundColor)),
+            child: Text(message, style: TextStyle(color: colors.textPrimary)),
           ),
         ],
       ),
     ),
-    snackBarAnimationStyle: reduceMotion
+    snackBarAnimationStyle: MediaQuery.maybeDisableAnimationsOf(context) == true
         ? AnimationStyle.noAnimation
         : const AnimationStyle(
             duration: KgMotion.fast,

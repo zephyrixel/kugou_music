@@ -83,12 +83,20 @@ class KgGlassMenuButton<T> extends StatefulWidget {
 }
 
 class _KgGlassMenuButtonState<T> extends State<KgGlassMenuButton<T>> {
+  final _triggerFocus = FocusNode();
   bool _open = false;
+
+  @override
+  void dispose() {
+    _triggerFocus.dispose();
+    super.dispose();
+  }
 
   Future<void> _show() async {
     if (_open || !widget.enabled) return;
     final items = widget.itemBuilder(context);
     if (items.isEmpty) return;
+    final restoreFocus = _triggerFocus.hasFocus;
     _open = true;
     try {
       final result = await showKgGlassMenu<T>(
@@ -96,7 +104,16 @@ class _KgGlassMenuButtonState<T> extends State<KgGlassMenuButton<T>> {
         items: items,
         initialValue: widget.initialValue,
       );
-      if (mounted && result != null) widget.onSelected?.call(result);
+      if (!mounted) return;
+      // The popup lives on the root navigator while the trigger may live on a
+      // nested navigator. Keep the keyboard return target without taking
+      // focus for a pointer-only opening or a route that is no longer visible.
+      if (restoreFocus &&
+          widget.enabled &&
+          (ModalRoute.isCurrentOf(context) ?? true)) {
+        _triggerFocus.requestFocus();
+      }
+      if (result != null) widget.onSelected?.call(result);
     } finally {
       _open = false;
     }
@@ -106,6 +123,7 @@ class _KgGlassMenuButtonState<T> extends State<KgGlassMenuButton<T>> {
   Widget build(BuildContext context) => widget.child == null
       ? IconButton(
           tooltip: widget.tooltip,
+          focusNode: _triggerFocus,
           padding: widget.padding,
           iconSize: widget.iconSize,
           onPressed: widget.enabled ? _show : null,
@@ -114,6 +132,7 @@ class _KgGlassMenuButtonState<T> extends State<KgGlassMenuButton<T>> {
       : Tooltip(
           message: widget.tooltip,
           child: InkWell(
+            focusNode: _triggerFocus,
             onTap: widget.enabled ? _show : null,
             customBorder: const StadiumBorder(),
             child: widget.child,

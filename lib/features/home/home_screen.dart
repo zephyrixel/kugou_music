@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_refresh.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
@@ -24,7 +25,7 @@ class HomeScreen extends ConsumerWidget {
     return SafeArea(
       bottom: false,
       child: KgContentWidth(
-        child: RefreshIndicator(
+        child: KgRefresh(
           onRefresh: () => _refresh(context, ref),
           child: CustomScrollView(
             key: const PageStorageKey('discover-scroll'),

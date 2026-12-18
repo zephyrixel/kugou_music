@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_back_button.dart';
+import 'package:kgmusic/core/widgets/kg_refresh.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
@@ -46,6 +48,8 @@ class _LogSettingsScreenState extends ConsumerState<LogSettingsScreen> {
     final entries = _visibleEntries;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: KgBackButton.forRoute(context),
         title: const Text('诊断与日志'),
         actions: [
           IconButton(
@@ -55,7 +59,7 @@ class _LogSettingsScreenState extends ConsumerState<LogSettingsScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
+      body: KgRefresh(
         onRefresh: _refresh,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),

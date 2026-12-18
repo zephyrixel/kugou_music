@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/formatters.dart';
 import 'package:kgmusic/core/logging/app_log_level.dart';
@@ -40,20 +41,11 @@ class LogLevelPanel extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<AppLogLevel>(
-          isExpanded: true,
-          key: ValueKey(level),
-          initialValue: level,
-          decoration: const InputDecoration(labelText: '记录等级'),
-          items: AppLogLevel.values
-              .map(
-                (value) =>
-                    DropdownMenuItem(value: value, child: Text(value.label)),
-              )
-              .toList(growable: false),
-          onChanged: (value) {
-            if (value != null && value != level) onChanged(value);
-          },
+        _LogChoice(
+          title: '记录等级',
+          selection: level,
+          choices: {for (final value in AppLogLevel.values) value: value.label},
+          onChanged: onChanged,
         ),
         if (level == AppLogLevel.trace) ...[
           const SizedBox(height: 10),
@@ -130,36 +122,29 @@ class LogFilters extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final sourceField = DropdownButtonFormField<String>(
-        isExpanded: true,
-        key: ValueKey(source),
-        initialValue: source,
-        decoration: const InputDecoration(labelText: '来源'),
-        items: const [
-          DropdownMenuItem(value: 'all', child: Text('全部')),
-          DropdownMenuItem(value: 'flutter', child: Text('Flutter')),
-          DropdownMenuItem(value: 'native', child: Text('Native / SDK')),
-        ],
-        onChanged: (value) => onSourceChanged(value ?? 'all'),
+      final sourceField = _LogChoice(
+        title: '来源',
+        selection: source,
+        choices: const {
+          'all': '全部',
+          'flutter': 'Flutter',
+          'native': 'Native / SDK',
+        },
+        onChanged: onSourceChanged,
       );
-      final levelField = DropdownButtonFormField<AppLogLevel>(
-        isExpanded: true,
-        key: ValueKey(minimumLevel),
-        initialValue: minimumLevel,
-        decoration: const InputDecoration(labelText: '最低等级'),
-        items: AppLogLevel.values
-            .where((level) => level != AppLogLevel.off)
-            .map(
-              (level) =>
-                  DropdownMenuItem(value: level, child: Text(level.label)),
-            )
-            .toList(growable: false),
-        onChanged: (value) => onMinimumLevelChanged(value ?? AppLogLevel.trace),
+      final levelField = _LogChoice(
+        title: '最低等级',
+        selection: minimumLevel,
+        choices: {
+          for (final value in AppLogLevel.values)
+            if (value != AppLogLevel.off) value: value.label,
+        },
+        onChanged: onMinimumLevelChanged,
       );
       if (constraints.maxWidth < 320 ||
           MediaQuery.textScalerOf(context).scale(14) > 21) {
         return Column(
-          children: [sourceField, const SizedBox(height: 16), levelField],
+          children: [sourceField, const SizedBox(height: 8), levelField],
         );
       }
       return Row(
@@ -171,4 +156,69 @@ class LogFilters extends StatelessWidget {
       );
     },
   );
+}
+
+/// The same anchored, checkmarked menu as other in-app pickers. Keep the
+/// trigger mounted across changes so closing the menu restores keyboard focus.
+class _LogChoice<T extends Object> extends StatelessWidget {
+  const _LogChoice({
+    required this.title,
+    required this.selection,
+    required this.choices,
+    required this.onChanged,
+  });
+
+  final String title;
+  final T selection;
+  final Map<T, String> choices;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KgColors.of(context);
+    final text = Theme.of(context).textTheme;
+    return Material(
+      color: colors.elevatedHigh,
+      shape: const StadiumBorder(),
+      child: KgGlassMenuButton<T>(
+        tooltip: '选择$title',
+        initialValue: selection,
+        itemBuilder: (_) => [
+          for (final MapEntry(key: value, value: label) in choices.entries)
+            KgGlassMenuItem(value: value, label: label),
+        ],
+        onSelected: (value) {
+          if (value != selection) onChanged(value);
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: text.bodySmall),
+                      Text(choices[selection]!, style: text.titleSmall),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.unfold_more_rounded,
+                    color: colors.textMuted,
+                    size: 19,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

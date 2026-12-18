@@ -1,21 +1,26 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 
 enum MusicDestination {
-  home('/', '首页', Icons.home_outlined, Icons.home_rounded),
+  home('/', '首页', CupertinoIcons.house, CupertinoIcons.house_fill),
   discover(
     '/discover',
     '发现',
-    Icons.grid_view_outlined,
-    Icons.grid_view_rounded,
+    CupertinoIcons.square_grid_2x2,
+    CupertinoIcons.square_grid_2x2_fill,
   ),
-  radio('/radio', '电台', Icons.podcasts_outlined, Icons.podcasts_rounded),
+  radio(
+    '/radio',
+    '电台',
+    CupertinoIcons.dot_radiowaves_left_right,
+    CupertinoIcons.dot_radiowaves_left_right,
+  ),
   library(
     '/library',
     '资料库',
-    Icons.library_music_outlined,
-    Icons.library_music_rounded,
+    CupertinoIcons.music_albums,
+    CupertinoIcons.music_albums_fill,
   ),
-  search('/search', '搜索', Icons.search_rounded, Icons.search_rounded);
+  search('/search', '搜索', CupertinoIcons.search, CupertinoIcons.search);
 
   const MusicDestination(this.path, this.label, this.icon, this.selectedIcon);
 

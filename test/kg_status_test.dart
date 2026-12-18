@@ -1,9 +1,102 @@
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/widgets/kg_refresh.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 
 void main() {
+  testWidgets('working and cancelled pull gestures keep a light refresh cue', (
+    tester,
+  ) async {
+    final done = Completer<void>();
+    var refreshCount = 0;
+    final semantics = tester.ensureSemantics();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildKgTheme(),
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: Scaffold(
+            body: KgRefresh(
+              onRefresh: () {
+                refreshCount++;
+                return done.future;
+              },
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: const [SizedBox(height: 1200, child: Text('歌曲'))],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final scroll = find.byType(ListView);
+    final spinner = find.byType(CupertinoActivityIndicator);
+    expect(spinner, findsNothing);
+
+    final forward = await tester.startGesture(tester.getCenter(scroll));
+    await forward.moveBy(const Offset(0, -80));
+    await tester.pump();
+    expect(spinner, findsNothing);
+    await forward.up();
+    await tester.pumpAndSettle();
+    tester.state<ScrollableState>(find.byType(Scrollable)).position.jumpTo(0);
+    await tester.pumpAndSettle();
+
+    await tester.drag(scroll, const Offset(0, 32));
+    await tester.pumpAndSettle();
+    expect(spinner, findsNothing);
+    expect(refreshCount, 0);
+
+    final pull = await tester.startGesture(tester.getCenter(scroll));
+    await pull.moveBy(const Offset(0, 75));
+    await tester.pump();
+    expect(spinner, findsOneWidget);
+    expect(tester.widget<CupertinoActivityIndicator>(spinner).animating, false);
+    expect(refreshCount, 0);
+
+    await pull.moveBy(const Offset(0, 145));
+    await pull.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump();
+    expect(refreshCount, 1);
+    expect(spinner, findsOneWidget);
+    expect(tester.widget<CupertinoActivityIndicator>(spinner).animating, false);
+    expect(find.bySemanticsLabel('正在刷新'), findsOneWidget);
+    expect(find.byType(RefreshProgressIndicator), findsNothing);
+    done.complete();
+    await tester.pumpAndSettle();
+    expect(spinner, findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('busy cue uses Cupertino ticks and honors reduced motion', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: Center(child: KgBusyIndicator())),
+    );
+    final busy = find.byType(CupertinoActivityIndicator);
+    expect(tester.widget<CupertinoActivityIndicator>(busy).animating, true);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: Center(child: KgBusyIndicator()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<CupertinoActivityIndicator>(busy).animating, false);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
   testWidgets('status content stays reachable in a short viewport', (
     tester,
   ) async {

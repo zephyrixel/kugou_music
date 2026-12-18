@@ -86,9 +86,7 @@ abstract final class KgNavigation {
   static double barHeightOf(BuildContext context) =>
       contentHeightOf(context) + 8 + bottomGap;
 
+  // The playback dock reserves the same leading width as the wide sidebar.
   static double railWidthOf(BuildContext context) =>
-      (MediaQuery.textScalerOf(context).scale(12) * 2 + 32).clamp(
-        80.0,
-        double.infinity,
-      );
+      (MediaQuery.textScalerOf(context).scale(16) * 4 + 88).clamp(152.0, 232.0);
 }

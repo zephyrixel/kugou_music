@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_text_editing.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/core/widgets/kg_form_group.dart';
 import 'package:kgmusic/core/widgets/kg_settings_group.dart';
 
 Future<bool> confirmDialog(
@@ -282,38 +284,50 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextFormField(
-                    controller: _name,
-                    autofocus: !widget.editing,
-                    textInputAction: widget.editing
-                        ? TextInputAction.next
-                        : TextInputAction.done,
-                    onFieldSubmitted: widget.editing ? null : (_) => _submit(),
-                    autovalidateMode: AutovalidateMode.onUserInteraction,
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? '请输入歌单名称'
-                        : null,
-                    decoration: const InputDecoration(labelText: '歌单名称'),
-                  ),
-                  if (widget.editing) ...[
-                    const SizedBox(height: KgSpacing.sm),
-                    TextFormField(
-                      controller: _intro,
-                      minLines: 2,
-                      maxLines: 3,
-                      decoration: const InputDecoration(labelText: '简介'),
-                    ),
-                    const SizedBox(height: KgSpacing.sm),
-                    TextFormField(
-                      controller: _tags,
-                      textInputAction: TextInputAction.done,
-                      onFieldSubmitted: (_) => _submit(),
-                      decoration: const InputDecoration(
-                        labelText: '标签',
-                        helperText: '用逗号分隔',
+                  KgFormGroup(
+                    children: [
+                      TextFormField(
+                        contextMenuBuilder: kgTextSelectionToolbar,
+                        selectionControls: kgTextSelectionControls,
+                        controller: _name,
+                        autofocus: !widget.editing,
+                        textInputAction: widget.editing
+                            ? TextInputAction.next
+                            : TextInputAction.done,
+                        onFieldSubmitted: widget.editing
+                            ? null
+                            : (_) => _submit(),
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: (value) =>
+                            value == null || value.trim().isEmpty
+                            ? '请输入歌单名称'
+                            : null,
+                        decoration: kgFormInput(context, label: '歌单名称'),
                       ),
-                    ),
-                  ],
+                      if (widget.editing) ...[
+                        TextFormField(
+                          contextMenuBuilder: kgTextSelectionToolbar,
+                          selectionControls: kgTextSelectionControls,
+                          controller: _intro,
+                          minLines: 2,
+                          maxLines: 3,
+                          decoration: kgFormInput(context, label: '简介'),
+                        ),
+                        TextFormField(
+                          contextMenuBuilder: kgTextSelectionToolbar,
+                          selectionControls: kgTextSelectionControls,
+                          controller: _tags,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => _submit(),
+                          decoration: kgFormInput(
+                            context,
+                            label: '标签',
+                            helper: '用逗号分隔',
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                   if (widget.showPrivate) ...[
                     const SizedBox(height: KgSpacing.sm),
                     KgSettingsGroup(

@@ -1,4 +1,7 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_back_button.dart';
+import 'package:kgmusic/core/widgets/kg_refresh.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -27,10 +30,14 @@ class AccountScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: KgColors.of(context).surface,
-      appBar: AppBar(title: const Text('账号与会员')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: KgBackButton.forRoute(context),
+        title: const Text('账号与会员'),
+      ),
       body: KgContentWidth(
         maxWidth: KgBreakpoints.readingMaxWidth,
-        child: RefreshIndicator(
+        child: KgRefresh(
           onRefresh: () async {
             try {
               await _refresh(ref);
@@ -132,7 +139,7 @@ class _ProfileCard extends StatelessWidget {
           children: [
             SongArtwork(
               url: user.avatarUrl,
-              placeholderIcon: Icons.person_outline_rounded,
+              placeholderIcon: CupertinoIcons.person_crop_circle,
               cacheId:
                   'user:${user.userId ?? user.username ?? user.displayName}',
               size: 64,

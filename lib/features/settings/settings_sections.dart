@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/design_system/kg_liquid_thumb.dart';
 import 'package:kgmusic/core/formatters.dart';
 import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/preferences/app_settings.dart';
@@ -105,16 +106,31 @@ class StorageSettingsPanel extends StatelessWidget {
             backgroundColor: Colors.white.withValues(alpha: 0.07),
           ),
           const SizedBox(height: 12),
-          Slider(
-            value: limitBytes / AudioCacheLimits.mebibyte,
-            min: AudioCacheLimits.minBytes / AudioCacheLimits.mebibyte,
-            max: AudioCacheLimits.maxBytes / AudioCacheLimits.mebibyte,
-            divisions:
-                (AudioCacheLimits.maxBytes - AudioCacheLimits.minBytes) ~/
-                AudioCacheLimits.stepBytes,
-            label: formatByteSize(limitBytes),
-            onChanged: busy ? null : onChanged,
-            onChangeEnd: busy ? null : onChangeEnd,
+          Semantics(
+            label: '歌曲缓存上限',
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 5,
+                inactiveTrackColor: KgColors.of(context).borderHighlight,
+                tickMarkShape: SliderTickMarkShape.noTickMark,
+                showValueIndicator: ShowValueIndicator.never,
+                thumbShape: KgLiquidThumb(
+                  reduced: MediaQuery.disableAnimationsOf(context),
+                ),
+              ),
+              child: Slider(
+                value: limitBytes / AudioCacheLimits.mebibyte,
+                min: AudioCacheLimits.minBytes / AudioCacheLimits.mebibyte,
+                max: AudioCacheLimits.maxBytes / AudioCacheLimits.mebibyte,
+                divisions:
+                    (AudioCacheLimits.maxBytes - AudioCacheLimits.minBytes) ~/
+                    AudioCacheLimits.stepBytes,
+                semanticFormatterCallback: (value) =>
+                    formatByteSize((value * AudioCacheLimits.mebibyte).round()),
+                onChanged: busy ? null : onChanged,
+                onChangeEnd: busy ? null : onChangeEnd,
+              ),
+            ),
           ),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),

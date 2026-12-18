@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_refresh.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -43,7 +44,7 @@ class LibraryScreen extends ConsumerWidget {
     final content = SafeArea(
       bottom: false,
       child: KgContentWidth(
-        child: RefreshIndicator(
+        child: KgRefresh(
           onRefresh: () => syncLibrary(context, ref),
           child: CustomScrollView(
             key: const PageStorageKey('library-overview-scroll'),

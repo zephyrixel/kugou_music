@@ -1,4 +1,6 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 
 enum BootstrapFailureKind { nativeRuntime, audio, secureStorage, database, app }
@@ -40,31 +42,55 @@ class BootstrapFailureApp extends StatelessWidget {
     title: 'KGMusic',
     debugShowCheckedModeBanner: false,
     theme: buildKgTheme(),
-    home: Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.error_outline_rounded, size: 52),
-                  const SizedBox(height: 20),
-                  Text(
+    darkTheme: buildKgTheme(brightness: Brightness.dark),
+    home: Builder(
+      builder: (context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: kgSystemUiOverlayFor(Theme.of(context).brightness),
+        child: _FailureScreen(failure: failure),
+      ),
+    ),
+  );
+}
+
+class _FailureScreen extends StatelessWidget {
+  const _FailureScreen({required this.failure});
+
+  final BootstrapFailure failure;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ExcludeSemantics(
+                  child: Icon(
+                    CupertinoIcons.exclamationmark_circle,
+                    size: 42,
+                    color: KgColors.of(context).error,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Semantics(
+                  header: true,
+                  child: Text(
                     failure.title,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    failure.message,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyLarge,
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  failure.message,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ],
             ),
           ),
         ),

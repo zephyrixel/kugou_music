@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:kgmusic/core/widgets/kg_back_button.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
@@ -53,6 +54,8 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     final data = ref.watch(downloadViewProvider);
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: KgBackButton.forRoute(context),
         title: Text(_section == _Section.files ? '已下载' : '下载管理'),
         actions: [
           if (_section == _Section.queue)

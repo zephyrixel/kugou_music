@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_thumb.dart';
@@ -40,7 +41,7 @@ class PlayerPlaybackControls extends StatelessWidget {
             tooltip: '上一首',
             color: foreground,
             onPressed: hasQueue ? handler.skipToPrevious : null,
-            icon: Icon(Icons.fast_rewind_rounded, size: compact ? 31 : 38),
+            icon: Icon(CupertinoIcons.backward_fill, size: compact ? 31 : 38),
           ),
           PlayerPlayPauseButton(
             handler: handler,
@@ -54,7 +55,7 @@ class PlayerPlaybackControls extends StatelessWidget {
             tooltip: '下一首',
             color: foreground,
             onPressed: hasQueue ? handler.skipToNext : null,
-            icon: Icon(Icons.fast_forward_rounded, size: compact ? 31 : 38),
+            icon: Icon(CupertinoIcons.forward_fill, size: compact ? 31 : 38),
           ),
         ],
       );
@@ -100,7 +101,7 @@ class PlayerPlayPauseButton extends StatelessWidget {
           child: AnimatedSwitcher(
             duration: KgMotion.resolve(context, KgMotion.fast),
             child: Icon(
-              pause ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              pause ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
               key: ValueKey(pause),
               size: glyphSize,
             ),
@@ -150,7 +151,7 @@ class PlayerVolumeSlider extends StatelessWidget {
     final colors = KgColors.of(context);
     return Row(
       children: [
-        Icon(Icons.volume_mute_rounded, color: colors.textMuted, size: 16),
+        Icon(CupertinoIcons.speaker_fill, color: colors.textMuted, size: 16),
         Expanded(
           child: Semantics(
             label: '播放器音量',
@@ -182,7 +183,7 @@ class PlayerVolumeSlider extends StatelessWidget {
             ),
           ),
         ),
-        Icon(Icons.volume_up_rounded, color: colors.textMuted, size: 19),
+        Icon(CupertinoIcons.speaker_3_fill, color: colors.textMuted, size: 19),
       ],
     );
   }

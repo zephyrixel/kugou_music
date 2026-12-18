@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
@@ -40,7 +41,7 @@ void main() {
           find.descendant(of: screen, matching: target);
       final button = inside(find.byType(PlayerPlayPauseButton));
       expect(inside(find.text('正在加载…')), findsOneWidget);
-      expect(inside(find.byIcon(Icons.play_arrow_rounded)), findsOneWidget);
+      expect(inside(find.byIcon(CupertinoIcons.play_fill)), findsOneWidget);
       expect(inside(find.byType(CircularProgressIndicator)), findsNothing);
       expect(
         tester
@@ -71,7 +72,7 @@ void main() {
       expect(inside(find.text('测试歌曲')), findsOneWidget);
       expect(tester.element(backdrop), same(pendingBackdrop));
       expect(tester.element(button), same(pendingControl));
-      expect(inside(find.byIcon(Icons.pause_rounded)), findsOneWidget);
+      expect(inside(find.byIcon(CupertinoIcons.pause_fill)), findsOneWidget);
       expect(tester.getCenter(button).dy, closeTo(initialPosition.dy, 1));
       expect(tester.takeException(), isNull);
     },
@@ -111,7 +112,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(inside(find.text('正在缓冲')), findsOneWidget);
-    expect(inside(find.byIcon(Icons.pause_rounded)), findsOneWidget);
+    expect(inside(find.byIcon(CupertinoIcons.pause_fill)), findsOneWidget);
     expect(inside(find.byType(CircularProgressIndicator)), findsNothing);
     expect(tester.getRect(button), original);
     await tester.ensureVisible(button);

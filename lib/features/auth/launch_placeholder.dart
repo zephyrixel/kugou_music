@@ -1,42 +1,32 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:kgmusic/core/widgets/kg_brand_mark.dart';
 
 class LaunchPlaceholder extends StatelessWidget {
   const LaunchPlaceholder({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: Alignment(-0.6, -0.7),
-          radius: 1.2,
-          colors: [
-            KgColors.of(context).surface,
-            KgColors.of(context).background,
-          ],
-        ),
-      ),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.graphic_eq_rounded,
-              size: 48,
-              color: KgColors.of(context).accent,
-            ),
-            SizedBox(height: 12),
-            Text(
-              'KGMusic',
-              style: TextStyle(
-                color: KgColors.of(context).textPrimary,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.4,
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: kgSystemUiOverlayFor(Theme.of(context).brightness),
+    child: Scaffold(
+      body: Center(
+        child: Semantics(
+          label: '正在启动 KGMusic',
+          child: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              KgBrandMark(size: 76),
+              SizedBox(height: KgSpacing.md),
+              ExcludeSemantics(
+                child: Text(
+                  'KGMusic',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
