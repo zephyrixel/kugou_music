@@ -1,277 +1,41 @@
-name: Release
+name: Diagnose Android public signing certificate
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
+    inputs:
+      diagnose_signer:
+        description: "Read only the SHA-256 fingerprint of the configured key's public certificate"
+        type: boolean
+        required: true
 
 permissions:
   contents: read
 
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  validation:
-    name: Validate existing release tag
-    if: github.event.deleted != true
+  fingerprint:
+    if: github.ref == 'refs/heads/release/android-signer-check' && inputs.diagnose_signer
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    outputs:
-      build_name: ${{ steps.version.outputs.build_name }}
-      build_number: ${{ steps.version.outputs.build_number }}
-      release_tag: ${{ steps.version.outputs.release_tag }}
-      target_commit: ${{ steps.version.outputs.target_commit }}
-      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Test release validation gates
-        run: python3 tool/test_release_workflow.py
-      - id: version
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(bash tool/release_version.sh "$GITHUB_REF_NAME" "$GITHUB_RUN_NUMBER")"
-          printf '%s\n' "$version" >> "$GITHUB_OUTPUT"
-          target="$(git rev-parse "$GITHUB_REF^{commit}")"
-          test "$target" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
-          main="$(git rev-parse refs/remotes/origin/main)"
-          if ! git merge-base --is-ancestor "$target" "$main"; then
-            trial_ref="refs/remotes/origin/release/tag-platform-assets"
-            if ! grep -qx 'prerelease=true' <<<"$version" ||
-               ! git merge-base --is-ancestor "$main" "$target" ||
-               ! git merge-base --is-ancestor "$target" "$trial_ref"; then
-              echo '::error::Stable tags must point to main. A trial RC may use the current main-based release branch.'
-              exit 1
-            fi
-          fi
-          printf 'target_commit=%s\n' "$target" >> "$GITHUB_OUTPUT"
-
-  checks:
-    needs: validation
-    uses: ./.github/workflows/checks.yml
-
-  prepare_release:
-    name: Prepare unpublished release
-    needs: [validation, checks]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    outputs:
-      release_id: ${{ steps.draft.outputs.release_id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.validation.outputs.target_commit }}
-          persist-credentials: false
-      - id: draft
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
-          TARGET_COMMIT: ${{ needs.validation.outputs.target_commit }}
-          PRERELEASE: ${{ needs.validation.outputs.prerelease }}
-        run: |
-          set -euo pipefail
-          RELEASE_ID="$(bash tool/release_draft.sh prepare)"
-          printf 'release_id=%s\n' "$RELEASE_ID" >> "$GITHUB_OUTPUT"
-
-  android:
-    name: Build signed Android ARM64 APK
-    needs: [validation, prepare_release]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: write
-    outputs:
-      sha256: ${{ steps.upload.outputs.sha256 }}
-    env:
-      RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
-      TARGET_COMMIT: ${{ needs.validation.outputs.target_commit }}
-      PRERELEASE: ${{ needs.validation.outputs.prerelease }}
-      BUILD_NAME: ${{ needs.validation.outputs.build_name }}
-      BUILD_NUMBER: ${{ needs.validation.outputs.build_number }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.validation.outputs.target_commit }}
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
-        with:
-          channel: stable
-          cache: true
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-          targets: aarch64-linux-android
-      - run: flutter pub get
-      - name: Download the last published ARM64 APK for upgrade verification
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          asset="$(gh api "repos/$GH_REPO/releases/latest" | jq -ce '
-            [.assets[] | select(.name | endswith("-android-arm64-v8a.apk"))] |
-            if length == 1 then .[0] else error("Latest public release has no unique ARM64 APK") end
-          ')"
-          url="$(jq -r .browser_download_url <<<"$asset")"
-          digest="$(jq -r .digest <<<"$asset")"
-          [[ "$url" == "https://github.com/$GH_REPO/releases/download/"* ]]
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          curl -fsSL --retry 3 --proto '=https' "$url" -o "$RUNNER_TEMP/previous-arm64.apk"
-          printf '%s  %s\n' "${digest#sha256:}" "$RUNNER_TEMP/previous-arm64.apk" | sha256sum --check
-      - name: Configure existing Android release signing
+      - name: Print public certificate SHA-256 only
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then
-              echo "::error::Missing existing release signing secret: $name"
-              exit 1
-            fi
-          done
-          keystore="$RUNNER_TEMP/kgmusic-upload.jks"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
-          test -s "$keystore"
-          keytool -list -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
-            -alias "$ANDROID_KEY_ALIAS" > /dev/null
-      - name: Build versioned signed ARM64 APK
-        shell: bash
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/kgmusic-upload.jks"
-          # Keep the historic split ARM64 APK versionCode convention for upgrades.
-          flutter build apk --release --no-pub --split-per-abi --target-platform android-arm64 \
-            --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
-          mkdir -p build/packages
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
-            "build/packages/KGMusic-$RELEASE_TAG-android-arm64-v8a.apk"
-      - name: Remove the temporary Android key
-        if: always()
-        shell: bash
-        run: rm -f "$RUNNER_TEMP/kgmusic-upload.jks"
-      - name: Verify Android ABI, signature, notices and upgrade path
-        shell: bash
-        run: |
-          set -euo pipefail
-          build_tools="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -n "$build_tools"
-          export APKSIGNER="$build_tools" AAPT2="${build_tools%/*}/aapt2"
-          bash tool/verify_release_apk.sh "build/packages/KGMusic-$RELEASE_TAG-android-arm64-v8a.apk" \
-            "$RUNNER_TEMP/previous-arm64.apk" "$BUILD_NAME"
-      - name: Upload Android APK directly to the draft
-        id: upload
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_ID: ${{ needs.prepare_release.outputs.release_id }}
-        run: |
-          set -euo pipefail
-          bash tool/release_draft.sh check
-          pkg="build/packages/KGMusic-$RELEASE_TAG-android-arm64-v8a.apk"
-          sha="$(sha256sum "$pkg" | cut -d ' ' -f1)"
-          gh release upload "$RELEASE_TAG" "$pkg" --clobber
-          printf 'sha256=%s\n' "$sha" >> "$GITHUB_OUTPUT"
-
-  windows:
-    name: Build Windows x64 portable ZIP
-    needs: [validation, prepare_release]
-    runs-on: windows-2025
-    timeout-minutes: 60
-    permissions:
-      contents: write
-    outputs:
-      sha256: ${{ steps.upload.outputs.sha256 }}
-    env:
-      RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
-      TARGET_COMMIT: ${{ needs.validation.outputs.target_commit }}
-      PRERELEASE: ${{ needs.validation.outputs.prerelease }}
-      BUILD_NAME: ${{ needs.validation.outputs.build_name }}
-      BUILD_NUMBER: ${{ needs.validation.outputs.build_number }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.validation.outputs.target_commit }}
-          persist-credentials: false
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
-        with:
-          channel: stable
-          cache: true
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-      - run: flutter pub get
-      - name: Build Windows x64 release
-        shell: pwsh
-        run: flutter build windows --release --no-pub --build-name "$env:BUILD_NAME" --build-number "$env:BUILD_NUMBER"
-      - name: Verify and package the portable Windows bundle
-        shell: pwsh
-        run: ./tool/package_windows.ps1 -ReleaseTag "$env:RELEASE_TAG"
-      - name: Upload the Windows ZIP directly to the draft
-        id: upload
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_ID: ${{ needs.prepare_release.outputs.release_id }}
-        run: |
-          set -euo pipefail
-          bash tool/release_draft.sh check
-          pkg="build/packages/KGMusic-$RELEASE_TAG-windows-x64.zip"
-          sha="$(sha256sum "$pkg" | cut -d ' ' -f1)"
-          gh release upload "$RELEASE_TAG" "$pkg" --clobber
-          printf 'sha256=%s\n' "$sha" >> "$GITHUB_OUTPUT"
-
-  finalize_release:
-    name: Publish the two verified assets
-    needs: [validation, prepare_release, android, windows]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.validation.outputs.target_commit }}
-          persist-credentials: false
-      - shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
-          TARGET_COMMIT: ${{ needs.validation.outputs.target_commit }}
-          PRERELEASE: ${{ needs.validation.outputs.prerelease }}
-          RELEASE_ID: ${{ needs.prepare_release.outputs.release_id }}
-          ANDROID_SHA256: ${{ needs.android.outputs.sha256 }}
-          WINDOWS_SHA256: ${{ needs.windows.outputs.sha256 }}
-        run: |
-          set -euo pipefail
-          bash tool/release_draft.sh complete
-          flags=(-F draft=false)
-          if [[ "$PRERELEASE" == true ]]; then flags+=(-f make_latest=false); fi
-          gh api --method PATCH "repos/$GH_REPO/releases/$RELEASE_ID" "${flags[@]}" \
-            --jq '{tag_name,draft,prerelease,html_url}'
+          key="$(mktemp "$RUNNER_TEMP/android-signing.XXXXXXXX")"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          fingerprint="$(keytool -exportcert -keystore "$key" -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            -alias "$ANDROID_KEY_ALIAS" | sha256sum | cut -d ' ' -f1)"
+          [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]]
+          printf 'Configured Android public signing certificate SHA-256: %s\n' "$fingerprint"
+          if [[ "$fingerprint" == eb90924abe30e5edd7cb230a1887f1dc463cc8b446aca5b909e3dbcffa6e9efd ]]; then
+            echo 'Historical v1.0.0 certificate match: yes'
+          else
+            echo 'Historical v1.0.0 certificate match: no'
+          fi
