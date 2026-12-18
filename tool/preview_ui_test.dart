@@ -11,6 +11,7 @@ import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
+import 'package:kgmusic/core/widgets/kg_form_group.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/kg_motion.dart';
 import 'package:kgmusic/features/auth/auth_controller.dart';
@@ -665,12 +666,13 @@ void main() {
           if (levelChoice.hitTestable().evaluate().isNotEmpty) {
             await tester.tap(levelChoice);
             await capture('logs-level-picker');
-            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
             if (find
                 .byKey(const ValueKey('glass-popup-bubble'))
                 .evaluate()
                 .isNotEmpty) {
               closeGlassMenu();
+            } else {
+              await tester.sendKeyEvent(LogicalKeyboardKey.escape);
             }
             await tester.pumpAndSettle();
           }
@@ -800,15 +802,19 @@ class _ComponentStates extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
-          const TextField(
-            decoration: InputDecoration(labelText: '歌单名称', hintText: '为歌单取个名字'),
-          ),
-          const SizedBox(height: 16),
-          const TextField(
-            decoration: InputDecoration(
-              labelText: '歌单名称',
-              errorText: '请输入歌单名称',
-            ),
+          KgFormGroup(
+            children: [
+              TextField(
+                decoration: kgFormInput(
+                  context,
+                  label: '歌单名称',
+                  hint: '为歌单取个名字',
+                ),
+              ),
+              TextField(
+                decoration: kgFormInput(context, label: '简介', error: '请输入歌单简介'),
+              ),
+            ],
           ),
           const SizedBox(height: 24),
           const Text('内容加载'),
