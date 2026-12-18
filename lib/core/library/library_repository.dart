@@ -45,6 +45,7 @@ class LibraryRepository {
   int _membershipVersion = 0;
   Future<void>? _running;
   int? _runningGeneration;
+  DateTime? _historyRetryAfter;
   Future<bool>? _favoriteIndexLoad;
   bool _disposed = false;
   bool _ready = false;
@@ -105,12 +106,23 @@ class LibraryRepository {
     _activeMutations = 0;
     _mutations.clear();
     _resyncRequested = false;
+    _historyRetryAfter = null;
     _userId = userId;
     _accountGeneration = _session?.generation;
+    _emit(const LibrarySyncStatus.idle());
     final state = await _store.syncState;
     if (!_isCurrent(generation, userId)) return;
     if (state != null && state.userId != userId) {
-      await _store.clearLibrary();
+      try {
+        await _store.clearLibrary(
+          checkCurrent: () {
+            if (!_isCurrent(generation, userId)) throw _catalogSuperseded;
+          },
+        );
+      } catch (error) {
+        if (identical(error, _catalogSuperseded)) return;
+        rethrow;
+      }
       if (!_isCurrent(generation, userId)) return;
     }
     final needBaseline =
@@ -123,11 +135,13 @@ class LibraryRepository {
     final cachedState = state!;
     _emit(
       LibrarySyncStatus(
-        phase: LibrarySyncPhase.idle,
+        phase: cachedState.lastError == null
+            ? LibrarySyncPhase.idle
+            : LibrarySyncPhase.failed,
         lastSyncedAt: cachedState.lastSyncedAt,
       ),
     );
-    if (_syncDue(cachedState.lastSyncedAt)) {
+    if (cachedState.lastError != null || _syncDue(cachedState.lastSyncedAt)) {
       unawaited(_sync(generation, userId, wipe: false).catchError((_) {}));
     } else {
       _scheduleFavoriteIndex();
@@ -135,15 +149,26 @@ class LibraryRepository {
   }
 
   Future<void> deactivate() async {
-    _generation += 1;
+    final generation = ++_generation;
     _userId = null;
     _ready = false;
     _resyncRequested = false;
     _trackLoader.cancelAll();
-    await _reporter?.deactivate();
     _favoriteIndexLoad = null;
-    await _store.clearLibrary();
-    if (!_disposed) _emit(const LibrarySyncStatus.idle());
+    await _reporter?.deactivate();
+    void checkCurrent() {
+      if (_disposed || _generation != generation) throw _catalogSuperseded;
+    }
+
+    try {
+      await _store.clearLibrary(checkCurrent: checkCurrent);
+    } catch (error) {
+      if (identical(error, _catalogSuperseded)) return;
+      rethrow;
+    }
+    if (!_disposed && _generation == generation) {
+      _emit(const LibrarySyncStatus.idle());
+    }
   }
 
   Future<void> syncNow() {
@@ -155,11 +180,15 @@ class LibraryRepository {
   Future<void> syncIfDue() async {
     final userId = _userId;
     final generation = _generation;
-    if (userId == null) return;
+    final retryAfter = _historyRetryAfter;
+    if (userId == null || (retryAfter != null && _now().isBefore(retryAfter))) {
+      return;
+    }
     final state = await _store.syncState;
     if (!_isCurrent(generation, userId)) return;
     if (state?.userId == userId &&
         state?.baselineComplete == true &&
+        state?.lastError == null &&
         !_syncDue(state?.lastSyncedAt)) {
       return;
     }
@@ -189,44 +218,51 @@ class LibraryRepository {
               isCurrent: () => _isCurrent(generation, userId),
             );
             if (!_isCurrent(generation, userId)) return;
-            final history = await _remote.fetchHistory();
-            if (!_isCurrent(generation, userId)) return;
-            final committed = await _store.database.transaction(() async {
-              if (!_isCurrent(generation, userId)) return false;
-              if (version != _membershipVersion || _activeMutations != 0) {
-                _resyncRequested = true;
-                return false;
-              }
-              if (wipe) await _store.clearLibrary();
-              final changed = await _store.replaceLibrary(
-                userId: userId,
-                playlists: playlists,
-                history: history,
+            List<HistoryEntry> history = const [];
+            String? historyError;
+            try {
+              history = await _remote.fetchHistory(
+                isCurrent: () => _isCurrent(generation, userId),
               );
-              if (!_isCurrent(generation, userId) ||
-                  version != _membershipVersion ||
-                  _activeMutations != 0) {
-                if (_isCurrent(generation, userId)) _resyncRequested = true;
-                throw _catalogSuperseded;
-              }
-              for (final localId in changed) {
-                _trackLoader.invalidatePlaylistPages(localId);
-              }
-              return true;
-            });
-            if (!committed) return;
+            } on MusicSdkException catch (error) {
+              if (!_isCurrent(generation, userId)) return;
+              historyError = error.message;
+              AppLog.warn('云播放历史未完成', target: 'library.sync', error: error);
+            }
+            final changed = await _store.replaceLibrary(
+              userId: userId,
+              playlists: playlists,
+              history: history,
+              historyError: historyError,
+              wipe: wipe,
+              checkCurrent: () {
+                if (!_isCurrent(generation, userId)) throw _catalogSuperseded;
+                if (version != _membershipVersion || _activeMutations != 0) {
+                  _resyncRequested = true;
+                  throw _catalogSuperseded;
+                }
+              },
+            );
+            if (!_isCurrent(generation, userId)) return;
+            for (final localId in changed) {
+              _trackLoader.invalidatePlaylistPages(localId);
+            }
             _ready = true;
-            if (!_isCurrent(generation, userId)) return;
-            await _store.setSyncResult(userId: userId);
-            if (!_isCurrent(generation, userId)) return;
+            _historyRetryAfter = historyError == null
+                ? null
+                : _now().add(syncCooldown);
             _emit(
               LibrarySyncStatus(
-                phase: LibrarySyncPhase.idle,
-                lastSyncedAt: _now(),
+                phase: historyError == null
+                    ? LibrarySyncPhase.idle
+                    : LibrarySyncPhase.failed,
+                lastSyncedAt: historyError == null
+                    ? _now()
+                    : _status.lastSyncedAt,
               ),
             );
             AppLog.info(
-              '音乐库同步完成 playlists=${playlists.length} history=${history.length}',
+              '音乐库目录已提交 playlists=${playlists.length} history=${history.length}',
               target: 'library.sync',
             );
             _scheduleFavoriteIndex();
@@ -234,7 +270,10 @@ class LibraryRepository {
             if (identical(error, _catalogSuperseded)) return;
             AppLog.warn('音乐库同步失败', target: 'library.sync', error: error);
             if (!_isCurrent(generation, userId)) return;
-            await _store.setSyncResult(userId: userId, error: error.toString());
+            await _store.recordSyncFailure(
+              userId: userId,
+              error: error.toString(),
+            );
             if (!_isCurrent(generation, userId)) return;
             _emit(
               LibrarySyncStatus(

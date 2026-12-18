@@ -32,6 +32,16 @@ class PagedListController<T> extends ChangeNotifier {
   bool _hasMore = true;
   bool _started = false;
   bool _disposed = false;
+  StreamIterator<PageSnapshot<T>>? _pageIterator;
+
+  void _cancelPage() {
+    final iterator = _pageIterator;
+    _pageIterator = null;
+    if (iterator != null) {
+      // Cancel ends a pending moveNext, including streams that never emit.
+      unawaited(iterator.cancel().catchError((Object _) {}));
+    }
+  }
 
   List<T> get items => _items;
   Object? get initialError => _initialError;
@@ -58,6 +68,7 @@ class PagedListController<T> extends ChangeNotifier {
   void clear() {
     if (_disposed) return;
     _generation += 1;
+    _cancelPage();
     _pages.clear();
     _items = const [];
     _total = null;
@@ -89,6 +100,7 @@ class PagedListController<T> extends ChangeNotifier {
     final generation = reset ? ++_generation : _generation;
     final requestedPage = reset ? 1 : _nextPage;
     if (reset) {
+      _cancelPage();
       if (!keepItems) _items = const [];
       _pages.clear();
       _total = null;
@@ -98,15 +110,19 @@ class PagedListController<T> extends ChangeNotifier {
     _initialError = _loadMoreError = null;
     _started = _loading = true;
     notifyListeners();
+    // A listener may synchronously replace or dispose this generation.
+    if (_disposed || generation != _generation) return;
     var received = false;
     var stalled = false;
+    StreamIterator<PageSnapshot<T>>? iterator;
     try {
-      await for (final page in fetchPage(
-        requestedPage,
-        pageSize,
-        forceRefresh,
-      )) {
+      iterator = StreamIterator(
+        fetchPage(requestedPage, pageSize, forceRefresh),
+      );
+      _pageIterator = iterator;
+      while (await iterator.moveNext()) {
         if (_disposed || generation != _generation) return;
+        final page = iterator.current;
         if (page.page != requestedPage || page.pageSize <= 0) {
           throw const FormatException('Invalid page response');
         }
@@ -155,6 +171,7 @@ class PagedListController<T> extends ChangeNotifier {
       // An unsuccessful refresh must retry that page, even after a cache emission.
       _nextPage = requestedPage;
     } finally {
+      if (iterator != null && identical(_pageIterator, iterator)) _cancelPage();
       if (!_disposed && generation == _generation) {
         _loading = false;
         notifyListeners();
@@ -179,6 +196,7 @@ class PagedListController<T> extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _generation += 1;
+    _cancelPage();
     super.dispose();
   }
 }

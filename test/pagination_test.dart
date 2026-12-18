@@ -76,6 +76,35 @@ void main() {
     },
   );
 
+  test(
+    'reset and dispose cancel silent streams and finish both loads',
+    () async {
+      final feeds = <StreamController<PageSnapshot<String>>>[];
+      var cancellations = 0;
+      final pager = PagedListController<String>(
+        itemId: (item) => item,
+        fetchPage: (_, _, _) {
+          final stream = StreamController<PageSnapshot<String>>(
+            onCancel: () {
+              cancellations++;
+            },
+          );
+          feeds.add(stream);
+          return stream.stream;
+        },
+      );
+      final old = pager.reset();
+      final next = pager.reset();
+      expect(cancellations, 1);
+      pager.dispose();
+      expect(cancellations, 2);
+      await Future.wait([old, next]).timeout(const Duration(seconds: 1));
+      for (final feed in feeds) {
+        await feed.close();
+      }
+    },
+  );
+
   test('duplicate remote pages stop pagination', () async {
     final controller = PagedListController<String>(
       pageSize: 1,

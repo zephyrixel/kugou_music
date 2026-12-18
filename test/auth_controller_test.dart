@@ -188,7 +188,9 @@ class _Remote implements LibraryRemote {
   }
 
   @override
-  Future<List<HistoryEntry>> fetchHistory() async => const [];
+  Future<List<HistoryEntry>> fetchHistory({
+    required bool Function() isCurrent,
+  }) async => const [];
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

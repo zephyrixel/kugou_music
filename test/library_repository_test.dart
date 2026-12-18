@@ -662,6 +662,69 @@ void main() {
     },
   );
 
+  test(
+    'directory commits but missing history cursor preserves freshness and local history',
+    () async {
+      sdk.playlists = const [_favoritePlaylist];
+      sdk.historyItems = [_historyEntry(42, DateTime.utc(2026, 8, 1))];
+      await library.activate(99);
+      final lastSync = library.status.lastSyncedAt;
+      final storedLastSync = (await store.syncState)!.lastSyncedAt;
+      now = now.add(const Duration(minutes: 6));
+      sdk.historyPages[null] = HistoryPage(
+        items: [_historyEntry(43, DateTime.utc(2026, 8, 2))],
+        hasMore: true,
+      );
+      await library.syncNow();
+      expect(library.ready, isTrue);
+      expect(library.status.failed, isTrue);
+      expect(library.status.lastSyncedAt, lastSync);
+      final state = (await store.syncState)!;
+      expect(state.baselineComplete, isTrue);
+      expect(state.lastSyncedAt, storedLastSync);
+      expect(state.lastError, isNotNull);
+      expect((await store.watchHistory().first).map((e) => e.song.mixSongId), [
+        42,
+      ]);
+
+      sdk.historyPages[null] = HistoryPage(
+        items: [_historyEntry(43, DateTime.utc(2026, 8, 2))],
+        hasMore: false,
+      );
+      await library.syncNow();
+      expect(library.status.failed, isFalse);
+      expect(library.status.lastSyncedAt, now);
+      expect((await store.syncState)!.lastError, isNull);
+      expect((await store.watchHistory().first).map((e) => e.song.mixSongId), [
+        43,
+        42,
+      ]);
+    },
+  );
+
+  test(
+    'first catalog baseline does not claim freshness on repeated history cursor',
+    () async {
+      sdk.playlists = const [_favoritePlaylist];
+      sdk.historyPages[null] = const HistoryPage(
+        items: [],
+        hasMore: true,
+        cursor: 'same',
+      );
+      sdk.historyPages['same'] = const HistoryPage(
+        items: [],
+        hasMore: true,
+        cursor: 'same',
+      );
+
+      await library.activate(99);
+      expect(library.ready, isTrue);
+      expect(library.status.failed, isTrue);
+      expect((await store.syncState)!.lastSyncedAt, isNull);
+      expect((await store.watchPlaylists().first), isNotEmpty);
+    },
+  );
+
   test('history walk keeps newest entries', () async {
     sdk.playlists = const [_favoritePlaylist];
     sdk.historyPages[null] = HistoryPage(

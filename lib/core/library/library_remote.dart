@@ -64,12 +64,16 @@ class LibraryRemote {
   }) => _sdk.playlistTracks(playlist, page: page, pageSize: pageSize);
 
   /// Cloud history is oldest→newest. Walk every cursor with bounded storage.
-  Future<List<HistoryEntry>> fetchHistory() async {
+  Future<List<HistoryEntry>> fetchHistory({
+    required bool Function() isCurrent,
+  }) async {
     final entries = <String, HistoryEntry>{};
     String? cursor;
     final cursors = <String>{};
-    while (true) {
+    for (var page = 0; page < _maxScanPages; page++) {
+      if (!isCurrent()) throw const StaleSessionException();
       final response = await _sdk.cloudHistory(cursor: cursor);
+      if (!isCurrent()) throw const StaleSessionException();
       for (final item in response.items) {
         final current = entries[item.song.id];
         if (current == null || item.playedAt.isAfter(current.playedAt)) {
@@ -88,17 +92,15 @@ class LibraryRemote {
           );
       }
       final next = response.cursor;
-      if (!response.hasMore ||
-          next == null ||
-          next.isEmpty ||
-          !cursors.add(next)) {
-        break;
+      if (!response.hasMore) {
+        final result = entries.values.toList()
+          ..sort((a, b) => b.playedAt.compareTo(a.playedAt));
+        return result.take(historyLimit).toList(growable: false);
       }
+      if (next == null || next.isEmpty || !cursors.add(next)) break;
       cursor = next;
     }
-    final result = entries.values.toList()
-      ..sort((a, b) => b.playedAt.compareTo(a.playedAt));
-    return result.take(historyLimit).toList(growable: false);
+    throw const MusicSdkException('云播放历史分页未完成，已保留本地记录');
   }
 
   Future<PlaylistMutation> createPlaylist(

@@ -205,19 +205,31 @@ class LibraryStore {
     return row != null;
   }
 
-  Future<void> clearLibrary() => database.transaction(() async {
+  Future<void> clearLibrary({void Function()? checkCurrent}) =>
+      database.transaction(() async {
+        checkCurrent?.call();
+        await _clearLibrary();
+        checkCurrent?.call();
+      });
+
+  Future<void> _clearLibrary() async {
     await database.delete(database.storedPlaylistTracks).go();
     await database.delete(database.storedPlaylists).go();
     await database.delete(database.storedSongs).go();
     await database.delete(database.librarySyncStates).go();
-  });
+  }
 
   /// Merge cloud metadata and history without discarding cached track pages.
   Future<Set<String>> replaceLibrary({
     required int userId,
     required List<Playlist> playlists,
     required List<HistoryEntry> history,
+    String? historyError,
+    bool wipe = false,
+    void Function()? checkCurrent,
   }) => database.transaction(() async {
+    checkCurrent?.call();
+    if (wipe) await _clearLibrary();
     final previous = {
       for (final row in await database.select(database.storedPlaylists).get())
         row.localId: row,
@@ -285,25 +297,24 @@ class LibraryStore {
             singletonId: const Value(1),
             userId: userId,
             baselineComplete: const Value(true),
-            lastSyncedAt: Value(database.now()),
-            lastError: const Value(null),
+            lastSyncedAt: historyError == null
+                ? Value(database.now())
+                : const Value.absent(),
+            lastError: Value(historyError),
           ),
         );
+    checkCurrent?.call();
     return changed;
   });
 
-  Future<void> setSyncResult({required int userId, String? error}) =>
+  Future<void> recordSyncFailure({
+    required int userId,
+    required String error,
+  }) =>
       (database.update(database.librarySyncStates)..where(
             (row) => row.singletonId.equals(1) & row.userId.equals(userId),
           ))
-          .write(
-            LibrarySyncStatesCompanion(
-              lastSyncedAt: error == null
-                  ? Value(database.now())
-                  : const Value.absent(),
-              lastError: Value(error),
-            ),
-          );
+          .write(LibrarySyncStatesCompanion(lastError: Value(error)));
 
   /// Replace one remote page while preserving cached pages outside its range.
   Future<void> replacePlaylistTrackPage(
