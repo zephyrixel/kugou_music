@@ -194,6 +194,35 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('failed file removal only retries cleanup, never downloading', (
+    tester,
+  ) async {
+    final manager = _DownloadUiPort();
+    final harness = await _app(tester, manager);
+    manager.fixture = (
+      jobs: [
+        _job(
+          harness.handler.songs.first,
+          DownloadState.removing,
+          failure: DownloadProblem.storage,
+        ),
+      ],
+      groups: [],
+    );
+    harness.router.go('/library/downloads?tab=queue');
+    await tester.pumpAndSettle();
+    final retry = find.text('重试移除');
+    expect(find.textContaining('移除未完成'), findsOneWidget);
+    expect(find.text('重试下载'), findsNothing);
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(manager.removed, [1]);
+    expect(manager.resumed, isEmpty);
+    expect(manager.queued, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('alternative quality is explicit, never edits a shared job', (
     tester,
   ) async {

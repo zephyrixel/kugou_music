@@ -157,7 +157,7 @@ class DownloadStore {
     return rows.map((row) => r.map(row.data)).toList();
   }
 
-  Future<bool> hasMembership(int owner, int id) async {
+  Future<bool> _hasMembership(int owner, int id) async {
     final result = await db
         .customSelect(
           'SELECT 1 FROM download_members m JOIN download_groups g'
@@ -251,52 +251,116 @@ class DownloadStore {
     return rows.map((row) => row.read<int>('download_id')).toList();
   }
 
-  /// Separates a playback-leased tombstone from the insert uniqueness key.
-  /// A new request always receives a new id and file rather than attaching
-  /// its membership to a row that the old lease will eventually purge.
-  Future<int> markRemoving(int owner, int id, {required bool unfinishedOnly}) =>
-      db.transaction(() async {
-        final row = await job(owner, id);
-        if (row == null ||
-            row.status == DownloadState.removing ||
-            (unfinishedOnly &&
-                (row.status == DownloadState.ready ||
-                    await hasMembership(owner, id)))) {
-          return 0;
-        }
-        return updateJob(
+  Future<bool> claim(int owner, int id) => db.transaction(() async {
+    if (!await activeMembership(owner, id)) return false;
+    return await _returnOrClaim(
           owner,
           id,
-          AudioDownloadsCompanion(
-            state: Value(DownloadState.removing.name),
-            resourceVersion: Value('removing:$id'),
-          ),
-        );
+          DownloadState.queued,
+          DownloadState.transferring,
+        ) !=
+        0;
+  });
+
+  Future<int> returnClaim(int owner, int id) => _returnOrClaim(
+    owner,
+    id,
+    DownloadState.transferring,
+    DownloadState.queued,
+  );
+
+  Future<bool> returnInactiveClaim(int owner, int id) =>
+      db.transaction(() async {
+        if (await activeMembership(owner, id)) return false;
+        return await returnClaim(owner, id) != 0;
       });
 
-  Future<bool> removeMember(
+  Future<int> _returnOrClaim(
     int owner,
-    int group,
     int id,
-  ) => db.transaction(() async {
-    final owned =
-        await (db.select(db.downloadGroups)
-              ..where((row) => row.owner.equals(owner) & row.id.equals(group)))
-            .getSingleOrNull();
-    if (owned == null) return false;
-    final changed =
-        await (db.delete(db.downloadMembers)..where(
-              (row) => row.groupId.equals(group) & row.downloadId.equals(id),
-            ))
-            .go();
-    if (changed == 0) return false;
-    if ((await groupJobs(owner, group)).isEmpty) {
-      await (db.delete(
-        db.downloadGroups,
-      )..where((row) => row.owner.equals(owner) & row.id.equals(group))).go();
-    }
+    DownloadState from,
+    DownloadState to,
+  ) => updateJob(
+    owner,
+    id,
+    AudioDownloadsCompanion(state: Value(to.name)),
+    only: {from},
+  );
+
+  /// A tombstone keeps its file id but no longer reserves the resource key.
+  Future<bool> markRemoving(int owner, int id) => db.transaction(() async {
+    final row = await job(owner, id);
+    if (row == null) return false;
+    if (row.status != DownloadState.removing) await _tombstone(owner, id);
     return true;
   });
+
+  Future<void> _tombstone(int owner, int id) => updateJob(
+    owner,
+    id,
+    AudioDownloadsCompanion(
+      state: Value(DownloadState.removing.name),
+      resourceVersion: Value('removing:$id'),
+      problem: const Value(null),
+    ),
+  );
+
+  // Repair the previous two-step detach and cleanup implementations. An
+  // unreferenced ready file is intentionally kept for offline playback.
+  Future<void> repairOrphanedJobs(int owner) => db.customUpdate(
+    'UPDATE audio_downloads SET state = ?,'
+    " resource_version = 'removing:' || id, problem = NULL"
+    ' WHERE owner = ? AND state <> ? AND ('
+    " resource_version = 'removing:' || id OR (state <> ? AND NOT EXISTS ("
+    ' SELECT 1 FROM download_members m JOIN download_groups g'
+    ' ON m.group_id = g.id WHERE m.download_id = audio_downloads.id'
+    ' AND g.owner = audio_downloads.owner)))',
+    variables: [
+      Variable(DownloadState.removing.name),
+      Variable(owner),
+      Variable(DownloadState.removing.name),
+      Variable(DownloadState.ready.name),
+    ],
+    updates: {db.audioDownloads},
+  );
+
+  Future<void> _tombstoneIfOrphaned(int owner, int id) async {
+    final row = await job(owner, id);
+    if (row == null ||
+        row.status == DownloadState.ready ||
+        row.status == DownloadState.removing ||
+        await _hasMembership(owner, id)) {
+      return;
+    }
+    await _tombstone(owner, id);
+  }
+
+  Future<bool> detachMember(int owner, int group, int id) =>
+      db.transaction(() async {
+        if (!await _ownsGroup(owner, group)) return false;
+        final changed =
+            await (db.delete(db.downloadMembers)..where(
+                  (row) =>
+                      row.groupId.equals(group) & row.downloadId.equals(id),
+                ))
+                .go();
+        if (changed == 0) return false;
+        if ((await groupJobs(owner, group)).isEmpty) {
+          await _deleteGroup(owner, group);
+        }
+        await _tombstoneIfOrphaned(owner, id);
+        return true;
+      });
+
+  Future<bool> _ownsGroup(int owner, int group) async =>
+      await (db.select(db.downloadGroups)
+            ..where((row) => row.owner.equals(owner) & row.id.equals(group)))
+          .getSingleOrNull() !=
+      null;
+
+  Future<int> _deleteGroup(int owner, int group) => (db.delete(
+    db.downloadGroups,
+  )..where((row) => row.owner.equals(owner) & row.id.equals(group))).go();
 
   /// Coalesces jobs only after the individual's request has resolved to the
   /// exact same known song hash and actual quality. The existing file keeps
@@ -322,25 +386,21 @@ class DownloadStore {
         await (db.delete(
           db.downloadMembers,
         )..where((row) => row.downloadId.equals(from))).go();
-        await markRemoving(owner, from, unfinishedOnly: true);
+        await _tombstone(owner, from);
         return true;
       });
 
-  Future<List<int>> removeGroup(int owner, int group) =>
+  Future<List<int>> detachGroup(int owner, int group) =>
       db.transaction(() async {
+        if (!await _ownsGroup(owner, group)) return <int>[];
         final candidates = await groupJobs(owner, group);
-        final found =
-            await (db.select(db.downloadGroups)..where(
-                  (row) => row.owner.equals(owner) & row.id.equals(group),
-                ))
-                .getSingleOrNull();
-        if (found == null) return <int>[];
         await (db.delete(
           db.downloadMembers,
         )..where((row) => row.groupId.equals(group))).go();
-        await (db.delete(
-          db.downloadGroups,
-        )..where((row) => row.owner.equals(owner) & row.id.equals(group))).go();
+        await _deleteGroup(owner, group);
+        for (final id in candidates) {
+          await _tombstoneIfOrphaned(owner, id);
+        }
         return candidates;
       });
 

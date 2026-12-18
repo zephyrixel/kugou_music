@@ -391,7 +391,8 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     final alternatives = status == DownloadState.failed
         ? downloadQualityAlternatives(row)
         : const <AudioQuality>[];
-    final feedback = status == DownloadState.failed
+    final feedback =
+        status == DownloadState.failed || status == DownloadState.removing
         ? downloadFailureFeedback(
             row,
             alternatives: alternatives,
@@ -414,7 +415,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       DownloadState.publishing => '正在验证文件',
       DownloadState.ready => '已完成',
       DownloadState.failed => feedback!.reason,
-      DownloadState.removing => '正在移除',
+      DownloadState.removing => feedback?.reason ?? '正在移除',
     };
     return ListTile(
       key: ValueKey('download-job-${row.id}'),
@@ -500,6 +501,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   ) {
     final label = switch (action) {
       DownloadRecovery.retry => '重试下载',
+      DownloadRecovery.retryCleanup => '重试移除',
       DownloadRecovery.anotherQuality => '另选音质',
       DownloadRecovery.openQueue => '查看下载任务',
     };
@@ -532,7 +534,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     setState(() => _recovering.add(row.id));
     final generation = manager.session.generation;
     try {
-      if (action == DownloadRecovery.retry) {
+      if (action == DownloadRecovery.retryCleanup) {
+        await manager.remove(row.id);
+      } else if (action == DownloadRecovery.retry) {
         await manager.resume(row.id);
         if (mounted && manager.session.isCurrent(generation)) {
           showAppMessage(context, '已提交重试，不会更改音质');
@@ -566,7 +570,12 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       }
     } catch (_) {
       if (mounted && manager.session.isCurrent(generation)) {
-        showAppError(context, '未能提交下载重试，请稍后再试');
+        showAppError(
+          context,
+          action == DownloadRecovery.retryCleanup
+              ? '未能移除文件，请稍后再试'
+              : '未能提交下载重试，请稍后再试',
+        );
       }
     } finally {
       if (mounted) setState(() => _recovering.remove(row.id));

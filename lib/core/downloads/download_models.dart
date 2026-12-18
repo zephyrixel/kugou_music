@@ -23,11 +23,16 @@ enum DownloadProblem {
   unsupportedFormat('不支持或无法辨认的音频格式'),
   invalidResponse('文件校验失败'),
   network('网络异常，请重试'),
+  internal('下载任务暂时无法处理，请重试'),
   storage('无法写入，请检查存储空间'),
   missing('下载文件已丢失，请重试');
 
   const DownloadProblem(this.label);
   final String label;
+
+  // The old catalog treated any unknown string as an error. Keep an unknown
+  // problem as a generic failure on disk; callers still get its typed reason.
+  String? get persistedCode => this == internal ? null : name;
 }
 
 class DownloadFailure implements Exception {

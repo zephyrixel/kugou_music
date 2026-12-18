@@ -7,6 +7,7 @@ import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/downloads/download_store.dart';
 import 'package:kgmusic/core/downloads/download_transfer.dart';
+import 'package:kgmusic/core/logging/app_log.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 import 'package:path/path.dart' as p;
@@ -74,12 +75,7 @@ class DownloadManager {
     final owner = _scope?.owner;
     if (!allowed && owner != null) {
       for (final task in _active.entries.toList()) {
-        final changed = await store.updateJob(
-          owner,
-          task.key,
-          AudioDownloadsCompanion(state: Value(DownloadState.queued.name)),
-          only: {DownloadState.transferring},
-        );
+        final changed = await store.returnClaim(owner, task.key);
         if (changed != 0) task.value.control.cancel();
       }
     }
@@ -125,6 +121,10 @@ class DownloadManager {
     try {
       await _recover(scope);
     } on TransferCancelled {
+      if (_current(scope)) rethrow;
+      return;
+    } catch (error, stack) {
+      _logFailure('recovery', error, stack);
       if (_current(scope)) rethrow;
       return;
     }
@@ -209,49 +209,58 @@ class DownloadManager {
 
   Future<void> cancelGroup(int group) async {
     final owner = _requireScope().owner;
-    final affected = await store.removeGroup(owner, group);
-    for (final id in affected) {
-      await _remove(owner, id, unfinishedOnly: true);
-      await _stopIfUnclaimed(owner, id);
-    }
-    _schedule();
+    await _finishDetaching(owner, await store.detachGroup(owner, group));
   }
 
   Future<void> removeFromGroup(int group, int id) async {
     final owner = _requireScope().owner;
-    if (!await store.removeMember(owner, group, id)) return;
-    await _remove(owner, id, unfinishedOnly: true);
-    await _stopIfUnclaimed(owner, id);
-    _schedule();
+    if (await store.detachMember(owner, group, id)) {
+      await _finishDetaching(owner, [id]);
+    }
+  }
+
+  Future<void> _finishDetaching(int owner, Iterable<int> ids) async {
+    DownloadFailure? cleanupFailure;
+    try {
+      for (final id in ids) {
+        if ((await store.job(owner, id))?.status != DownloadState.removing) {
+          await _stopIfUnclaimed(owner, id);
+          continue;
+        }
+        try {
+          await _finishRemoving(owner, id);
+        } on DownloadFailure catch (error) {
+          cleanupFailure ??= error;
+        }
+      }
+      if (cleanupFailure != null) throw cleanupFailure;
+    } finally {
+      _schedule();
+    }
   }
 
   Future<void> _stopIfUnclaimed(int owner, int id) async {
-    final changed = await store.db.transaction(() async {
-      if (await store.activeMembership(owner, id)) return 0;
-      return store.updateJob(
-        owner,
-        id,
-        AudioDownloadsCompanion(state: Value(DownloadState.queued.name)),
-        only: {DownloadState.transferring},
-      );
-    });
-    if (changed != 0) _active[id]?.control.cancel();
+    if (await store.returnInactiveClaim(owner, id)) {
+      _active[id]?.control.cancel();
+    }
   }
 
-  Future<void> remove(int id) => _remove(_requireScope().owner, id);
+  /// Removing a tombstone retries cleanup, never the transfer.
+  Future<void> remove(int id) async {
+    final owner = _requireScope().owner;
+    if (!await store.markRemoving(owner, id)) return;
+    try {
+      await _finishRemoving(owner, id);
+    } finally {
+      _schedule();
+    }
+  }
 
-  Future<void> _remove(int owner, int id, {bool unfinishedOnly = false}) async {
-    final changed = await store.markRemoving(
-      owner,
-      id,
-      unfinishedOnly: unfinishedOnly,
-    );
-    if (changed == 0) return;
+  Future<void> _finishRemoving(int owner, int id) async {
     final active = _active[id];
     active?.control.cancel();
     await active?.done;
     if ((_leases[id] ?? 0) == 0) await _purge(owner, id);
-    _schedule();
   }
 
   Future<void> _queue(int owner, int id, {bool failedOnly = false}) =>
@@ -275,31 +284,48 @@ class DownloadManager {
   Future<void> _purgeFiles(int owner, int id) async {
     final job = await store.job(owner, id);
     if (job == null || job.status != DownloadState.removing) return;
-    final part = await _part(job);
-    if (await part.exists()) await part.delete();
-    final file = await _file(job);
-    if (file != null && await file.exists()) await file.delete();
-    await store.delete(owner, id);
+    try {
+      final part = await _part(job);
+      if (await part.exists()) await part.delete();
+      final file = await _file(job);
+      if (file != null && await file.exists()) await file.delete();
+      await store.delete(owner, id);
+    } catch (error, stack) {
+      _logFailure('cleanup', error, stack, jobId: id);
+      final problem = error is FileSystemException
+          ? DownloadProblem.storage
+          : DownloadProblem.internal;
+      await store.updateJob(
+        owner,
+        id,
+        AudioDownloadsCompanion(problem: Value(problem.persistedCode)),
+        only: {DownloadState.removing},
+      );
+      throw DownloadFailure(problem);
+    }
   }
 
   Future<void> _recover(_Scope scope) async {
     // A previous session can still be releasing a file or closing a socket.
     await Future.wait(_active.values.map((task) => task.done).toList());
+    if (!_current(scope)) return;
+    await store.repairOrphanedJobs(scope.owner);
     for (final job in await store.jobs(scope.owner)) {
       if (!_current(scope)) return;
       try {
         switch (job.status) {
           case DownloadState.transferring:
-            await store.updateJob(
-              scope.owner,
-              job.id,
-              AudioDownloadsCompanion(state: Value(DownloadState.queued.name)),
-              only: {DownloadState.transferring},
-            );
+            await store.returnClaim(scope.owner, job.id);
           case DownloadState.publishing:
             await _recoverPublication(job, scope);
           case DownloadState.removing:
-            if ((_leases[job.id] ?? 0) == 0) await _purge(scope.owner, job.id);
+            if ((_leases[job.id] ?? 0) != 0) break;
+            try {
+              await _purge(scope.owner, job.id);
+            } on DownloadFailure {
+              // Keep the tombstone and its recorded cleanup error; other
+              // jobs still recover and the user can retry removal.
+            }
           case DownloadState.queued:
           case DownloadState.paused:
           case DownloadState.ready:
@@ -330,7 +356,10 @@ class DownloadManager {
       await _fail(job, DownloadProblem.missing, only: {job.status});
       return;
     }
-    final info = await DownloadTransfer.inspect(candidate);
+    final info = await DownloadTransfer.inspect(
+      candidate,
+      check: () => _requireCurrent(scope),
+    );
     if (info.digest != job.digest ||
         info.size != job.totalBytes ||
         info.extension != job.extensionName) {
@@ -346,9 +375,9 @@ class DownloadManager {
     _rerun = true;
     if (_dispatchTask != null || _ready == null || _closed) return;
     final task = _dispatch()
-        .catchError((Object _) {
+        .catchError((Object error, StackTrace stack) {
           _rerun = false;
-          // Keep persisted jobs recoverable if the database disappears at shutdown.
+          _logFailure('dispatch', error, stack);
         })
         .whenComplete(() {
           _dispatchTask = null;
@@ -379,34 +408,22 @@ class DownloadManager {
           break;
         }
         if (_active.containsKey(job.id)) continue;
-        final changed = await store.updateJob(
-          scope.owner,
-          job.id,
-          AudioDownloadsCompanion(
-            state: Value(DownloadState.transferring.name),
-          ),
-          only: {DownloadState.queued},
-        );
-        if (changed == 0 || !_current(scope)) continue;
-        if (!_networkAllowed ||
-            !await store.activeMembership(scope.owner, job.id)) {
-          await store.updateJob(
-            scope.owner,
-            job.id,
-            AudioDownloadsCompanion(state: Value(DownloadState.queued.name)),
-            only: {DownloadState.transferring},
-          );
-          continue;
-        }
-        if (!_current(scope) ||
-            (await store.job(scope.owner, job.id))?.status !=
-                DownloadState.transferring) {
+        if (!await store.claim(scope.owner, job.id)) continue;
+        final state = (await store.job(scope.owner, job.id))?.status;
+        if (state != DownloadState.transferring) continue;
+        // No await between the final policy check and registration. A
+        // policy change either stops this claim or can see it in _active.
+        if (!_current(scope) || !_networkAllowed) {
+          await store.returnClaim(scope.owner, job.id);
           continue;
         }
         final control = DownloadControl();
-        final done = _run(job, scope, control)
-            .catchError((Object _) {
-              // State persistence is retried during the next session recovery.
+        // Register before executing transfer work. Store commands are
+        // serialized in SQLite; a cancellation posted while claiming
+        // can then find this control before its resolver is touched.
+        final done = Future<void>.microtask(() => _run(job, scope, control))
+            .catchError((Object error, StackTrace stack) {
+              _logFailure('persist task', error, stack, jobId: job.id);
             })
             .whenComplete(() {
               _active.remove(job.id);
@@ -431,6 +448,7 @@ class DownloadManager {
     }
 
     try {
+      check();
       final part = await _part(job);
       for (var attempt = 0; ; attempt++) {
         check();
@@ -552,11 +570,22 @@ class DownloadManager {
       if (_current(scope)) {
         await _fail(job, DownloadProblem.storage, only: {stage});
       }
-    } catch (_) {
+    } catch (error, stack) {
+      _logFailure(stage.name, error, stack, jobId: job.id);
       if (_current(scope)) {
-        await _fail(job, DownloadProblem.network, only: {stage});
+        await _fail(job, DownloadProblem.internal, only: {stage});
       }
     }
+  }
+
+  void _logFailure(String stage, Object error, StackTrace stack, {int? jobId}) {
+    // Exception messages from the transfer/DB may include the signed
+    // resource URL or a persisted song snapshot. Log the type only.
+    AppLog.warn(
+      '下载失败 stage=$stage job=${jobId ?? '-'} type=${error.runtimeType}',
+      target: 'downloads',
+      stackTrace: stack,
+    );
   }
 
   Future<Completer<void>> _claimCopy(
@@ -624,7 +653,7 @@ class DownloadManager {
     job.id,
     AudioDownloadsCompanion(
       state: Value(DownloadState.failed.name),
-      problem: Value(failure.name),
+      problem: Value(failure.persistedCode),
     ),
     only: only,
   );
@@ -731,7 +760,16 @@ class DownloadManager {
         if (count == 0) {
           _leases.remove(row.id);
           if (!_closed) {
-            unawaited(_purge(row.owner, row.id).catchError((Object _) {}));
+            unawaited(
+              _purge(row.owner, row.id).catchError((
+                Object error,
+                StackTrace stack,
+              ) {
+                if (error is! DownloadFailure) {
+                  _logFailure('lease cleanup', error, stack, jobId: row.id);
+                }
+              }),
+            );
           }
         } else {
           _leases[row.id] = count;

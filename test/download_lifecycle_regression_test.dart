@@ -34,13 +34,15 @@ void main() {
   late _Sdk sdk;
   Completer<Directory>? directoryGate;
   Completer<void>? directoryEntered;
+  bool directoryUnavailable = false;
 
   setUp(() async {
     directoryGate = null;
     directoryEntered = null;
+    directoryUnavailable = false;
     dir = await Directory.systemTemp.createTemp('kg-lifecycle-');
     db = AppDatabase.forTesting(NativeDatabase.memory());
-    store = DownloadStore(db);
+    store = _ClaimGateStore(db);
     session = AccountSession()..update(_account(1));
     sdk = _Sdk();
     manager = DownloadManager(
@@ -48,6 +50,7 @@ void main() {
       sdk: sdk,
       session: session,
       directory: () async {
+        if (directoryUnavailable) throw const FileSystemException('fixture');
         final gate = directoryGate;
         if (gate == null) return dir;
         final entered = directoryEntered;
@@ -62,6 +65,8 @@ void main() {
     if (directoryGate case final gate? when !gate.isCompleted) {
       gate.complete(dir);
     }
+    final claimGate = (store as _ClaimGateStore).releaseClaim;
+    if (claimGate != null && !claimGate.isCompleted) claimGate.complete();
     await manager.dispose();
     await session.dispose();
     await db.close();
@@ -190,6 +195,149 @@ void main() {
     expect(await store.job(1, id), isNull);
   });
 
+  test('detach commits tombstones before recovery touches any file', () async {
+    final (row, file) = await seed(1, DownloadState.transferring, _wav());
+    final (ready, readyFile) = await seed(2, DownloadState.ready, _wav());
+    final group = (await store.view(1)).groups.single.group.id;
+    final readyGroup = (await store.view(2)).groups.single.group.id;
+
+    expect(await store.detachGroup(1, group), [row.id]);
+    expect(await store.detachGroup(2, readyGroup), [ready.id]);
+    expect((await store.job(1, row.id))?.status, DownloadState.removing);
+    expect((await store.job(2, ready.id))?.status, DownloadState.ready);
+    expect(await file.exists(), isTrue);
+
+    // Start the manager after the database commit, as after an interrupted
+    // cancel. A different account's detached ready file remains available.
+    await manager.syncSession();
+    expect(await store.job(1, row.id), isNull);
+    expect(await file.exists(), isFalse);
+    session.update(_account(2));
+    await manager.syncSession();
+    expect(await readyFile.exists(), isTrue);
+    expect((await store.job(2, ready.id))?.status, DownloadState.ready);
+  });
+
+  test('a tombstone write failure rolls back the group detach', () async {
+    final (row, file) = await seed(1, DownloadState.queued, _wav());
+    final group = (await store.view(1)).groups.single.group.id;
+    await db.customStatement(
+      "CREATE TRIGGER fixture_reject_removing BEFORE UPDATE OF state ON"
+      " audio_downloads WHEN NEW.state = 'removing' BEGIN"
+      " SELECT RAISE(ABORT, 'fixture'); END",
+    );
+    await expectLater(store.detachGroup(1, group), throwsException);
+    expect(await store.groupJobs(1, group), [row.id]);
+    expect((await store.job(1, row.id))?.status, DownloadState.queued);
+    expect(await file.exists(), isTrue);
+  });
+
+  test(
+    'a catalog recovery fault remains retryable in the same account',
+    () async {
+      final gated = store as _ClaimGateStore;
+      final (row, _) = await seed(1, DownloadState.transferring, _wav());
+      await manager.setNetworkAllowed(false);
+      gated.recoveryFailure = StateError('fixture');
+      await expectLater(manager.syncSession(), throwsStateError);
+      expect((await store.job(1, row.id))?.status, DownloadState.transferring);
+      gated.recoveryFailure = null;
+      await manager.syncSession();
+      expect((await store.job(1, row.id))?.status, DownloadState.queued);
+    },
+  );
+
+  test('recovery removes legacy unfinished jobs without a group', () async {
+    final (row, file) = await seed(1, DownloadState.transferring, _wav());
+    await db.delete(db.downloadMembers).go(); // Old detach crash snapshot.
+    await db.delete(db.downloadGroups).go();
+    await manager.syncSession();
+    expect(await store.job(1, row.id), isNull);
+    expect(await file.exists(), isFalse);
+    expect(sdk.calls, 0);
+  });
+
+  test(
+    'cleanup failure remains a tombstone until explicit remove retry',
+    () async {
+      final (row, file) = await seed(1, DownloadState.failed, _wav());
+      // Prior startup turned a tombstone into a retryable download.
+      await store.updateJob(
+        1,
+        row.id,
+        AudioDownloadsCompanion(resourceVersion: Value('removing:${row.id}')),
+      );
+      directoryUnavailable = true;
+      await manager.syncSession();
+      final failedCleanup = await store.job(1, row.id);
+      expect(failedCleanup?.status, DownloadState.removing);
+      expect(failedCleanup?.failure, DownloadProblem.storage);
+      await manager.resume(row.id);
+      expect((await store.job(1, row.id))?.status, DownloadState.removing);
+      expect(sdk.calls, 0);
+      expect(await file.exists(), isTrue);
+
+      directoryUnavailable = false;
+      await manager.remove(row.id);
+      expect(await store.job(1, row.id), isNull);
+      expect(await file.exists(), isFalse);
+    },
+  );
+
+  test(
+    'Wi-Fi loss between claim and registration never starts resolver',
+    () async {
+      final gated = store as _ClaimGateStore;
+      final (row, _) = await seed(1, DownloadState.queued, _wav());
+      final claimEntered = gated.claimEntered = Completer<void>();
+      final releaseClaim = gated.releaseClaim = Completer<void>();
+      await manager.syncSession();
+      await claimEntered.future.timeout(const Duration(seconds: 5));
+      expect((await store.job(1, row.id))?.status, DownloadState.transferring);
+
+      await manager.setNetworkAllowed(false);
+      releaseClaim.complete();
+      await store
+          .watch(1)
+          .firstWhere((view) => view.jobs.single.status == DownloadState.queued)
+          .timeout(const Duration(seconds: 5));
+      expect(sdk.calls, 0);
+
+      final server = await serveAudio();
+      server.listen(_serve);
+      await manager.setNetworkAllowed(true);
+      await store
+          .watch(1)
+          .firstWhere((view) => view.jobs.single.status == DownloadState.ready)
+          .timeout(const Duration(seconds: 5));
+      expect(sdk.calls, 1);
+    },
+  );
+
+  test('an unexpected resolver failure is not labeled as network', () async {
+    final server = await serveAudio();
+    server.listen(_serve);
+    sdk.failure = StateError('fixture');
+    await manager.enqueue(
+      '内部异常',
+      [_song],
+      quality: _standard,
+      allowLower: false,
+    );
+    final failed = await store
+        .watch(1)
+        .firstWhere((view) => view.jobs.single.status == DownloadState.failed)
+        .timeout(const Duration(seconds: 5));
+    expect(failed.jobs.single.problem, isNull); // Older builds can read it.
+
+    sdk.failure = null;
+    await manager.resume(failed.jobs.single.id);
+    await store
+        .watch(1)
+        .firstWhere((view) => view.jobs.single.status == DownloadState.ready)
+        .timeout(const Duration(seconds: 5));
+  });
+
   test(
     'equivalent standard preferences and authorized fallback share one copy',
     () async {
@@ -245,9 +393,35 @@ void main() {
   );
 }
 
+class _ClaimGateStore extends DownloadStore {
+  _ClaimGateStore(super.db);
+
+  Completer<void>? claimEntered;
+  Completer<void>? releaseClaim;
+  Object? recoveryFailure;
+
+  @override
+  Future<void> repairOrphanedJobs(int owner) async {
+    if (recoveryFailure case final error?) throw error;
+    await super.repairOrphanedJobs(owner);
+  }
+
+  @override
+  Future<bool> claim(int owner, int id) async {
+    final claimed = await super.claim(owner, id);
+    if (claimEntered case final gate? when claimed) {
+      claimEntered = null;
+      gate.complete();
+      await releaseClaim?.future;
+    }
+    return claimed;
+  }
+}
+
 class _Sdk implements PlayerSdk {
   Uri? uri;
   int calls = 0;
+  Object? failure;
 
   @override
   Future<PlaybackResolution> resolve(
@@ -256,6 +430,7 @@ class _Sdk implements PlayerSdk {
     bool freePreview = false,
   }) async {
     calls++;
+    if (failure case final error?) throw error;
     return PlayableResolution(url: uri!.toString(), quality: _standard);
   }
 

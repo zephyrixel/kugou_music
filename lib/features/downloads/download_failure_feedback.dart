@@ -2,7 +2,7 @@ import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/models/playback.dart';
 
-enum DownloadRecovery { retry, anotherQuality, openQueue }
+enum DownloadRecovery { retry, retryCleanup, anotherQuality, openQueue }
 
 typedef DownloadFailureFeedback = ({
   String reason,
@@ -16,7 +16,19 @@ DownloadFailureFeedback downloadFailureFeedback(
   required bool inBatch,
   required bool batchPaused,
 }) {
+  if (job.status == DownloadState.removing) {
+    return (
+      reason: job.failure != null ? '移除未完成' : '等待清理',
+      advice: '可再次尝试清理本机文件，不会重新下载。文件正在播放时会保留到播放结束。',
+      recovery: DownloadRecovery.retryCleanup,
+    );
+  }
   final result = switch (job.failure) {
+    DownloadProblem.internal => (
+      reason: '下载任务暂时无法处理',
+      advice: '可重试此任务。如果仍失败，请稍后再试。',
+      recovery: DownloadRecovery.retry,
+    ),
     DownloadProblem.network => (
       reason: '网络异常',
       advice: '检查网络连接后重试。可用的下载进度会保留。',
