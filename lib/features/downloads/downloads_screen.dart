@@ -11,12 +11,14 @@ import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/core/widgets/app_dialogs.dart';
+import 'package:kgmusic/core/widgets/audio_quality_picker.dart';
 import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/play_song.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
+import 'package:kgmusic/features/downloads/download_failure_feedback.dart';
 import 'package:kgmusic/features/downloads/download_selection.dart';
 
 enum _Section { files, queue }
@@ -34,6 +36,7 @@ class DownloadsScreen extends ConsumerStatefulWidget {
 class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   late var _section = widget.showQueue ? _Section.queue : _Section.files;
   final _selected = <int>{};
+  final _recovering = <int>{};
   bool _selecting = false;
   int? _group;
 
@@ -385,6 +388,17 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   }) {
     final song = row.song;
     final status = row.status;
+    final alternatives = status == DownloadState.failed
+        ? downloadQualityAlternatives(row)
+        : const <AudioQuality>[];
+    final feedback = status == DownloadState.failed
+        ? downloadFailureFeedback(
+            row,
+            alternatives: alternatives,
+            inBatch: group != null,
+            batchPaused: group?.paused ?? false,
+          )
+        : null;
     final total = row.totalBytes;
     final ratio = total == null || total <= 0
         ? null
@@ -399,7 +413,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       DownloadState.paused => '已暂停',
       DownloadState.publishing => '正在验证文件',
       DownloadState.ready => '已完成',
-      DownloadState.failed => row.failure?.label ?? '下载失败',
+      DownloadState.failed => feedback!.reason,
       DownloadState.removing => '正在移除',
     };
     return ListTile(
@@ -408,8 +422,15 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       title: Text(song.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Text('${row.quality?.label ?? row.preferred.label} · $progress'),
+          if (feedback case final value?) ...[
+            const SizedBox(height: 2),
+            Text(value.advice),
+            if (value.recovery case final action?)
+              _recoveryButton(manager, row, song.title, action, alternatives),
+          ],
           if (status == DownloadState.transferring && group?.paused != true)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -432,7 +453,11 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                 if (group == null && status == DownloadState.paused)
                   const KgGlassMenuItem(value: _Action.resume, label: '继续'),
                 if (group == null && status == DownloadState.failed)
-                  const KgGlassMenuItem(value: _Action.retry, label: '重试'),
+                  KgGlassMenuItem(
+                    value: _Action.retry,
+                    label: '重试',
+                    enabled: !_recovering.contains(row.id),
+                  ),
                 if (group == null && status == DownloadState.queued)
                   const KgGlassMenuItem(
                     value: _Action.prioritize,
@@ -445,19 +470,107 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                   destructive: true,
                 ),
               ],
-              onSelected: (action) => _perform(
-                () => switch (action) {
-                  _Action.pause => manager.pause(row.id),
-                  _Action.resume || _Action.retry => manager.resume(row.id),
-                  _Action.prioritize => manager.prioritize(row.id),
-                  _Action.remove =>
-                    group == null
-                        ? manager.remove(row.id)
-                        : manager.removeFromGroup(group.id, row.id),
-                },
-              ),
+              onSelected: (action) {
+                if (action == _Action.retry) {
+                  _recoverTask(manager, row, DownloadRecovery.retry, const []);
+                  return;
+                }
+                _perform(
+                  () => switch (action) {
+                    _Action.pause => manager.pause(row.id),
+                    _Action.resume || _Action.retry => manager.resume(row.id),
+                    _Action.prioritize => manager.prioritize(row.id),
+                    _Action.remove =>
+                      group == null
+                          ? manager.remove(row.id)
+                          : manager.removeFromGroup(group.id, row.id),
+                  },
+                );
+              },
             ),
     );
+  }
+
+  Widget _recoveryButton(
+    DownloadManager manager,
+    AudioDownload row,
+    String songTitle,
+    DownloadRecovery action,
+    List<AudioQuality> alternatives,
+  ) {
+    final label = switch (action) {
+      DownloadRecovery.retry => '重试下载',
+      DownloadRecovery.anotherQuality => '另选音质',
+      DownloadRecovery.openQueue => '查看下载任务',
+    };
+    return TextButton(
+      key: ValueKey('download-recovery-${row.id}'),
+      onPressed: _recovering.contains(row.id)
+          ? null
+          : () => _recoverTask(manager, row, action, alternatives),
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+      ),
+      child: Text(
+        label,
+        semanticsLabel: '$label：$songTitle，${row.preferred.label}音质',
+      ),
+    );
+  }
+
+  Future<void> _recoverTask(
+    DownloadManager manager,
+    AudioDownload row,
+    DownloadRecovery action,
+    List<AudioQuality> alternatives,
+  ) async {
+    if (action == DownloadRecovery.openQueue) {
+      setState(() => _group = null);
+      return;
+    }
+    if (_recovering.contains(row.id)) return;
+    setState(() => _recovering.add(row.id));
+    final generation = manager.session.generation;
+    try {
+      if (action == DownloadRecovery.retry) {
+        await manager.resume(row.id);
+        if (mounted && manager.session.isCurrent(generation)) {
+          showAppMessage(context, '已提交重试，不会更改音质');
+        }
+      } else {
+        final quality = await showQualityPicker(
+          context,
+          selected: null,
+          choices: alternatives,
+          title: '另选下载音质',
+        );
+        if (quality == null ||
+            !mounted ||
+            !manager.session.isCurrent(generation)) {
+          return;
+        }
+        // Different quality is a new request, not an edit to a shared task.
+        await manager.enqueue(
+          row.song.title,
+          [row.song],
+          quality: quality,
+          allowLower: false,
+        );
+        if (mounted && manager.session.isCurrent(generation)) {
+          showAppMessage(context, '已提交${quality.label}下载请求，原任务保留');
+        }
+      }
+    } on DownloadFailure catch (failure) {
+      if (mounted && manager.session.isCurrent(generation)) {
+        showAppError(context, failure.problem.label);
+      }
+    } catch (_) {
+      if (mounted && manager.session.isCurrent(generation)) {
+        showAppError(context, '未能提交下载重试，请稍后再试');
+      }
+    } finally {
+      if (mounted) setState(() => _recovering.remove(row.id));
+    }
   }
 
   Widget _songArtwork(Song song) => SongArtwork(

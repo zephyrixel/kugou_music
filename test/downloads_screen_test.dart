@@ -32,6 +32,8 @@ class _DownloadUiPort extends Fake implements DownloadManager {
   AudioDownload? queued;
   final removed = <int>[];
   final scoped = <(int, int)>[];
+  final resumed = <int>[];
+  Completer<void>? completingRetry;
 
   @override
   bool get networkAllowed => true;
@@ -53,10 +55,11 @@ class _DownloadUiPort extends Fake implements DownloadManager {
     queued = _job(
       song,
       DownloadState.queued,
+      id: fixture.jobs.length + 1,
       quality: quality,
       allowLower: allowLower,
     );
-    fixture = (jobs: [queued!], groups: []);
+    fixture = (jobs: [...fixture.jobs, queued!], groups: fixture.groups);
     _updates.add(fixture);
     return 1;
   }
@@ -74,6 +77,12 @@ class _DownloadUiPort extends Fake implements DownloadManager {
   Future<void> removeFromGroup(int group, int id) async =>
       scoped.add((group, id));
 
+  @override
+  Future<void> resume(int id) async {
+    resumed.add(id);
+    await completingRetry?.future;
+  }
+
   Future<void> close() async {
     await session.dispose();
     await _updates.close();
@@ -85,8 +94,10 @@ AudioDownload _job(
   DownloadState state, {
   AudioQuality quality = AudioQuality.standard,
   bool allowLower = false,
+  int id = 1,
+  DownloadProblem? failure,
 }) => AudioDownload(
-  id: 1,
+  id: id,
   owner: 1,
   songId: song.id,
   songData: jsonEncode(SongCodec.encode(song)),
@@ -95,6 +106,7 @@ AudioDownload _job(
   allowLower: allowLower,
   resourceVersion: downloadVersion(song, quality, allowLower),
   state: state.name,
+  problem: failure?.name,
   receivedBytes: state == DownloadState.ready ? 4 * 1024 * 1024 : 0,
   totalBytes: state == DownloadState.ready ? 4 * 1024 * 1024 : null,
   priority: 0,
@@ -125,6 +137,172 @@ Future<void> _openPlayerMenu(WidgetTester tester, UiAppHarness harness) async {
 }
 
 void main() {
+  testWidgets('failed download row offers one reachable retry with guidance', (
+    tester,
+  ) async {
+    final manager = _DownloadUiPort()..completingRetry = Completer<void>();
+    final harness = await _app(
+      tester,
+      manager,
+      size: const Size(320, 568),
+      scale: 2,
+    );
+    final song = harness.handler.songs.first;
+    const other = Song(
+      id: 'other-failure',
+      title: '另一首',
+      hashes: AudioHashes(standard: 'hash-2'),
+    );
+    manager.fixture = (
+      jobs: [
+        _job(song, DownloadState.failed, failure: DownloadProblem.network),
+        _job(
+          other,
+          DownloadState.failed,
+          id: 2,
+          failure: DownloadProblem.storage,
+        ),
+      ],
+      groups: [],
+    );
+    harness.router.go('/library/downloads?tab=queue');
+    await tester.pumpAndSettle();
+    final retry = find.byKey(const ValueKey('download-recovery-1'));
+    expect(find.textContaining('检查网络连接'), findsOneWidget);
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    expect(retry.hitTestable(), findsOneWidget);
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pump();
+      expect(find.bySemanticsLabel('重试下载：${song.title}，标准音质'), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
+    expect(tester.getSize(retry).shortestSide, greaterThanOrEqualTo(48));
+    await tester.tap(retry);
+    await tester.pump();
+    expect(tester.widget<TextButton>(retry).onPressed, isNull);
+    expect(manager.resumed, [1]);
+    expect(manager.queued, isNull);
+    manager.completingRetry!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('已提交重试，不会更改音质'), findsOneWidget);
+    expect(find.textContaining('释放存储空间'), findsOneWidget);
+    expect(manager.removed, isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('alternative quality is explicit, never edits a shared job', (
+    tester,
+  ) async {
+    final manager = _DownloadUiPort();
+    final harness = await _app(tester, manager);
+    const song = Song(
+      id: 'recovery',
+      title: '重试音质夹具',
+      artist: '测试',
+      hashes: AudioHashes(standard: 'standard', high: 'same', flac: 'same'),
+    );
+    final row = _job(
+      song,
+      DownloadState.failed,
+      quality: AudioQuality.flac,
+      failure: DownloadProblem.qualityUnavailable,
+    );
+    final unavailable = _job(
+      harness.handler.songs.first,
+      DownloadState.failed,
+      id: 2,
+      failure: DownloadProblem.unavailable,
+    );
+    final group = DownloadGroup(
+      id: 7,
+      owner: 1,
+      title: '保留的批次',
+      paused: true,
+      createdAt: DateTime(2026),
+    );
+    manager.fixture = (
+      jobs: [row, unavailable],
+      groups: [
+        (group: group, jobs: [row]),
+      ],
+    );
+    harness.router.go('/library/downloads?tab=queue');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('试听不支持下载'), findsOneWidget);
+    expect(find.byKey(const ValueKey('download-recovery-2')), findsNothing);
+    final choose = find.byKey(const ValueKey('download-recovery-1'));
+    await tester.tap(choose.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('另选下载音质'), findsOneWidget);
+    final alternative = find.byType(KgChoiceRow);
+    expect(tester.widget<KgChoiceRow>(alternative).label, '标准');
+    await tester.tap(find.text('取消').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.pump();
+    expect(manager.queued, isNull);
+
+    expect(tester.widget<TextButton>(choose).onPressed, isNotNull);
+    await tester.tap(choose.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('另选下载音质'), findsOneWidget);
+    await tester.tap(find.text('标准').hitTestable());
+    await tester.pumpAndSettle();
+    expect(manager.queued?.preferred, AudioQuality.standard);
+    expect(manager.queued?.allowLower, isFalse);
+    expect(manager.fixture.groups.single.jobs.single.id, row.id);
+    expect(manager.fixture.groups.single.group.paused, isTrue);
+    expect(
+      manager.fixture.jobs.first.failure,
+      DownloadProblem.qualityUnavailable,
+    );
+    expect(manager.removed, isEmpty);
+    expect(manager.resumed, isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('paused failed batch returns to task recovery without retrying', (
+    tester,
+  ) async {
+    final manager = _DownloadUiPort();
+    final harness = await _app(tester, manager);
+    final row = _job(
+      harness.handler.songs.first,
+      DownloadState.failed,
+      failure: DownloadProblem.missing,
+    );
+    final group = DownloadGroup(
+      id: 9,
+      owner: 1,
+      title: '暂停批次失败',
+      paused: true,
+      createdAt: DateTime(2026),
+    );
+    manager.fixture = (
+      jobs: [row],
+      groups: [
+        (group: group, jobs: [row]),
+      ],
+    );
+    harness.router.go('/library/downloads?tab=queue');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('暂停批次失败').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('此批已暂停。前往下载任务'), findsOneWidget);
+    expect(find.text('重试下载'), findsNothing);
+    await tester.tap(find.text('查看下载任务').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('重试下载').hitTestable(), findsOneWidget);
+    expect(manager.fixture.groups.single.group.paused, isTrue);
+    expect(manager.resumed, isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('routed quality pickers preserve choices on cancellation', (
     tester,
   ) async {

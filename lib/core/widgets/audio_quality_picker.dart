@@ -9,9 +9,11 @@ import 'package:kgmusic/core/widgets/kg_overlays.dart';
 /// quality, whether this changes a default or only a pending download batch.
 Future<AudioQuality?> showQualityPicker(
   BuildContext context, {
-  required AudioQuality selected,
+  required AudioQuality? selected,
   String title = '默认播放音质',
+  List<AudioQuality> choices = AudioQuality.values,
 }) async {
+  if (choices.isEmpty) return null;
   final origin = ModalRoute.of(context);
   final focused = FocusManager.instance.primaryFocus;
   final focusContext = focused?.context;
@@ -27,7 +29,11 @@ Future<AudioQuality?> showQualityPicker(
     isScrollControlled: true,
     builder: (sheetContext) {
       sheet ??= ModalRoute.of(sheetContext);
-      return _AudioQualitySheet(title: title, selected: selected);
+      return _AudioQualitySheet(
+        title: title,
+        selected: selected,
+        choices: choices,
+      );
     },
   );
   await sheet?.completed;
@@ -42,10 +48,15 @@ Future<AudioQuality?> showQualityPicker(
 }
 
 class _AudioQualitySheet extends StatelessWidget {
-  const _AudioQualitySheet({required this.title, required this.selected});
+  const _AudioQualitySheet({
+    required this.title,
+    required this.selected,
+    required this.choices,
+  });
 
   final String title;
-  final AudioQuality selected;
+  final AudioQuality? selected;
+  final List<AudioQuality> choices;
 
   static const _shape = RoundedSuperellipseBorder(
     borderRadius: BorderRadius.all(Radius.circular(26)),
@@ -87,7 +98,7 @@ class _AudioQualitySheet extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Column(
                     children: [
-                      for (final quality in AudioQuality.values)
+                      for (final quality in choices)
                         _option(context, quality, style, colors),
                     ],
                   ),
@@ -127,7 +138,9 @@ class _AudioQualitySheet extends StatelessWidget {
             color: isSelected ? colors.selected : Colors.transparent,
           ),
           child: InkWell(
-            autofocus: isSelected,
+            autofocus:
+                isSelected ||
+                (!choices.contains(selected) && quality == choices.first),
             excludeFromSemantics: true,
             customBorder: _shape,
             onTap: () => _close(context, quality),
