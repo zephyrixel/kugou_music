@@ -130,6 +130,14 @@ class ReleaseGates(unittest.TestCase):
                 package.writestr(f"assets/flutter_assets/{notice}", b"fixture")
         return self.run_gate("verify_release_apk.sh", apk, self.temp / "old.apk", "1.0.1")
 
+    def test_certificate_only_gate_uses_pinned_public_fingerprint(self):
+        self.env["APKSIGNER"] = str(self.script(
+            "apksigner", f'echo "Signer #1 certificate SHA-256 digest: {CERT}"'))
+        pin = self.run_gate("verify_release_apk.sh", "--trusted-certificate")
+        self.assertEqual(pin.stdout.strip(), CERT)
+        result = self.run_gate("verify_release_apk.sh", "--certificate", self.temp / "old.apk")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_android_signature_abi_and_upgrade_code(self):
         result = self.android()
         self.assertEqual(result.returncode, 0, result.stderr)

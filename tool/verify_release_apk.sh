@@ -1,18 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-apk="${1:?new APK}"; previous="${2:?previous signed ARM64 APK}"; version="${3:?expected versionName}"
-: "${APKSIGNER:?missing APKSIGNER}" "${AAPT2:?missing AAPT2}"
 # Public certificate fingerprint, independently verified from the v1.0.0 APKs.
 trusted='eb90924abe30e5edd7cb230a1887f1dc463cc8b446aca5b909e3dbcffa6e9efd'
-for file in "$previous" "$apk"; do
-  sig="$("$APKSIGNER" verify --print-certs "$file")"
+if [[ "${1:-}" == --trusted-certificate ]]; then printf '%s\n' "$trusted"; exit; fi
+
+verify_certificate() {
+  : "${APKSIGNER:?missing APKSIGNER}"
+  local file="$1" sig observed
+  sig="$("$APKSIGNER" verify --print-certs "$file")" || return 1
   observed="$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}' <<<"$sig")"
   if [[ "$observed" != "$trusted" ]]; then
-    echo 'APK signer differs from the existing public Android release certificate.' >&2
-    exit 1
+    echo "Wrong or unreadable signing certificate for ${file##*/}; the expected signer is $trusted." >&2
+    if [[ "$observed" =~ ^[0-9a-f]{64}$ ]]; then
+      echo "Observed public certificate SHA-256: $observed" >&2
+    fi
+    return 1
   fi
-done
+}
+if [[ "${1:-}" == --certificate ]]; then verify_certificate "${2:?APK}"; exit; fi
+
+apk="${1:?new APK}"; previous="${2:?previous signed ARM64 APK}"; version="${3:?expected versionName}"
+: "${AAPT2:?missing AAPT2}"
+verify_certificate "$previous"
+verify_certificate "$apk"
 
 metadata() {
   "$AAPT2" dump badging "$1" |

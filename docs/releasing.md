@@ -41,8 +41,9 @@ Windows MSIX、Linux bundle 和其他 Android ABI 仍可用本地开发文档的
 
 发布只使用仓库已有四项 GitHub Actions secrets：`ANDROID_KEYSTORE_BASE64`、
 `ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。
-临时 keystore 只存在于签名 runner 并在构建结束后清理；缺失或证书不匹配会停止发布，
-不会回退到 debug key。不要把签名密钥或密码提交到源码、日志或 Release。
+临时 keystore 只存在于签名 runner；先核对其公开证书，再用 Android SDK apksigner 对
+对齐后的最终 APK 显式签名，并清理临时 keystore。缺失或证书不匹配会停止发布，不会回退到
+调试密钥。不要把签名密钥或密码提交到源码、日志或 Release。
 
 发布后检查两份下载的 SHA-256，至少用真机安装/升级 Android，并在 Windows x64 上完整
 解压后启动。构建成功和通过归档校验不代表完成物理设备运行验收。

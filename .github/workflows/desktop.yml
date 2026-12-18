@@ -133,7 +133,22 @@ jobs:
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           curl -fsSL --retry 3 --proto '=https' "$url" -o "$RUNNER_TEMP/previous-arm64.apk"
           printf '%s  %s\n' "${digest#sha256:}" "$RUNNER_TEMP/previous-arm64.apk" | sha256sum --check
-      - name: Configure existing Android release signing
+      - name: Select build tools that verify the historical signer
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r apksigner; do
+            tools="${apksigner%/*}"
+            if [[ -x "$tools/aapt2" && -x "$tools/zipalign" ]] &&
+               APKSIGNER="$apksigner" bash tool/verify_release_apk.sh --certificate "$RUNNER_TEMP/previous-arm64.apk"; then
+              printf 'APK_BUILD_TOOLS=%s\n' "$tools" >> "$GITHUB_ENV"
+              printf 'Selected Android build tools %s using the historical signer.\n' "${tools##*/}"
+              exit 0
+            fi
+          done < <(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -Vr)
+          echo '::error::No installed Android build tools could verify the published APK.'
+          exit 1
+      - name: Configure and verify the existing Android release signing key
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -152,9 +167,19 @@ jobs:
           keystore="$RUNNER_TEMP/kgmusic-upload.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           test -s "$keystore"
-          keytool -list -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
-            -alias "$ANDROID_KEY_ALIAS" > /dev/null
-      - name: Build versioned signed ARM64 APK
+          fingerprint="$(keytool -exportcert -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            -alias "$ANDROID_KEY_ALIAS" | sha256sum | cut -d ' ' -f1)"
+          if [[ "$fingerprint" != "$(bash tool/verify_release_apk.sh --trusted-certificate)" ]]; then
+            echo "::error::Configured Android public certificate does not match the existing release: $fingerprint"
+            exit 1
+          fi
+      - name: Build versioned unsigned ARM64 APK
+        shell: bash
+        run: |
+          # Keep the historic split ARM64 APK versionCode convention for upgrades.
+          flutter build apk --release --no-pub --split-per-abi --target-platform android-arm64 \
+            --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+      - name: Align and explicitly sign the final ARM64 APK
         shell: bash
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -162,13 +187,19 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/kgmusic-upload.jks"
-          # Keep the historic split ARM64 APK versionCode convention for upgrades.
-          flutter build apk --release --no-pub --split-per-abi --target-platform android-arm64 \
-            --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
+          shopt -s nullglob
+          packages=(build/app/outputs/flutter-apk/app-arm64-v8a-release*.apk)
+          if [[ "${#packages[@]}" -ne 1 ]]; then
+            echo '::error::Expected exactly one unsigned ARM64 release APK.'
+            exit 1
+          fi
+          aligned="$RUNNER_TEMP/kgmusic-arm64-aligned.apk"
+          "$APK_BUILD_TOOLS/zipalign" -f -P 16 4 "${packages[0]}" "$aligned"
           mkdir -p build/packages
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
-            "build/packages/KGMusic-$RELEASE_TAG-android-arm64-v8a.apk"
+          "$APK_BUILD_TOOLS/apksigner" sign --ks "$RUNNER_TEMP/kgmusic-upload.jks" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "build/packages/KGMusic-$RELEASE_TAG-android-arm64-v8a.apk" "$aligned"
       - name: Remove the temporary Android key
         if: always()
         shell: bash
@@ -177,9 +208,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          build_tools="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -n "$build_tools"
-          export APKSIGNER="$build_tools" AAPT2="${build_tools%/*}/aapt2"
+          export APKSIGNER="$APK_BUILD_TOOLS/apksigner" AAPT2="$APK_BUILD_TOOLS/aapt2"
           bash tool/verify_release_apk.sh "build/packages/KGMusic-$RELEASE_TAG-android-arm64-v8a.apk" \
             "$RUNNER_TEMP/previous-arm64.apk" "$BUILD_NAME"
       - name: Upload Android APK directly to the draft
