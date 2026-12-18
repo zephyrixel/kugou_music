@@ -22,12 +22,13 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   double _travel = 0;
 
-  void _goBranch(int index) {
+  void _goBranch(int index, {bool fromDock = false}) {
     final chrome = PlaybackInsets.maybeOf(context);
     if (chrome != null &&
         chrome.keyboardVisible &&
         chrome.keyboardChromeVisibility != null) {
-      return;
+      if (fromDock) return;
+      FocusManager.instance.primaryFocus?.unfocus();
     }
     chrome?.onMinimizeNavigation?.call(false);
     _travel = 0;
@@ -89,7 +90,8 @@ class _AppShellState extends State<AppShell> {
                   selectedIndex: widget.navigationShell.currentIndex,
                   density: insets?.navigationDensity ?? 0,
                   onExpand: () => insets?.onMinimizeNavigation?.call(false),
-                  onDestinationSelected: _goBranch,
+                  onDestinationSelected: (index) =>
+                      _goBranch(index, fromDock: true),
                 ),
               ),
       );

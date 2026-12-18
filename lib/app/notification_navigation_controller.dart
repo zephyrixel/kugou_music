@@ -5,8 +5,8 @@ import 'package:kgmusic/app/player_navigation.dart';
 /// Turns notification clicks into an idempotent navigation action.
 ///
 /// Notification click events can arrive more than once while Android resumes
-/// the activity. Navigation is deferred until the router is ready, while the
-/// pending flag coalesces clicks before the first route update is committed.
+/// the activity. Wait until the frame can safely submit a route. After that
+/// the router owns deduplication until the request commits or is redirected.
 class NotificationNavigationController {
   NotificationNavigationController({
     required this.router,
@@ -21,38 +21,35 @@ class NotificationNavigationController {
   final bool Function() hasMediaItem;
   final bool Function() isMounted;
 
-  bool _navigationPending = false;
+  bool _dispatchQueued = false;
   bool _disposed = false;
 
   void openNotificationTarget() {
-    if (_disposed || _navigationPending) return;
-    _navigationPending = true;
+    if (_disposed || _dispatchQueued) return;
+    _dispatchQueued = true;
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) {
+      _dispatchQueued = false;
+      if (_disposed || !isMounted()) return;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_disposed || !isMounted()) {
-        _navigationPending = false;
-        return;
-      }
-
-      try {
-        if (hasMediaItem()) {
-          openPlayer(router);
-        } else if (!_isAt(homePath)) {
-          router.go(homePath);
-        }
-      } finally {
-        // Keep the gate closed until the router has committed this update.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!_disposed) _navigationPending = false;
-        });
+      if (hasMediaItem()) {
+        // Also used by the dock; checks the pending request and committed top.
+        openPlayer(router);
+      } else if (!_isAtOrGoingHome()) {
+        router.go(homePath);
       }
     });
+    // Post-frame callbacks alone do not start an idle frame.
+    binding.ensureVisualUpdate();
   }
 
-  bool _isAt(String path) {
-    final configuration = router.routerDelegate.currentConfiguration;
-    return configuration.isNotEmpty &&
-        router.routerDelegate.state.matchedLocation == path;
+  bool _isAtOrGoingHome() {
+    final delegate = router.routerDelegate;
+    final request = router.routeInformationProvider.value;
+    return (delegate.currentConfiguration.isNotEmpty &&
+            delegate.state.matchedLocation == homePath) ||
+        (request.state is RouteInformationState &&
+            request.uri.path == homePath);
   }
 
   void dispose() {

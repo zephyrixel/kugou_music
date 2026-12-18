@@ -60,6 +60,7 @@ class UiAppHarness {
     Stream<List<HistoryEntry>>? history,
     DownloadManager? downloads,
     Widget Function(BuildContext, Widget)? builder,
+    Widget? rootWidget,
   }) => ProviderScope(
     overrides: [
       audioHandlerProvider.overrideWithValue(handler),
@@ -120,27 +121,29 @@ class UiAppHarness {
       ),
       userVipProvider.overrideWith((ref) => Stream.value(const UserVip())),
     ],
-    child: MaterialApp.router(
-      debugShowCheckedModeBanner: false,
-      theme: theme ?? buildKgTheme(),
-      routerConfig: router,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          disableAnimations: reduceMotion,
-          textScaler: TextScaler.linear(textScale),
-        ),
-        child: Consumer(
-          builder: (context, ref, _) => KgGlassSettings(
-            solid: ref.watch(
-              appSettingsControllerProvider.select(
-                (controller) => controller.settings.reduceTransparency,
+    child:
+        rootWidget ??
+        MaterialApp.router(
+          debugShowCheckedModeBanner: false,
+          theme: theme ?? buildKgTheme(),
+          routerConfig: router,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: reduceMotion,
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: Consumer(
+              builder: (context, ref, _) => KgGlassSettings(
+                solid: ref.watch(
+                  appSettingsControllerProvider.select(
+                    (controller) => controller.settings.reduceTransparency,
+                  ),
+                ),
+                child: builder?.call(context, child!) ?? child!,
               ),
             ),
-            child: builder?.call(context, child!) ?? child!,
           ),
         ),
-      ),
-    ),
   );
 
   Future<void> dispose() async {

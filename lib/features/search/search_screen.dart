@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_text_editing.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
@@ -315,6 +316,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             final progress = _searchKeyboardSession
                 ? PlaybackInsets.searchKeyboardProgress(context, inset)
                 : 0.0;
+            final songs = _kind == SearchKind.songs;
             return PopScope(
               canPop: !_focusNode.hasFocus,
               onPopInvokedWithResult: (didPop, _) {
@@ -334,6 +336,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
                 editor: search,
                 tabs: tabs,
+                compactTabs: IconButton(
+                  tooltip: songs ? '歌曲搜索，切换到歌单搜索' : '歌单搜索，切换到歌曲搜索',
+                  onPressed: () => _selectKind(
+                    songs ? SearchKind.playlists : SearchKind.songs,
+                  ),
+                  icon: Icon(
+                    songs
+                        ? CupertinoIcons.music_note
+                        : CupertinoIcons.music_note_list,
+                  ),
+                ),
                 progressBar: loading
                     ? const KgLinearProgress(minHeight: 2, label: '正在搜索')
                     : const SizedBox.shrink(),

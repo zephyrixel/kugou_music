@@ -9,9 +9,10 @@ import 'package:kgmusic/core/design_system/kg_tokens.dart';
 final _activeNotices = Expando<_Notice>('app notice');
 
 class _Notice {
-  const _Notice(this.message, this.isError);
+  _Notice(this.message, this.isError, {required this.routeScoped});
   final String message;
   final bool isError;
+  bool routeScoped;
 }
 
 void showAppError(BuildContext context, String message) =>
@@ -27,7 +28,7 @@ void showAppErrorWithMessenger(
   final messenger = messengerKey.currentState;
   final context = messengerKey.currentContext;
   if (messenger == null || context == null) return;
-  _showNotice(context, messenger, message, isError: true);
+  _showNotice(context, messenger, message, isError: true, routeScoped: false);
 }
 
 void clearAppNotice(ScaffoldMessengerState messenger) {
@@ -41,9 +42,11 @@ void clearAppNotice(ScaffoldMessengerState messenger) {
 /// may already have presented by the time the next frame is painted.
 void expireAppNoticeBeforeNextFrame(ScaffoldMessengerState messenger) {
   final notice = _activeNotices[messenger];
-  if (notice == null) return;
+  if (notice == null || !notice.routeScoped) return;
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (messenger.mounted && identical(_activeNotices[messenger], notice)) {
+    if (messenger.mounted &&
+        notice.routeScoped &&
+        identical(_activeNotices[messenger], notice)) {
       clearAppNotice(messenger);
     }
   });
@@ -61,7 +64,7 @@ void _showFromRoute(
   }
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
-  _showNotice(context, messenger, message, isError: isError);
+  _showNotice(context, messenger, message, isError: isError, routeScoped: true);
 }
 
 void _showNotice(
@@ -69,18 +72,23 @@ void _showNotice(
   ScaffoldMessengerState messenger,
   String message, {
   required bool isError,
+  required bool routeScoped,
 }) {
   final previous = _activeNotices[messenger];
-  if (previous != null &&
-      (previous.isError && !isError ||
-          previous.message == message && previous.isError == isError)) {
-    return;
+  if (previous != null) {
+    if (previous.isError && !isError) return;
+    if (previous.message == message && previous.isError == isError) {
+      // A matching system error still outlives its originating screen.
+      // Keep the existing visual item and its original dismissal timer.
+      if (!routeScoped) previous.routeScoped = false;
+      return;
+    }
   }
   // Intentionally remove in place instead of asking Flutter to advance a
   // queue. The framework cancels the old timer synchronously here, including
   // for a zero-length animation when reduced motion is enabled.
   clearAppNotice(messenger);
-  final notice = _Notice(message, isError);
+  final notice = _Notice(message, isError, routeScoped: routeScoped);
   final colors = KgColors.of(context);
   final visible = messenger.showSnackBar(
     SnackBar(

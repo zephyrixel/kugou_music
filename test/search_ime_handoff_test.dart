@@ -2,12 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
+import 'package:kgmusic/features/search/search_screen.dart';
 
 import 'support/ui_app_harness.dart';
 
-Future<UiAppHarness> _start(WidgetTester tester) async {
+Future<UiAppHarness> _start(
+  WidgetTester tester, {
+  Size size = const Size(390, 844),
+  double textScale = 1,
+  bool reduceMotion = false,
+  TextDirection direction = TextDirection.ltr,
+}) async {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(390, 844);
+  tester.view.physicalSize = size;
   addTearDown(() {
     tester.view.resetDevicePixelRatio();
     tester.view.resetPhysicalSize();
@@ -15,7 +22,14 @@ Future<UiAppHarness> _start(WidgetTester tester) async {
   });
   final harness = await UiAppHarness.create();
   addTearDown(harness.dispose);
-  await tester.pumpWidget(harness.app(reduceMotion: false));
+  await tester.pumpWidget(
+    harness.app(
+      reduceMotion: reduceMotion,
+      textScale: textScale,
+      builder: (_, child) =>
+          Directionality(textDirection: direction, child: child),
+    ),
+  );
   await tester.pumpAndSettle();
   harness.router.go('/search');
   await tester.pumpAndSettle();
@@ -92,6 +106,92 @@ void main() {
       TargetPlatform.iOS,
     }),
   );
+
+  testWidgets(
+    'Android tablet sidebar switches branch and dismisses search IME',
+    (tester) async {
+      final harness = await _start(tester, size: const Size(980, 740));
+      final field = find.byType(TextField);
+      await tester.tap(field);
+      await tester.pump();
+      final editor = tester.state<EditableTextState>(find.byType(EditableText));
+      expect(editor.widget.focusNode.hasFocus, isTrue);
+      await _inset(tester, 290);
+      final home = find.descendant(
+        of: find.byType(MusicSidebar),
+        matching: find.text('首页'),
+      );
+      expect(home.hitTestable(), findsOneWidget);
+      await tester.tap(home);
+      await tester.pumpAndSettle();
+      expect(harness.router.routerDelegate.state.matchedLocation, '/');
+      expect(editor.widget.focusNode.hasFocus, isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+  );
+
+  for (final (width, direction) in [
+    (320.0, TextDirection.rtl),
+    (320.0, TextDirection.ltr),
+    (390.0, TextDirection.ltr),
+  ]) {
+    testWidgets(
+      '${width.toInt()}×88 IME keeps a clickable mode and one editor ($direction)',
+      (tester) async {
+        final harness = await _start(
+          tester,
+          size: Size(width, 440),
+          textScale: 2,
+          reduceMotion: direction == TextDirection.rtl,
+          direction: direction,
+        );
+        final field = find.byType(TextField);
+        final editable = find.byType(EditableText);
+        final editor = tester.state<EditableTextState>(editable);
+        await tester.tap(field);
+        await tester.pump();
+        const input = TextEditingValue(
+          text: '试听',
+          selection: TextSelection.collapsed(offset: 2),
+          composing: TextRange(start: 0, end: 2),
+        );
+        tester.testTextInput.updateEditingValue(input);
+        await tester.pump();
+        await _inset(tester, 352);
+        final mode = find.byTooltip('歌曲搜索，切换到歌单搜索');
+        expect(mode.hitTestable(), findsOneWidget);
+        expect(field.hitTestable(), findsOneWidget);
+        final modeBounds = tester.getRect(mode);
+        final editBounds = tester.getRect(field);
+        expect(modeBounds.overlaps(editBounds), isFalse);
+        expect(modeBounds.shortestSide, greaterThanOrEqualTo(48));
+        if (direction == TextDirection.rtl) {
+          expect(modeBounds.center.dx, lessThan(editBounds.center.dx));
+        } else {
+          expect(modeBounds.center.dx, greaterThan(editBounds.center.dx));
+        }
+        await tester.tap(mode);
+        await tester.pump();
+        expect(find.byTooltip('歌单搜索，切换到歌曲搜索'), findsOneWidget);
+        expect(tester.state<EditableTextState>(editable), same(editor));
+        expect(editor.widget.controller.value, input);
+        expect(editor.widget.focusNode.hasFocus, isTrue);
+
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await _inset(tester, 0);
+        await tester.pumpAndSettle();
+        expect(find.byType(SearchScreen), findsOneWidget);
+        expect(harness.router.routerDelegate.state.matchedLocation, '/search');
+        expect(editor.widget.focusNode.hasFocus, isFalse);
+        expect(find.text('歌单').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.android}),
+    );
+  }
 
   testWidgets('desktop search remains anchored in the header', (tester) async {
     await _start(tester);

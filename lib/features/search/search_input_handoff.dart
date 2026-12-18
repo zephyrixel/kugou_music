@@ -16,6 +16,7 @@ class SearchInputHandoff extends StatelessWidget {
     required this.compact,
     required this.title,
     required this.tabs,
+    required this.compactTabs,
     required this.progressBar,
     required this.results,
     required this.editor,
@@ -25,68 +26,119 @@ class SearchInputHandoff extends StatelessWidget {
   final bool compact;
   final Widget title;
   final Widget tabs;
+  final Widget compactTabs;
   final Widget progressBar;
   final Widget results;
   final Widget editor;
 
   @override
-  Widget build(BuildContext context) => ClipRect(
-    child: CustomMultiChildLayout(
-      key: const ValueKey('search-input-handoff'),
-      delegate: _SearchInputLayout(
-        progress,
-        compact,
-        Directionality.of(context),
-      ),
-      children: [
-        LayoutId(
-          id: _Slot.title,
-          child: ExcludeSemantics(
-            excluding: progress == 1 || compact,
-            child: Opacity(opacity: compact ? 0 : 1 - progress, child: title),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scaler = MediaQuery.textScalerOf(context);
+      final width = _SearchInputLayout.contentWidth(constraints.maxWidth);
+      final labelEm = scaler.scale(14);
+      final tabsHeight = math.max(48.0, labelEm * 1.4 + 24);
+      final editorHeight = math.max(48.0, scaler.scale(16) * 1.5 + 20);
+      final stackedHeight = tabsHeight + editorHeight + KgSpacing.lg;
+      // Both existing segments have two Han characters and 16dp padding on
+      // each side. When they cannot fit stacked or side by side, reserve a
+      // separate 48dp mode switch alongside the same editing element.
+      final fitsFullSide =
+          width >= _SearchInputLayout.minFullRowWidth &&
+          width * _SearchInputLayout.sideFraction >= 2 * (2 * labelEm + 32) &&
+          constraints.maxHeight >= tabsHeight;
+      final useCompactTabs =
+          !fitsFullSide && constraints.maxHeight < stackedHeight;
+
+      return ClipRect(
+        child: CustomMultiChildLayout(
+          key: const ValueKey('search-input-handoff'),
+          delegate: _SearchInputLayout(
+            progress,
+            compact,
+            Directionality.of(context),
+            useCompactTabs: useCompactTabs,
           ),
+          children: [
+            LayoutId(
+              id: _Slot.title,
+              child: ExcludeSemantics(
+                excluding: progress == 1 || compact || useCompactTabs,
+                child: Opacity(
+                  opacity: compact || useCompactTabs ? 0 : 1 - progress,
+                  child: title,
+                ),
+              ),
+            ),
+            LayoutId(
+              id: _Slot.results,
+              child: ClipRect(child: results),
+            ),
+            LayoutId(
+              id: _Slot.tabs,
+              child: useCompactTabs ? compactTabs : tabs,
+            ),
+            LayoutId(id: _Slot.progress, child: progressBar),
+            LayoutId(id: _Slot.editor, child: editor),
+          ],
         ),
-        LayoutId(
-          id: _Slot.results,
-          child: ClipRect(child: results),
-        ),
-        LayoutId(id: _Slot.tabs, child: tabs),
-        LayoutId(id: _Slot.progress, child: progressBar),
-        LayoutId(id: _Slot.editor, child: editor),
-      ],
-    ),
+      );
+    },
   );
 }
 
 class _SearchInputLayout extends MultiChildLayoutDelegate {
-  _SearchInputLayout(this.progress, this.compact, this.direction);
+  _SearchInputLayout(
+    this.progress,
+    this.compact,
+    this.direction, {
+    required this.useCompactTabs,
+  });
+
+  static const minFullRowWidth = 300.0;
+  static const sideFraction = 0.40;
+  static double _margin(double width) => math.min(KgSpacing.lg, width * 0.08);
+  static double contentWidth(double width) =>
+      math.max(0.0, width - _margin(width) * 2);
 
   final double progress;
   final bool compact;
   final TextDirection direction;
+  final bool useCompactTabs;
 
   @override
   void performLayout(Size size) {
-    final margin = math.min(KgSpacing.lg, size.width * 0.08);
-    final width = math.max(0.0, size.width - margin * 2);
+    final margin = _margin(size.width);
+    final width = contentWidth(size.width);
     final height = size.height;
-    final side = width >= 300 ? ((162 - height) / 44).clamp(0.0, 1.0) : 0.0;
+    final side = useCompactTabs
+        ? 1.0
+        : width >= minFullRowWidth
+        ? ((162 - height) / 44).clamp(0.0, 1.0)
+        : 0.0;
     final title = layoutChild(
       _Slot.title,
       BoxConstraints.tightFor(
         width: width,
       ).enforce(BoxConstraints(maxHeight: height)),
     );
-    final tabsWidth = width * (1 - 0.60 * side);
+    final tabsWidth = useCompactTabs
+        ? math.min(48.0, width)
+        : width * (1 - (1 - sideFraction) * side);
     // Same intrinsic-height constraints as the ordinary Column header. The
     // centered tab contents otherwise expand to the entire finite viewport.
     final tabs = layoutChild(
       _Slot.tabs,
-      BoxConstraints.tightFor(width: tabsWidth),
+      BoxConstraints.tightFor(
+        width: tabsWidth,
+        height: useCompactTabs ? math.min(48, height) : null,
+      ),
     );
     final editorWidth = math.max(
       0.0,
-      width - (width * 0.40 + KgSpacing.sm) * side,
+      width -
+          ((useCompactTabs ? tabsWidth : width * sideFraction) + KgSpacing.sm) *
+              side,
     );
     final editor = layoutChild(
       _Slot.editor,
@@ -96,7 +148,7 @@ class _SearchInputLayout extends MultiChildLayoutDelegate {
         maxHeight: height,
       ),
     );
-    final baselineTop = compact
+    final baselineTop = compact || useCompactTabs
         ? KgSpacing.sm
         : KgSpacing.xl + title.height + KgSpacing.lg;
     final lastTop = math.max(
@@ -159,5 +211,6 @@ class _SearchInputLayout extends MultiChildLayoutDelegate {
   bool shouldRelayout(_SearchInputLayout oldDelegate) =>
       progress != oldDelegate.progress ||
       compact != oldDelegate.compact ||
-      direction != oldDelegate.direction;
+      direction != oldDelegate.direction ||
+      useCompactTabs != oldDelegate.useCompactTabs;
 }
