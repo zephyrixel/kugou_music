@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
-import 'package:kgmusic/features/playlists/playlist_song_picker.dart';
+import 'package:kgmusic/features/search/song_picker.dart';
 import 'package:kgmusic/core/library/library_models.dart';
 import 'package:kgmusic/core/widgets/app_dialogs.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
@@ -171,7 +171,7 @@ class _LibraryPlaylistScreenState extends ConsumerState<LibraryPlaylistScreen> {
     final generation = session.generation;
     setState(() => _addingSong = true);
     try {
-      final Song? song = await pickPlaylistSong(context, userId: userId);
+      final Song? song = await pickSong(context, userId: userId, title: '添加歌曲');
       if (song == null ||
           !mounted ||
           !session.isCurrent(generation) ||
