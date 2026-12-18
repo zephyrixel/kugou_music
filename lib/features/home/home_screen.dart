@@ -54,12 +54,12 @@ class HomeScreen extends ConsumerWidget {
                         failed: recommendations.hasError && songs.isEmpty,
                         onRetry: () =>
                             ref.invalidate(dailyRecommendationsProvider),
-                        onPlay: songs.isEmpty
+                        onSongTap: songs.isEmpty
                             ? null
-                            : () => _playHomeCollection(
+                            : (song) => _playHomeCollection(
                                 context,
                                 ref,
-                                songs.first,
+                                song,
                                 songs,
                                 '每日推荐',
                                 PlaybackQueueOriginKind.dailyRecommendations,
@@ -71,11 +71,9 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
               SliverList.builder(
-                itemCount: _homeCards.length,
-                itemBuilder: (context, index) => HomeDiscoverySection(
-                  cardId: _homeCards[index],
-                  rowLayout: index.isOdd,
-                ),
+                itemCount: homeDiscoveryCards.length,
+                itemBuilder: (context, index) =>
+                    HomeDiscoverySection(cardId: homeDiscoveryCards[index]),
               ),
               SliverToBoxAdapter(
                 child: Builder(
@@ -92,10 +90,6 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  static final _homeCards = homeDiscoveryCardIds
-      .take(2)
-      .toList(growable: false);
-
   Future<void> _refresh(BuildContext context, WidgetRef ref) async {
     final userId = ref.read(authControllerProvider).snapshot.userId;
     final repository = ref.read(musicRepositoryProvider);
@@ -107,7 +101,7 @@ class HomeScreen extends ConsumerWidget {
               mode: CacheLoadMode.forceRefresh,
             )
             .last,
-        for (final cardId in _homeCards)
+        for (final cardId in homeDiscoveryCards)
           repository
               .discoveryCard(
                 cardId,
@@ -122,7 +116,7 @@ class HomeScreen extends ConsumerWidget {
     }
     if (!context.mounted) return;
     ref.invalidate(dailyRecommendationsProvider);
-    for (final cardId in _homeCards) {
+    for (final cardId in homeDiscoveryCards) {
       ref.invalidate(homeDiscoveryCardProvider(cardId));
     }
   }

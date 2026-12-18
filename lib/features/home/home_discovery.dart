@@ -2,7 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/models/discovery_card.dart';
 
-const homeDiscoveryCardIds = <int>[3001, 3014, 3102, 3004, 3005, 3101];
+// UI placement of the known catalog slots; no semantic claim about their
+// remote music/metadata is inferred from the IDs.
+const featuredDiscoveryCard = 3001;
+const homeDiscoveryCards = [featuredDiscoveryCard, 3014];
+const discoveryCollections = [3014, 3102];
+const discoverySongLists = [3004, 3005, 3101];
 const homeDiscoveryPageSize = 30;
 
 final homeDiscoveryCardProvider = StreamProvider.family<DiscoveryCard, int>((

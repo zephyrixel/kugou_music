@@ -23,12 +23,22 @@ class DiscoverScreen extends StatelessWidget {
             title: '发现',
             actions: [AccountAvatarButton()],
           ),
-          SliverList.builder(
-            itemCount: homeDiscoveryCardIds.length,
-            itemBuilder: (context, index) => HomeDiscoverySection(
-              cardId: homeDiscoveryCardIds[index],
-              rowLayout: index.isOdd,
+          const SliverToBoxAdapter(
+            child: HomeDiscoverySection(
+              cardId: featuredDiscoveryCard,
+              layout: DiscoverySectionLayout.featured,
             ),
+          ),
+          SliverList.list(
+            children: [
+              for (final id in discoveryCollections)
+                HomeDiscoverySection(cardId: id),
+              for (final id in discoverySongLists)
+                HomeDiscoverySection(
+                  cardId: id,
+                  layout: DiscoverySectionLayout.songs,
+                ),
+            ],
           ),
           SliverToBoxAdapter(
             child: SizedBox(height: PlaybackInsets.scrollPadding(context)),

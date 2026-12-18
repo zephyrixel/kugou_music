@@ -23,7 +23,7 @@ void main() {
     hashes: AudioHashes(standard: 'hash'),
   );
 
-  testWidgets('发现页 Hero 在窄屏和减少动画模式下不会溢出', (tester) async {
+  testWidgets('首页精选在窄屏、大字和减少动画模式下无溢出', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 568));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -32,6 +32,7 @@ void main() {
         MediaQuery(
           data: const MediaQueryData(
             size: Size(320, 568),
+            textScaler: TextScaler.linear(2),
             disableAnimations: true,
           ),
           child: const Scaffold(
@@ -42,7 +43,7 @@ void main() {
                 loading: false,
                 failed: false,
                 onRetry: _noop,
-                onPlay: null,
+                onSongTap: null,
               ),
             ),
           ),
@@ -50,6 +51,45 @@ void main() {
       ),
     );
 
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('首页精选露出下一张并播放实际选中的歌曲', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 650));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const second = Song(
+      id: 'second',
+      title: '真实的下一首',
+      hashes: AudioHashes(standard: 'second-hash'),
+    );
+    Song? selected;
+    await tester.pumpWidget(
+      _testApp(
+        Scaffold(
+          body: DailyRecommendationHero(
+            songs: const [song, second],
+            loading: false,
+            failed: false,
+            onRetry: _noop,
+            onSongTap: (song) => selected = song,
+          ),
+        ),
+      ),
+    );
+    final firstCard = find.byKey(const ValueKey('daily-song:song:responsive'));
+    final secondCard = find.byKey(const ValueKey('daily-song:second'));
+    expect(
+      tester.getRect(secondCard).left,
+      greaterThan(tester.getRect(firstCard).right),
+    );
+    expect(secondCard.hitTestable(at: Alignment.centerLeft), findsOneWidget);
+    await tester.drag(
+      find.byKey(const PageStorageKey('daily-song')),
+      const Offset(-160, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(secondCard);
+    expect(selected, same(second));
     expect(tester.takeException(), isNull);
   });
 

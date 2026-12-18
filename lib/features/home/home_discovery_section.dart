@@ -10,18 +10,21 @@ import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/playback_song_tile.dart';
 import 'package:kgmusic/core/widgets/play_song.dart';
+import 'package:kgmusic/features/home/discover_sections.dart';
 import 'package:kgmusic/features/home/home_discovery.dart';
 import 'package:kgmusic/features/home/home_song_shelf.dart';
+
+enum DiscoverySectionLayout { featured, collection, songs }
 
 class HomeDiscoverySection extends ConsumerWidget {
   const HomeDiscoverySection({
     super.key,
     required this.cardId,
-    this.rowLayout = false,
+    this.layout = DiscoverySectionLayout.collection,
   });
 
   final int cardId;
-  final bool rowLayout;
+  final DiscoverySectionLayout layout;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -30,7 +33,7 @@ class HomeDiscoverySection extends ConsumerWidget {
       skipLoadingOnRefresh: true,
       loading: () => _SectionPadding(
         key: const ValueKey('loading'),
-        child: rowLayout
+        child: layout == DiscoverySectionLayout.songs
             ? const KgSongListSkeleton(rows: 3)
             : const HomeSongShelfSkeleton(),
       ),
@@ -61,21 +64,35 @@ class HomeDiscoverySection extends ConsumerWidget {
 
         return _SectionPadding(
           key: ValueKey(card.id),
-          child: rowLayout
-              ? _DiscoverySongRows(
-                  title: card.title,
+          child: switch (layout) {
+            DiscoverySectionLayout.featured => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                KgSectionHeader(title: card.title, subtitle: card.subtitle),
+                const SizedBox(height: KgSpacing.sm),
+                FeaturedSongShelf(
                   songs: card.songs,
-                  onPlay: play,
-                  scrollKey: 'discovery-rows:${card.id}',
-                )
-              : HomeSongShelf(
-                  title: card.title,
-                  subtitle: card.subtitle,
-                  songs: card.songs,
-                  scrollKey: 'discovery:${card.id}',
+                  scrollKey: 'discovery-featured:${card.id}',
                   onSongTap: play,
-                  onPlayAll: () => play(card.songs.first),
                 ),
+              ],
+            ),
+            DiscoverySectionLayout.collection => HomeSongShelf(
+              title: card.title,
+              subtitle: card.subtitle,
+              songs: card.songs,
+              scrollKey: 'discovery:${card.id}',
+              onSongTap: play,
+              onPlayAll: () => play(card.songs.first),
+            ),
+            DiscoverySectionLayout.songs => _DiscoverySongRows(
+              title: card.title,
+              subtitle: card.subtitle,
+              songs: card.songs,
+              onPlay: play,
+              scrollKey: 'discovery-rows:${card.id}',
+            ),
+          },
         );
       },
     );
@@ -89,11 +106,13 @@ class HomeDiscoverySection extends ConsumerWidget {
 class _DiscoverySongRows extends StatelessWidget {
   const _DiscoverySongRows({
     required this.title,
+    required this.subtitle,
     required this.songs,
     required this.onPlay,
     required this.scrollKey,
   });
   final String title;
+  final String? subtitle;
   final List<Song> songs;
   final ValueChanged<Song> onPlay;
   final String scrollKey;
@@ -110,6 +129,7 @@ class _DiscoverySongRows extends StatelessWidget {
         children: [
           KgSectionHeader(
             title: title,
+            subtitle: subtitle,
             action: IconButton(
               tooltip: '播放全部',
               onPressed: () => onPlay(songs.first),
