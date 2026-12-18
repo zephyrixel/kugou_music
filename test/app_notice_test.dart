@@ -66,7 +66,7 @@ void main() {
       app.router.go('/search');
       await tester.pumpAndSettle();
       expect(source.mounted, isTrue);
-      expect(TickerMode.of(source), isFalse);
+      expect(TickerMode.valuesOf(source).enabled, isFalse);
       showAppError(source, '后台标签页的迟到错误');
       await tester.pumpAndSettle();
       expect(find.text('后台标签页的迟到错误'), findsNothing);

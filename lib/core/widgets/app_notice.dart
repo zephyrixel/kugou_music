@@ -55,7 +55,7 @@ void _showFromRoute(
   required bool isError,
 }) {
   if (!context.mounted ||
-      !TickerMode.of(context) ||
+      !TickerMode.valuesOf(context).enabled ||
       ModalRoute.isCurrentOf(context) == false) {
     return;
   }
