@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
+import 'package:kgmusic/features/player/player_command.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
@@ -266,7 +267,10 @@ class _QueueSongs extends StatelessWidget {
             initialData: handler.playbackState.value,
             builder: (context, snapshot) => SongTile(
               song: song,
-              onTap: () => handler.skipToQueueItem(position),
+              onTap: playerCommand(
+                handler,
+                () => handler.skipToQueueItem(position),
+              ),
               playback: snapshot.data?.playing == true
                   ? SongTilePlayback.playing
                   : SongTilePlayback.paused,
@@ -277,7 +281,10 @@ class _QueueSongs extends StatelessWidget {
         return SongTile(
           key: key,
           song: song,
-          onTap: () => handler.skipToQueueItem(position),
+          onTap: playerCommand(
+            handler,
+            () => handler.skipToQueueItem(position),
+          ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

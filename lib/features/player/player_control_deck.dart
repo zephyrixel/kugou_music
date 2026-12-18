@@ -7,6 +7,7 @@ import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
+import 'package:kgmusic/features/player/player_command.dart';
 import 'package:kgmusic/core/widgets/add_to_playlist_button.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_favorite_button.dart';
@@ -182,8 +183,8 @@ class PlayerTrackHeading extends ConsumerWidget {
           child: IgnorePointer(
             ignoring: item == null,
             child: TrackSwipe(
-              onPrevious: handler.skipToPrevious,
-              onNext: handler.skipToNext,
+              onPrevious: playerCommand(handler, handler.skipToPrevious),
+              onNext: playerCommand(handler, handler.skipToNext),
               child: PlayerMetadataSwap(
                 child: Column(
                   key: ValueKey(item?.id),

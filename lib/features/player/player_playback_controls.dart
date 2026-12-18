@@ -7,6 +7,7 @@ import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_thumb.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
+import 'package:kgmusic/features/player/player_command.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/features/player/player_transport_state.dart';
 
@@ -40,7 +41,9 @@ class PlayerPlaybackControls extends StatelessWidget {
           IconButton(
             tooltip: '上一首',
             color: foreground,
-            onPressed: hasQueue ? handler.skipToPrevious : null,
+            onPressed: hasQueue
+                ? playerCommand(handler, handler.skipToPrevious)
+                : null,
             icon: Icon(CupertinoIcons.backward_fill, size: compact ? 31 : 38),
           ),
           PlayerPlayPauseButton(
@@ -54,7 +57,9 @@ class PlayerPlaybackControls extends StatelessWidget {
           IconButton(
             tooltip: '下一首',
             color: foreground,
-            onPressed: hasQueue ? handler.skipToNext : null,
+            onPressed: hasQueue
+                ? playerCommand(handler, handler.skipToNext)
+                : null,
             icon: Icon(CupertinoIcons.forward_fill, size: compact ? 31 : 38),
           ),
         ],
@@ -95,7 +100,9 @@ class PlayerPlayPauseButton extends StatelessWidget {
           minimumSize: minimumSize == null ? null : Size.square(minimumSize!),
           foregroundColor: color,
         ),
-        onPressed: preparing ? null : (pause ? handler.pause : handler.play),
+        onPressed: preparing
+            ? null
+            : playerCommand(handler, pause ? handler.pause : handler.play),
         icon: SizedBox.square(
           dimension: glyphSize,
           child: AnimatedSwitcher(

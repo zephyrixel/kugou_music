@@ -23,11 +23,14 @@ enum PlaybackIssueKind {
 /// A failure of a specific playback request, not a one-shot toast. An old
 /// instance cannot retry a newer request or one from another account.
 class PlaybackIssue {
-  PlaybackIssue(this.kind, this.song);
+  PlaybackIssue(this.kind, this.song, {this._cause});
 
   final PlaybackIssueKind kind;
   final Song song;
+  final Object? _cause;
+
   bool get canRetry => kind != PlaybackIssueKind.denied;
+  bool reports(Object error) => identical(_cause, error);
 }
 
 extension _MusicAudioTransitionRuntime on MusicAudioHandler {
@@ -40,11 +43,15 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     PlaybackOrder? startOrder,
     bool reportIssue = true,
     bool skipUnavailable = false,
+    int? qualityRevision,
   }) async {
     if (_disposed || index < 0 || index >= request.songs.length) return;
     _loadGeneration++;
     final owner = _playbackStamp;
-    if (!_isCurrentRequest(owner)) return;
+    bool wantsRequest() =>
+        _isCurrentRequest(owner) &&
+        (qualityRevision == null || _ownsQualityIntent(qualityRevision));
+    if (!wantsRequest()) return;
     final transportRevision = _transportRevision;
     final queueIdentity = identical(request, _queueRequest)
         ? _queueController.identity
@@ -80,7 +87,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
                 ? _selectedDownload(request.origin.id, song.id)
                 : null,
           );
-          if (!_isCurrentRequest(owner)) return;
+          if (!wantsRequest()) return;
           if (prepared == null) return;
           await _commitPlayback(
             prepared,
@@ -92,13 +99,14 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
             transportRevision: transportRevision,
             recordHistory: recordHistory,
             startOrder: startOrder,
+            qualityRevision: qualityRevision,
           );
           return;
         } on MusicSdkException catch (error) {
-          if (!_isCurrentRequest(owner)) return;
+          if (!wantsRequest()) return;
           if (attempt == 0 && error.deviceRegistrationRequired) {
             await _sdk.registerDevice();
-            if (!_isCurrentRequest(owner)) return;
+            if (!wantsRequest()) return;
             continue;
           }
           rethrow;
@@ -110,7 +118,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
         }
       }
     } catch (error) {
-      if (!_isCurrentRequest(owner)) return;
+      if (!wantsRequest()) return;
       AppLog.error(
         '播放切换失败 quality=${requestedQuality.name}',
         target: 'player.transition',
@@ -124,6 +132,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
               : PlaybackIssueKind.loadFailed,
           owner,
           playbackAttempt,
+          cause: error,
         );
       }
       rethrow;
@@ -225,50 +234,76 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     required int transportRevision,
     required bool recordHistory,
     required PlaybackOrder? startOrder,
+    required int? qualityRevision,
   }) => _serializeSourceChange(() async {
-    if (!_isCurrentRequest(owner)) return;
-    if (queueIdentity != null &&
-        (!identical(queueIdentity, _queueController.identity) ||
-            !_songs.any((song) => song.id == prepared.song.id))) {
-      return;
+    bool canCommit() =>
+        _isCurrentRequest(owner) &&
+        (qualityRevision == null || _ownsQualityIntent(qualityRevision));
+    bool stillQueued() =>
+        queueIdentity == null ||
+        (identical(queueIdentity, _queueController.identity) &&
+            _songs.any((song) => song.id == prepared.song.id));
+
+    if (!canCommit() || !stillQueued()) return;
+    final previous = (
+      handle: _currentAudioHandle,
+      position: _player.position,
+      playing: _player.playing,
+      stamp: _activePlayback,
+    );
+    final previousAudioHandle = previous.handle;
+    bool canRestorePrevious() =>
+        previousAudioHandle != null &&
+        _ownsPlayback(owner) &&
+        previous.stamp?.account == owner.account &&
+        identical(previousAudioHandle, _currentAudioHandle);
+
+    Future<void> restorePrevious() async {
+      if (canRestorePrevious()) {
+        try {
+          await _player.setAudioSource(
+            previousAudioHandle!.source,
+            initialPosition: previous.position,
+          );
+          if (canRestorePrevious()) {
+            if (_shouldStart(transportRevision, otherwise: previous.playing)) {
+              _startPlayer(reportIssue: false);
+            } else {
+              await _player.pause();
+            }
+            if (canRestorePrevious()) return;
+          }
+        } catch (error) {
+          AppLog.warn('恢复上一音源失败', target: 'player.engine', error: error);
+          // Keep the last committed position for a subsequent Play command.
+          if (canRestorePrevious()) _setRestoredPosition(previous.position);
+        }
+      }
+      // Only this command owns the engine until the serialized switch
+      // completes. Do not briefly start old-account audio or the rejected
+      // candidate while a newer request is waiting.
+      try {
+        await _player.stop();
+      } catch (error) {
+        AppLog.warn('停止未提交音源失败', target: 'player.engine', error: error);
+      }
     }
-    final previousAudioHandle = _currentAudioHandle;
-    final previousPosition = _player.position;
-    final previousPlaying = _player.playing;
-    Duration? actualDuration;
+
+    final Duration? actualDuration;
     try {
       actualDuration = await _player.setAudioSource(
         prepared.audioHandle.source,
         initialPosition: prepared.initialPosition,
       );
     } catch (_) {
-      if (_isCurrentRequest(owner) && previousAudioHandle != null) {
-        try {
-          await _player.setAudioSource(
-            previousAudioHandle.source,
-            initialPosition: previousPosition,
-          );
-          if (_isCurrentRequest(owner) &&
-              _shouldStart(transportRevision, otherwise: previousPlaying)) {
-            _startPlayer(reportIssue: false);
-          }
-        } catch (error) {
-          AppLog.warn('恢复上一音源失败', target: 'player.engine', error: error);
-        }
-      }
+      await restorePrevious();
       rethrow;
     }
-    if (!_isCurrentRequest(owner)) {
-      await _player.stop();
+    if (!canCommit() || !stillQueued()) {
+      await restorePrevious();
       return;
     }
     if (recordHistory) _finishRecommendationSession();
-    if (queueIdentity != null &&
-        (!identical(queueIdentity, _queueController.identity) ||
-            !_songs.any((song) => song.id == prepared.song.id))) {
-      await _player.stop();
-      return;
-    }
     _audioCache.setActive(prepared.audioHandle.cached);
     _currentAudioHandle = prepared.audioHandle;
     previousAudioHandle?.release();
@@ -327,8 +362,9 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
   void _reportPlaybackIssue(
     PlaybackIssueKind kind,
     _PlaybackStamp owner,
-    _PlaybackAttempt attempt,
-  ) {
+    _PlaybackAttempt attempt, {
+    Object? cause,
+  }) {
     if (!_isCurrentRequest(owner)) return;
     final song = attempt.request.songs[attempt.index];
     if (attempt.queueIdentity != null &&
@@ -337,7 +373,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
       return;
     }
     _setPlaybackIssue((
-      issue: PlaybackIssue(kind, song),
+      issue: PlaybackIssue(kind, song, cause: cause),
       owner: owner,
       attempt: attempt,
     ));
@@ -413,10 +449,15 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
   bool _ownsPlayback(_PlaybackStamp owner) =>
       _isCurrentRequest(owner) && owner.queue == _queueController.identity;
 
-  Future<void> _pauseAtQueueEnd(_PlaybackStamp owner) async {
-    if (!_ownsPlayback(owner)) return;
+  Future<void> _pauseAtQueueEnd(
+    _PlaybackStamp owner, {
+    required int transportRevision,
+  }) async {
+    bool ownsEnd() =>
+        _ownsPlayback(owner) && transportRevision == _transportRevision;
+    if (!ownsEnd()) return;
     await _player.pause();
-    if (_ownsPlayback(owner)) await _player.seek(Duration.zero);
+    if (ownsEnd()) await _player.seek(Duration.zero);
   }
 
   Future<void> _restartCompletedTrack(_PlaybackStamp owner) async {
@@ -477,6 +518,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
             _messages.add('已跳过一首暂时无法播放的歌曲');
           }
         }
+        await _pauseAtQueueEnd(owner, transportRevision: transportRevision);
         return;
       }
 
@@ -494,12 +536,16 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
             candidate = 0;
             wrapped = true;
           } else {
-            await _pauseAtQueueEnd(owner);
+            await _pauseAtQueueEnd(owner, transportRevision: transportRevision);
             return;
           }
         }
         if (candidate == _index && wrapped) {
-          if (_songs.length == 1) await _restartCompletedTrack(owner);
+          if (_songs.length == 1) {
+            await _restartCompletedTrack(owner);
+          } else {
+            await _pauseAtQueueEnd(owner, transportRevision: transportRevision);
+          }
           return;
         }
         final request = _queueRequest;

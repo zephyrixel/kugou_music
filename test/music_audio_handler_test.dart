@@ -18,6 +18,7 @@ import 'package:kgmusic/core/player/audio_player_port.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/core/player/playback_queue_store.dart';
+import 'package:kgmusic/features/player/player_command.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -645,6 +646,242 @@ void main() {
     await player.close();
   });
 
+  test(
+    'the latest quality is written last and used by the following track',
+    () async {
+      final firstWrite = Completer<void>();
+      final writingHigh = Completer<void>();
+      final saved = <AudioQuality>[];
+      final sdk = _FakePlayerSdk();
+      final player = _FakeAudioPlayer();
+      final handler = _handler(
+        sdk,
+        player,
+        [],
+        persistPreferredQuality: (quality) async {
+          if (quality == AudioQuality.high) {
+            writingHigh.complete();
+            await firstWrite.future;
+          }
+          saved.add(quality);
+        },
+      );
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await handler.playSong(songA, queueSongs: const [songA, songB]);
+      final old = handler.setPlaybackQuality(AudioQuality.high);
+      await writingHigh.future;
+      final latest = handler.setPlaybackQuality(AudioQuality.flac);
+      await Future<void>.delayed(Duration.zero);
+      expect(saved, isEmpty);
+      firstWrite.complete();
+      await Future.wait([old, latest]);
+      expect(saved, [AudioQuality.high, AudioQuality.flac]);
+      expect(handler.qualityState.actual, AudioQuality.flac);
+      await handler.skipToNext();
+      expect(sdk.requestedQualities, [
+        AudioQuality.standard,
+        AudioQuality.flac,
+        AudioQuality.flac,
+      ]);
+    },
+  );
+
+  test(
+    'an older failed quality reload cannot revert a pending newer preference',
+    () async {
+      final newerWrite = Completer<void>();
+      final writingFlac = Completer<void>();
+      final saved = <AudioQuality>[];
+      final sdk = _FakePlayerSdk();
+      final player = _FakeAudioPlayer();
+      final handler = _handler(
+        sdk,
+        player,
+        [],
+        persistPreferredQuality: (quality) async {
+          if (quality == AudioQuality.flac) {
+            writingFlac.complete();
+            await newerWrite.future;
+          }
+          saved.add(quality);
+        },
+      );
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await handler.playSong(songA);
+      sdk.controlled = true;
+      final old = handler.setPlaybackQuality(AudioQuality.high);
+      await Future<void>.delayed(Duration.zero);
+      expect(sdk.requestedQualities.last, AudioQuality.high);
+
+      final latest = handler.setPlaybackQuality(AudioQuality.flac);
+      await writingFlac.future;
+      sdk.unavailable = true;
+      sdk.completeUnavailable(songA);
+      await old;
+      expect(saved, [AudioQuality.high]);
+      sdk.unavailable = false;
+      sdk.controlled = false;
+      await handler.seek(const Duration(seconds: 72));
+      await handler.pause();
+      newerWrite.complete();
+      await latest;
+      expect(saved, [AudioQuality.high, AudioQuality.flac]);
+      expect(handler.qualityState.actual, AudioQuality.flac);
+      expect(player.position, const Duration(seconds: 72));
+      expect(player.playing, isFalse);
+    },
+  );
+
+  test(
+    'a late native quality success cannot commit after a newer intent',
+    () async {
+      final nextWrite = Completer<void>();
+      final player = _FakeAudioPlayer();
+      final handler = _handler(
+        _FakePlayerSdk(),
+        player,
+        [],
+        persistPreferredQuality: (quality) async {
+          if (quality == AudioQuality.flac) await nextWrite.future;
+        },
+      );
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await handler.playSong(songA);
+      final initialSource = player.audioSource;
+      await handler.seek(const Duration(seconds: 72));
+      final loading = player.sourceGate = Completer<void>();
+      final entered = player.sourceEntered = Completer<void>();
+      final old = handler.setPlaybackQuality(AudioQuality.high);
+      await entered.future;
+      final latest = handler.setPlaybackQuality(AudioQuality.flac);
+      loading.complete();
+      await old;
+      expect(player.audioSource, same(initialSource));
+      expect(player.position, const Duration(seconds: 72));
+      expect(handler.qualityState.actual, AudioQuality.standard);
+      nextWrite.complete();
+      await latest;
+      expect(handler.qualityState.actual, AudioQuality.flac);
+    },
+  );
+
+  for (final pauseDuringLoad in [false, true]) {
+    test('removing a loading track restores the prior source, time, and '
+        '${pauseDuringLoad ? "latest pause" : "playback"}', () async {
+      final sdk = _FakePlayerSdk();
+      final player = _FakeAudioPlayer();
+      final history = <Song>[];
+      final handler = _handler(sdk, player, history);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await handler.playSong(songA, queueSongs: const [songA, songB]);
+      final source = player.audioSource;
+      await handler.seek(const Duration(seconds: 72));
+      final loading = player.sourceGate = Completer<void>();
+      final entered = player.sourceEntered = Completer<void>();
+      final switching = handler.skipToQueueItem(1);
+      await entered.future;
+      await handler.removeQueueItemAt(1);
+      if (pauseDuringLoad) await handler.pause();
+      loading.complete();
+      await switching;
+      expect(handler.mediaItem.value?.id, songA.id);
+      expect(handler.songs, [songA]);
+      expect(history, [songA]);
+      expect(player.audioSource, same(source));
+      expect(handler.position, const Duration(seconds: 72));
+      expect(player.playing, !pauseDuringLoad);
+    });
+  }
+
+  test(
+    'an account switch while restoring a source cannot start old audio',
+    () async {
+      final sdk = _FakePlayerSdk();
+      final player = _FakeAudioPlayer();
+      final session = AccountSession()..update(await sdk.authState());
+      final handler = _handler(sdk, player, [], accountSession: session);
+      addTearDown(session.dispose);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await handler.playSong(songA, queueSongs: const [songA, songB]);
+      final loading = player.sourceGate = Completer<void>();
+      final loadingEntered = player.sourceEntered = Completer<void>();
+      final switching = handler.skipToQueueItem(1);
+      await loadingEntered.future;
+      await handler.removeQueueItemAt(1);
+      final restoring = player.sourceGate = Completer<void>();
+      final restoringEntered = player.sourceEntered = Completer<void>();
+      loading.complete();
+      await restoringEntered.future;
+      final startsBefore = player.starts;
+      session.update(
+        const AuthSnapshot(
+          authenticated: true,
+          userId: 2,
+          fingerprintRegistered: true,
+        ),
+      );
+      restoring.complete();
+      await switching;
+      expect(player.starts, startsBefore);
+      expect(player.playing, isFalse);
+      expect(player.processingState, ProcessingState.idle);
+    },
+  );
+
+  for (final order in [PlaybackOrder.repeatAll, PlaybackOrder.shuffle]) {
+    test(
+      '$order explicitly pauses and rewinds after all alternatives fail',
+      () async {
+        final sdk = _FakePlayerSdk()..unavailableSongIds.add(songB.id);
+        final player = _FakeAudioPlayer();
+        final handler = _handler(sdk, player, []);
+        addTearDown(player.close);
+        addTearDown(handler.dispose);
+        await handler.playSong(
+          songA,
+          queueSongs: const [songA, songB],
+          startOrder: order,
+        );
+        player.emitPosition(const Duration(minutes: 3));
+        player.emitCompleted();
+        await Future<void>.delayed(Duration.zero);
+        expect(sdk.requestedQualities, hasLength(3));
+        expect(handler.mediaItem.value?.id, songA.id);
+        expect(player.position, Duration.zero);
+        expect(player.playing, isFalse);
+        expect(handler.playbackState.value.playing, isFalse);
+        expect(handler.playbackIssue, isNull);
+      },
+    );
+  }
+
+  test(
+    'a control consumes precisely its already reported playback failure',
+    () async {
+      final sdk = _FakePlayerSdk()..unavailableSongIds.add(songB.id);
+      final player = _FakeAudioPlayer();
+      final handler = _handler(sdk, player, []);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await handler.playSong(songA, queueSongs: const [songA, songB]);
+
+      await playerCommand(handler, handler.skipToNext)();
+      expect(handler.playbackIssue?.kind, PlaybackIssueKind.unavailable);
+      expect(handler.playbackIssue?.song, songB);
+
+      final unrelated = StateError('unrelated control failure');
+      await expectLater(
+        playerCommand(handler, () async => throw unrelated)(),
+        throwsA(same(unrelated)),
+      );
+    },
+  );
+
   test('completed audio advances to the next queue item', () async {
     final sdk = _FakePlayerSdk();
     final player = _FakeAudioPlayer();
@@ -984,6 +1221,9 @@ class _FakeAudioPlayer implements AudioPlayerPort {
   Completer<void>? stopEntered;
   Completer<void>? stopGate;
   Completer<void>? playGate;
+  Completer<void>? sourceGate;
+  Completer<void>? sourceEntered;
+  int starts = 0;
 
   @override
   Stream<PlaybackEvent> get playbackEventStream => _events.stream;
@@ -1021,6 +1261,11 @@ class _FakeAudioPlayer implements AudioPlayerPort {
     audioSource = source;
     initialPositions.add(initialPosition);
     positionValue = initialPosition ?? Duration.zero;
+    if (sourceGate case final gate?) {
+      sourceGate = null;
+      sourceEntered?.complete();
+      await gate.future;
+    }
     _emit(ProcessingState.ready);
     const duration = Duration(minutes: 3);
     _durations.add(duration);
@@ -1032,6 +1277,7 @@ class _FakeAudioPlayer implements AudioPlayerPort {
     final gate = playGate;
     playGate = null;
     _playing = true;
+    starts++;
     _emit(_state);
     if (gate != null) await gate.future;
   }

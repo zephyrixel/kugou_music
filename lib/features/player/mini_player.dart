@@ -7,6 +7,7 @@ import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
+import 'package:kgmusic/features/player/player_command.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/player/player_metadata_swap.dart';
 import 'package:kgmusic/features/player/player_media_builder.dart';
@@ -66,8 +67,8 @@ class MiniPlayer extends ConsumerWidget {
               ),
               Positioned.fill(
                 child: TrackSwipe(
-                  onPrevious: handler.skipToPrevious,
-                  onNext: handler.skipToNext,
+                  onPrevious: playerCommand(handler, handler.skipToPrevious),
+                  onNext: playerCommand(handler, handler.skipToNext),
                   child: Semantics(
                     button: true,
                     label: item == null
@@ -116,7 +117,10 @@ class MiniPlayer extends ConsumerWidget {
                                       child: IconButton(
                                         tooltip: '下一首',
                                         onPressed: hasTracks
-                                            ? handler.skipToNext
+                                            ? playerCommand(
+                                                handler,
+                                                handler.skipToNext,
+                                              )
                                             : null,
                                         onLongPress: preparing
                                             ? null

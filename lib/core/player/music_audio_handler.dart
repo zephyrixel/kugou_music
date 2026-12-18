@@ -45,6 +45,7 @@ class MusicAudioHandler extends BaseAudioHandler
     bool restoreQueueOnStart = true,
   }) : _player = player ?? JustAudioPlayerPort(),
        _preferredQuality = initialQuality,
+       _acceptedQuality = initialQuality,
        _qualityState = PlaybackQualityState(requested: initialQuality),
        _persistPreferredQuality = persistPreferredQuality ?? _ignoreQuality,
        _recommendationPlayTracker = RecommendationPlayTracker(
@@ -121,6 +122,9 @@ class MusicAudioHandler extends BaseAudioHandler
   bool _shouldStart(int revision, {required bool otherwise}) =>
       revision == _transportRevision ? otherwise : _userWantsPlayback;
   AudioQuality _preferredQuality;
+  AudioQuality _acceptedQuality;
+  int _qualityRevision = 0;
+  Future<void> _qualityWriteTail = Future<void>.value();
   PlaybackQualityState _qualityState;
   late PlaybackQualityState _settledQualityState = _qualityState;
   Duration? _previewEnd;
@@ -252,62 +256,98 @@ class MusicAudioHandler extends BaseAudioHandler
     );
   }
 
+  bool _ownsQualityIntent(int revision) =>
+      !_disposed && revision == _qualityRevision;
+
+  Future<void> _writeQualityPreference(AudioQuality quality, int revision) {
+    // Storage writes must finish in order: guarding memory alone cannot
+    // prevent an earlier write from overwriting the next launch's preference.
+    final next = _qualityWriteTail.catchError((_) {}).then((_) async {
+      if (_ownsQualityIntent(revision)) await _persistPreferredQuality(quality);
+    });
+    _qualityWriteTail = next;
+    return next;
+  }
+
   Future<void> setPlaybackQuality(AudioQuality quality) async {
-    if (quality == _preferredQuality &&
-        _qualityState.actual == quality &&
-        !_qualityState.switching) {
-      return;
-    }
-
-    if (_index < 0 || _index >= _songs.length) {
-      await _persistPreferredQuality(quality);
-      _preferredQuality = quality;
-      _emitQualityState(PlaybackQualityState(requested: quality));
-      return;
-    }
-
-    final previousQuality = _preferredQuality;
-    final previousState = _settledQualityState;
-    final owner = _playbackStamp;
-    final resumePosition = position;
-    final resumePlaying = _player.playing;
-    await _persistPreferredQuality(quality);
     if (_disposed) return;
-    _preferredQuality = quality;
-    if (!_ownsPlayback(owner)) return;
-    if (_queueRequest?.origin.kind == PlaybackQueueOriginKind.downloads) {
-      // Settings may still change the preference for future online playback,
-      // but a currently playing offline file already has a fixed quality.
-      _emitQualityState(
-        PlaybackQualityState(requested: quality, actual: previousState.actual),
-      );
-      return;
-    }
-    AppLog.info(
-      '切换播放音质 ${previousQuality.name} -> ${quality.name}',
-      target: 'player.quality',
-    );
+    final revision = ++_qualityRevision;
+    final owner = _playbackStamp;
+    final rollbackQuality = _acceptedQuality;
+    _preferredQuality = rollbackQuality;
+    PlaybackQualityState? rollbackState;
+    _PlaybackStamp? reloadOwner;
     try {
-      await _requestPlayback(
-        request:
-            _queueRequest ??
-            PlaybackQueueRequest.snapshot(title: '播放队列', songs: _songs),
+      await _writeQualityPreference(quality, revision);
+      if (!_ownsQualityIntent(revision)) return;
+      _preferredQuality = quality;
+
+      // A preference can still apply to future tracks after the user has
+      // changed songs/accounts, but must not reload that new audio source.
+      if (!_ownsPlayback(owner)) {
+        _acceptedQuality = quality;
+        return;
+      }
+      final request = _queueRequest;
+      if (request == null || _index < 0 || _index >= _songs.length) {
+        _acceptedQuality = quality;
+        _emitQualityState(PlaybackQualityState(requested: quality));
+        return;
+      }
+      final settled = _settledQualityState;
+      if (request.origin.kind == PlaybackQueueOriginKind.downloads) {
+        _acceptedQuality = quality;
+        _emitQualityState(
+          PlaybackQualityState(requested: quality, actual: settled.actual),
+        );
+        return;
+      }
+      if (settled.requested == quality &&
+          settled.actual == quality &&
+          !_qualityState.switching) {
+        _acceptedQuality = quality;
+        return;
+      }
+      rollbackState = settled;
+      AppLog.info(
+        '切换播放音质 ${rollbackQuality.name} -> ${quality.name}',
+        target: 'player.quality',
+      );
+      // Read transport after saving the preference, not at button press:
+      // position and play/pause can both change while storage is busy.
+      final reload = _requestPlayback(
+        request: request,
         index: _index,
-        initialPosition: resumePosition,
-        autoPlay: resumePlaying,
+        initialPosition: position,
+        autoPlay: _player.playing,
         recordHistory: false,
         reportIssue: false,
+        qualityRevision: revision,
       );
+      reloadOwner = _playbackStamp;
+      await reload;
+      if (_ownsQualityIntent(revision)) _acceptedQuality = quality;
     } catch (_) {
-      if (_preferredQuality == quality) {
-        _preferredQuality = previousQuality;
-        _emitQualityState(previousState);
+      if (!_ownsQualityIntent(revision)) return;
+      if (reloadOwner == null || _ownsPlayback(reloadOwner)) {
+        _preferredQuality = rollbackQuality;
+        if (rollbackState != null) {
+          _emitQualityState(
+            PlaybackQualityState(
+              requested: rollbackQuality,
+              actual: rollbackState.actual,
+              bitRate: rollbackState.bitRate,
+              preview: rollbackState.preview,
+            ),
+          );
+        }
         try {
-          await _persistPreferredQuality(previousQuality);
+          await _writeQualityPreference(rollbackQuality, revision);
         } catch (error) {
           AppLog.warn('恢复播放音质偏好失败', target: 'player.quality', error: error);
         }
       }
+      if (!_ownsQualityIntent(revision)) return;
       AppLog.warn('切换播放音质失败', target: 'player.quality');
       rethrow;
     }
@@ -548,6 +588,7 @@ class MusicAudioHandler extends BaseAudioHandler
       _observingLifecycle = false;
     }
     await _disposeStep('等待音源切换结束', () => _commitTail);
+    await _disposeStep('等待音质偏好保存', () => _qualityWriteTail);
     await _disposeStep('保存播放队列', _persistQueue);
     _finishRecommendationSession();
     await _disposeStep('等待播放记录保存', () async {
@@ -643,7 +684,10 @@ class MusicAudioHandler extends BaseAudioHandler
       }
       _loadGeneration += 1;
       _setPlaybackIssue(null);
-      await _pauseAtQueueEnd(_playbackStamp);
+      await _pauseAtQueueEnd(
+        _playbackStamp,
+        transportRevision: transportRevision,
+      );
       return;
     }
     final request = _queueRequest;
