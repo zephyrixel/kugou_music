@@ -232,7 +232,7 @@ void main() {
     );
     addTearDown(harness.dispose);
     await tester.pumpWidget(harness.app(reduceMotion: false));
-    harness.router.go('/library');
+    harness.router.go('/library/playlists');
     await tester.pumpAndSettle();
     harness.router.go('/search');
     await tester.pumpAndSettle();
