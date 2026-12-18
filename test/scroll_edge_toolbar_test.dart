@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/widgets/kg_scroll_edge.dart';
+import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/features/account/account_screen.dart';
 import 'package:kgmusic/features/home/discover_screen.dart';
 import 'package:kgmusic/features/home/home_screen.dart';
@@ -9,6 +10,56 @@ import 'package:kgmusic/features/home/home_screen.dart';
 import 'support/ui_app_harness.dart';
 
 void main() {
+  testWidgets(
+    'dock animation updates home footer without rebuilding HomeScreen',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await UiAppHarness.create();
+      addTearDown(harness.dispose);
+      await tester.pumpWidget(harness.app(reduceMotion: false));
+      await tester.pumpAndSettle();
+      final mainScroll = find.byKey(const PageStorageKey('discover-scroll'));
+      final scrollable = find
+          .descendant(of: mainScroll, matching: find.byType(Scrollable))
+          .first;
+      final position = tester.state<ScrollableState>(scrollable).position;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final home = tester.element(find.byType(HomeScreen));
+      PlaybackInsets insets() =>
+          home.getInheritedWidgetOfExactType<PlaybackInsets>()!;
+      final initialBottom = insets().bottom;
+      expect(initialBottom, greaterThan(0));
+      final originalListener = debugOnRebuildDirtyWidget;
+      addTearDown(() => debugOnRebuildDirtyWidget = originalListener);
+      final footer = find.byKey(
+        const ValueKey('home-playback-padding'),
+        skipOffstage: false,
+      );
+      final initialPadding = tester.widget<SizedBox>(footer).height!;
+      var builds = 0;
+      final changedInsets = <double>{};
+      debugOnRebuildDirtyWidget = (element, built) {
+        originalListener?.call(element, built);
+        if (identical(element, home)) builds++;
+      };
+      insets().onMinimizeNavigation!(true);
+      for (var i = 0; i < 18; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        changedInsets.add(insets().bottom);
+      }
+      expect(changedInsets.length, greaterThan(5));
+      expect(insets().bottom, lessThan(initialBottom));
+      expect(tester.widget<SizedBox>(footer).height, lessThan(initialPadding));
+      expect(
+        builds,
+        0,
+        reason: 'home rebuilds across ${changedInsets.length} distinct insets',
+      );
+    },
+  );
+
   for (final (location, title, scrollKey, size, isDark) in [
     ('/', '首页', 'discover-scroll', const Size(390, 780), false),
     ('/discover', '发现', 'discovery-catalog', const Size(320, 700), true),

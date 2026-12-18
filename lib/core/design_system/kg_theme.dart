@@ -291,45 +291,6 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
         color: colors.textPrimary,
       ),
     ),
-    navigationBarTheme: NavigationBarThemeData(
-      height: 64,
-      backgroundColor: colors.surface,
-      indicatorColor: colors.accentSoft,
-      elevation: 0,
-      labelPadding: const EdgeInsets.only(top: 4),
-      overlayColor: _controlOverlay(colors.accent),
-      indicatorShape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(KgRadii.medium),
-      ),
-      iconTheme: WidgetStateProperty.resolveWith(
-        (states) => IconThemeData(
-          size: 23,
-          color: states.contains(WidgetState.selected)
-              ? colors.accent
-              : colors.textMuted,
-        ),
-      ),
-      labelTextStyle: WidgetStateProperty.resolveWith(
-        (states) => TextStyle(
-          color: states.contains(WidgetState.selected)
-              ? colors.accent
-              : colors.textMuted,
-          fontWeight: FontWeight.w600,
-          fontSize: 12,
-        ),
-      ),
-    ),
-    navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: colors.surface,
-      indicatorColor: colors.accentSoft,
-      selectedIconTheme: IconThemeData(color: colors.accent, size: 24),
-      unselectedIconTheme: IconThemeData(color: colors.textMuted, size: 24),
-      selectedLabelTextStyle: TextStyle(color: colors.accent, fontSize: 12),
-      unselectedLabelTextStyle: TextStyle(
-        color: colors.textMuted,
-        fontSize: 12,
-      ),
-    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       floatingLabelBehavior: FloatingLabelBehavior.never,
@@ -468,14 +429,6 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
             foregroundBuilder: _buttonFeedback,
           ),
     ),
-    tabBarTheme: TabBarThemeData(
-      dividerColor: Colors.transparent,
-      indicatorColor: colors.accent,
-      labelColor: colors.textPrimary,
-      unselectedLabelColor: colors.textMuted,
-      labelStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-      indicatorSize: TabBarIndicatorSize.label,
-    ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: colors.elevated,
       surfaceTintColor: Colors.transparent,
@@ -540,30 +493,6 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
       ),
       overlayShape: RoundSliderOverlayShape(overlayRadius: 16),
       trackShape: RoundedRectSliderTrackShape(),
-    ),
-    progressIndicatorTheme: ProgressIndicatorThemeData(
-      color: colors.accent,
-      linearTrackColor: colors.divider,
-      circularTrackColor: colors.divider,
-    ),
-    popupMenuTheme: PopupMenuThemeData(
-      color: colors.elevatedHigh,
-      surfaceTintColor: Colors.transparent,
-      elevation: 6,
-      menuPadding: const EdgeInsets.symmetric(vertical: 8),
-      labelTextStyle: WidgetStateProperty.resolveWith(
-        (states) => TextStyle(
-          fontSize: 14,
-          height: 1.4,
-          color: states.contains(WidgetState.disabled)
-              ? colors.disabled
-              : colors.textPrimary,
-        ),
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(KgRadii.medium),
-        side: BorderSide(color: colors.borderHighlight),
-      ),
     ),
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 500),

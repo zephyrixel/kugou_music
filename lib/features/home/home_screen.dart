@@ -78,7 +78,12 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ),
               SliverToBoxAdapter(
-                child: SizedBox(height: PlaybackInsets.scrollPadding(context)),
+                child: Builder(
+                  builder: (context) => SizedBox(
+                    key: const ValueKey('home-playback-padding'),
+                    height: PlaybackInsets.scrollPadding(context),
+                  ),
+                ),
               ),
             ],
           ),
