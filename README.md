@@ -56,16 +56,10 @@ Windows 使用系统 WinRT `MediaPlayer` 音频后端，不随安装包分发预
 可播放编码范围取决于目标 Windows 的 Media Foundation 支持。
 
 普通 PR 和主分支提交会运行 `Checks`：Flutter/Rust 静态检查与测试、许可证校验及 Android Debug 构建。
-发布工作流仅在推送 `vMAJOR.MINOR.PATCH`（可选 `+BUILD`）tag 或手动触发时运行。
-两种方式都会验证 Flutter/Rust，构建 Android、Linux 与 Windows，并将 APK、AAB、
-AppImage、DEB 与 MSIX 上传到对应的 GitHub Release。手动触发时必须填写 release tag；
-如果同名 tag 已存在，它必须指向本次选择的 commit，否则工作流会拒绝发布。
-
-Android 正式发布必须配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
-`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。
-Windows 正式签名使用 `WINDOWS_PFX_BASE64`、`WINDOWS_PFX_PASSWORD`、
-`WINDOWS_PUBLISHER`；缺少任一 Windows 凭据时只生成明确标记的测试签名 MSIX，
-并保持 GitHub Release 为 draft。Linux 当前不要求签名证书。
+发布工作流仅在推送版本 tag 后触发。它把已签名的 Android ARM64 APK 和
+Windows x64 便携 ZIP 直接上传到同一个 GitHub Release，不使用 Actions Artifacts。
+两份文件通过校验才公开；RC tag 会发布为预发布版本，不会设为 Latest。
+版本格式、Android 签名与升级要求见[发布指南](docs/releasing.md)。
 
 Rust 桥接发生变化后运行：
 

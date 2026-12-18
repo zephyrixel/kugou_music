@@ -4,137 +4,111 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: Release tag, for example v1.2.3 or v1.2.3+4
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref_name }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   validation:
-    name: Validate release
-    if: github.event_name == 'workflow_dispatch' || github.event.deleted != true
+    name: Validate existing release tag
+    if: github.event.deleted != true
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       build_name: ${{ steps.version.outputs.build_name }}
       build_number: ${{ steps.version.outputs.build_number }}
-      msix_version: ${{ steps.version.outputs.msix_version }}
-      package_version: ${{ steps.version.outputs.package_version }}
       release_tag: ${{ steps.version.outputs.release_tag }}
+      target_commit: ${{ steps.version.outputs.target_commit }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - name: Resolve release version
-        id: version
+      - name: Test release validation gates
+        run: python3 tool/test_release_workflow.py
+      - id: version
         shell: bash
-        env:
-          REQUESTED_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]; then
-            release_tag="$REQUESTED_RELEASE_TAG"
-          else
-            release_tag="$GITHUB_REF_NAME"
-          fi
-          if [[ ! "$release_tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(\+([0-9]+))?$ ]]; then
-            echo '::error::Release tag must use vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH+BUILD'
-            exit 1
-          fi
-          # Check length before arithmetic to avoid Bash integer overflow.
-          for value in "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[5]:-$GITHUB_RUN_NUMBER}"; do
-            if (( ${#value} > 5 )); then
-              echo '::error::Version components must have at most five digits'
-              exit 1
-            fi
-          done
-          major="$((10#${BASH_REMATCH[1]}))"
-          minor="$((10#${BASH_REMATCH[2]}))"
-          patch="$((10#${BASH_REMATCH[3]}))"
-          explicit_build="${BASH_REMATCH[5]}"
-          build="$((10#${explicit_build:-$GITHUB_RUN_NUMBER}))"
-          for component in "$major" "$minor" "$patch" "$build"; do
-            if (( component > 65535 )); then
-              echo "::error::Every Windows version component must be at most 65535: $component"
-              exit 1
-            fi
-          done
-          if (( build < 1 )); then
-            echo '::error::BUILD must be at least 1 because Android versionCode must be positive'
-            exit 1
-          fi
-          if [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]; then
-            existing_commit="$(git ls-remote --tags origin "refs/tags/$release_tag^{}" | awk 'NR == 1 {print $1}')"
-            if [[ -z "$existing_commit" ]]; then
-              existing_commit="$(git ls-remote --tags origin "refs/tags/$release_tag" | awk 'NR == 1 {print $1}')"
-            fi
-            if [[ -n "$existing_commit" && "$existing_commit" != "$GITHUB_SHA" ]]; then
-              echo "::error::Tag $release_tag already points to $existing_commit, not the selected commit $GITHUB_SHA"
+          set -euo pipefail
+          version="$(bash tool/release_version.sh "$GITHUB_REF_NAME" "$GITHUB_RUN_NUMBER")"
+          printf '%s\n' "$version" >> "$GITHUB_OUTPUT"
+          target="$(git rev-parse "$GITHUB_REF^{commit}")"
+          test "$target" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+          main="$(git rev-parse refs/remotes/origin/main)"
+          if ! git merge-base --is-ancestor "$target" "$main"; then
+            trial_ref="refs/remotes/origin/release/tag-platform-assets"
+            if ! grep -qx 'prerelease=true' <<<"$version" ||
+               ! git merge-base --is-ancestor "$main" "$target" ||
+               ! git merge-base --is-ancestor "$target" "$trial_ref"; then
+              echo '::error::Stable tags must point to main. A trial RC may use the current main-based release branch.'
               exit 1
             fi
           fi
-          build_name="$major.$minor.$patch"
-          package_version="$build_name"
-          if [[ -n "$explicit_build" ]]; then package_version="$package_version+$build"; fi
-          {
-            echo "build_name=$build_name"
-            echo "build_number=$build"
-            echo "msix_version=$build_name.$build"
-            echo "package_version=$package_version"
-            echo "release_tag=$release_tag"
-          } >> "$GITHUB_OUTPUT"
+          printf 'target_commit=%s\n' "$target" >> "$GITHUB_OUTPUT"
 
   checks:
     needs: validation
     uses: ./.github/workflows/checks.yml
 
   prepare_release:
-    name: Prepare draft GitHub release
+    name: Prepare unpublished release
     needs: [validation, checks]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
     steps:
-      - name: Create the draft release when needed
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validation.outputs.target_commit }}
+          persist-credentials: false
+      - id: draft
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
-          TARGET_COMMIT: ${{ github.sha }}
+          TARGET_COMMIT: ${{ needs.validation.outputs.target_commit }}
+          PRERELEASE: ${{ needs.validation.outputs.prerelease }}
         run: |
-          if draft_state="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2> /dev/null)"; then
-            if [[ "$draft_state" == 'true' ]]; then
-              echo "Reusing draft release $RELEASE_TAG."
-              exit 0
-            fi
-            echo "::error::Release $RELEASE_TAG is already published. Create a new release tag instead of replacing public assets."
-            exit 1
+          set -euo pipefail
+          RELEASE_ID="$(bash tool/release_draft.sh find)"
+          if [[ -z "$RELEASE_ID" ]]; then
+            flags=(--verify-tag --draft --generate-notes)
+            if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease --latest=false); fi
+            gh release create "$RELEASE_TAG" "${flags[@]}" --title "KGMusic $RELEASE_TAG"
+            RELEASE_ID="$(bash tool/release_draft.sh find)"
           fi
-          gh release create "$RELEASE_TAG" \
-            --target "$TARGET_COMMIT" \
-            --title "KGMusic $RELEASE_TAG" \
-            --generate-notes \
-            --draft
+          export RELEASE_ID
+          bash tool/release_draft.sh check
+          printf 'release_id=%s\n' "$RELEASE_ID" >> "$GITHUB_OUTPUT"
 
   android:
-    name: Build Android release
+    name: Build signed Android ARM64 APK
     needs: [validation, prepare_release]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: write
+    outputs:
+      sha256: ${{ steps.upload.outputs.sha256 }}
+    env:
+      RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
+      TARGET_COMMIT: ${{ needs.validation.outputs.target_commit }}
+      PRERELEASE: ${{ needs.validation.outputs.prerelease }}
+      BUILD_NAME: ${{ needs.validation.outputs.build_name }}
+      BUILD_NUMBER: ${{ needs.validation.outputs.build_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.validation.outputs.target_commit }}
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -148,9 +122,26 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: stable
+          targets: aarch64-linux-android
       - run: flutter pub get
-      - name: Configure Android release signing
-        id: signing
+      - name: Download the last published ARM64 APK for upgrade verification
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          asset="$(gh api "repos/$GH_REPO/releases/latest" | jq -ce '
+            [.assets[] | select(.name | endswith("-android-arm64-v8a.apk"))] |
+            if length == 1 then .[0] else error("Latest public release has no unique ARM64 APK") end
+          ')"
+          url="$(jq -r .browser_download_url <<<"$asset")"
+          digest="$(jq -r .digest <<<"$asset")"
+          [[ "$url" == "https://github.com/$GH_REPO/releases/download/"* ]]
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          curl -fsSL --retry 3 --proto '=https' "$url" -o "$RUNNER_TEMP/previous-arm64.apk"
+          printf '%s  %s\n' "${digest#sha256:}" "$RUNNER_TEMP/previous-arm64.apk" | sha256sum --check
+      - name: Configure existing Android release signing
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -158,193 +149,81 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          missing=()
+          set -euo pipefail
+          umask 077
           for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing existing release signing secret: $name"
+              exit 1
+            fi
           done
-          if (( ${#missing[@]} > 0 )); then
-            echo "::error::Missing Android release secrets: ${missing[*]}"
-            exit 1
-          fi
-          keystore_path="$RUNNER_TEMP/kgmusic-upload.jks"
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
-          if [[ ! -s "$keystore_path" ]]; then
-            echo '::error::ANDROID_KEYSTORE_BASE64 decoded to an empty file'
-            exit 1
-          fi
-          keytool -list \
-            -keystore "$keystore_path" \
-            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+          keystore="$RUNNER_TEMP/kgmusic-upload.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          test -s "$keystore"
+          keytool -list -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD \
             -alias "$ANDROID_KEY_ALIAS" > /dev/null
-          echo "path=$keystore_path" >> "$GITHUB_OUTPUT"
-      - name: Build signed ARM APKs and AAB
+      - name: Build versioned signed ARM64 APK
+        shell: bash
         env:
-          ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.path }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
         run: |
-          build_args=(
-            --release --no-pub
-            --target-platform 'android-arm,android-arm64'
-            --build-name "${{ needs.validation.outputs.build_name }}"
-            --build-number "${{ needs.validation.outputs.build_number }}"
-          )
-          flutter build apk "${build_args[@]}"
+          set -euo pipefail
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/kgmusic-upload.jks"
+          # Keep the historic split ARM64 APK versionCode convention for upgrades.
+          flutter build apk --release --no-pub --split-per-abi --target-platform android-arm64 \
+            --build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER"
           mkdir -p build/packages
-          cp build/app/outputs/flutter-apk/app-release.apk \
-            "build/packages/KGMusic-${RELEASE_TAG}-android-universal.apk"
-          flutter build apk "${build_args[@]}" --split-per-abi
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk \
-            "build/packages/KGMusic-${RELEASE_TAG}-android-armeabi-v7a.apk"
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
-            "build/packages/KGMusic-${RELEASE_TAG}-android-arm64-v8a.apk"
-          flutter build appbundle --release --no-pub \
-            --build-name "${{ needs.validation.outputs.build_name }}" \
-            --build-number "${{ needs.validation.outputs.build_number }}"
-          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          if [[ -z "$apksigner" ]]; then
-            echo '::error::Android apksigner was not found'
-            exit 1
-          fi
-          for apk in build/packages/KGMusic-"${RELEASE_TAG}"-android-*.apk; do
-            "$apksigner" verify --verbose "$apk"
-          done
-          aab_path=build/app/outputs/bundle/release/app-release.aab
-          aab_verification="$RUNNER_TEMP/kgmusic-aab-verification.txt"
-          if ! jarsigner -J-Duser.language=en -verify -verbose -certs "$aab_path" > "$aab_verification" 2>&1 ||
-             ! grep -Eqi '^jar verified([,.]|$)' "$aab_verification"; then
-            cat "$aab_verification"
-            echo '::error::AAB signature verification did not report a verified archive'
-            exit 1
-          fi
-          grep -Ei '^jar verified' "$aab_verification"
-          cp "$aab_path" \
-            "build/packages/KGMusic-${RELEASE_TAG}-android.aab"
-      - name: Verify Android legal notices
+            "build/packages/KGMusic-$RELEASE_TAG-android-arm64-v8a.apk"
+      - name: Remove the temporary Android key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/kgmusic-upload.jks"
+      - name: Verify Android ABI, signature, notices and upgrade path
         shell: bash
         run: |
-          unzip -l build/packages/KGMusic-"${{ needs.validation.outputs.release_tag }}"-android-universal.apk \
-            | grep -F 'flutter_assets/LICENSE'
-          unzip -l build/packages/KGMusic-"${{ needs.validation.outputs.release_tag }}"-android-universal.apk \
-            | grep -F 'flutter_assets/NOTICE'
-          unzip -l build/packages/KGMusic-"${{ needs.validation.outputs.release_tag }}"-android-universal.apk \
-            | grep -F 'flutter_assets/THIRD_PARTY_NOTICES.md'
-          unzip -l build/packages/KGMusic-"${{ needs.validation.outputs.release_tag }}"-android-universal.apk \
-            | grep -F 'flutter_assets/THIRD_PARTY_RUST_NOTICES.txt'
-      - name: Remove Android signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/kgmusic-upload.jks"
-      - name: Upload Android packages to the draft release
+          set -euo pipefail
+          build_tools="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$build_tools"
+          export APKSIGNER="$build_tools" AAPT2="${build_tools%/*}/aapt2"
+          bash tool/verify_release_apk.sh "build/packages/KGMusic-$RELEASE_TAG-android-arm64-v8a.apk" \
+            "$RUNNER_TEMP/previous-arm64.apk" "$BUILD_NAME"
+      - name: Upload Android APK directly to the draft
+        id: upload
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
+          RELEASE_ID: ${{ needs.prepare_release.outputs.release_id }}
         run: |
-          packages=(
-            "build/packages/KGMusic-${RELEASE_TAG}-android-universal.apk"
-            "build/packages/KGMusic-${RELEASE_TAG}-android-armeabi-v7a.apk"
-            "build/packages/KGMusic-${RELEASE_TAG}-android-arm64-v8a.apk"
-            "build/packages/KGMusic-${RELEASE_TAG}-android.aab"
-          )
-          for package in "${packages[@]}"; do
-            [[ -f "$package" ]] || {
-              echo "::error::Expected Android package was not produced: $package"
-              exit 1
-            }
-          done
-          gh release upload "$RELEASE_TAG" "${packages[@]}" --clobber
-
-  linux:
-    name: Build Linux release
-    needs: [validation, prepare_release]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
-        with:
-          channel: stable
-          cache: true
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: stable
-      - name: Install Linux build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            appstream \
-            clang \
-            cmake \
-            desktop-file-utils \
-            libayatana-appindicator3-dev \
-            libgtk-3-dev \
-            libmpv-dev \
-            libsecret-1-dev \
-            ninja-build \
-            pkg-config
-      - run: flutter pub get
-      - name: Build versioned Linux bundle
-        run: |
-          flutter build linux --release --no-pub \
-            --build-name "${{ needs.validation.outputs.build_name }}" \
-            --build-number "${{ needs.validation.outputs.build_number }}"
-      - name: Package AppImage and DEB
-        env:
-          VERSION: ${{ needs.validation.outputs.package_version }}
-        run: |
-          chmod +x tool/package_linux.sh packaging/linux/AppRun
-          ./tool/package_linux.sh "$VERSION"
-          test -f build/packages/KGMusic.AppDir/usr/share/doc/kgmusic/LICENSE
-          test -f build/packages/deb-root/usr/share/doc/kgmusic/THIRD_PARTY_NOTICES.md
-          desktop-file-validate packaging/linux/com.zephyrixel.kgmusic.desktop
-          appstreamcli validate --no-net packaging/linux/com.zephyrixel.kgmusic.metainfo.xml
-          dpkg-deb --info "build/packages/kgmusic_${VERSION}_amd64.deb"
-          curl --fail --location \
-            --retry 5 \
-            --retry-all-errors \
-            --header 'Accept: application/octet-stream' \
-            --output build/packages/linuxdeploy \
-            https://api.github.com/repos/linuxdeploy/linuxdeploy/releases/assets/462806018
-          echo 'e87ee0815d109282fdda73e34c2361d64d02b0ffaea3674b18f1fd1f6a687dcf  build/packages/linuxdeploy' | sha256sum --check --strict
-          chmod +x build/packages/linuxdeploy
-          APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=1 build/packages/linuxdeploy \
-            --appdir build/packages/KGMusic.AppDir \
-            --desktop-file packaging/linux/com.zephyrixel.kgmusic.desktop \
-            --icon-file packaging/linux/com.zephyrixel.kgmusic.png \
-            --output appimage
-          mv KGMusic-*.AppImage "build/packages/KGMusic-${VERSION}-linux-x86_64.AppImage"
-      - name: Upload Linux packages to the draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
-        run: |
-          shopt -s nullglob
-          packages=(build/packages/*.AppImage build/packages/*.deb)
-          if (( ${#packages[@]} != 2 )); then
-            echo "::error::Expected one AppImage and one DEB, found ${#packages[@]} package(s)"
-            exit 1
-          fi
-          gh release upload "$RELEASE_TAG" "${packages[@]}" --clobber
+          set -euo pipefail
+          bash tool/release_draft.sh check
+          pkg="build/packages/KGMusic-$RELEASE_TAG-android-arm64-v8a.apk"
+          sha="$(sha256sum "$pkg" | cut -d ' ' -f1)"
+          gh release upload "$RELEASE_TAG" "$pkg" --clobber
+          printf 'sha256=%s\n' "$sha" >> "$GITHUB_OUTPUT"
 
   windows:
-    name: Build Windows release
+    name: Build Windows x64 portable ZIP
     needs: [validation, prepare_release]
     runs-on: windows-2025
     timeout-minutes: 60
     permissions:
       contents: write
     outputs:
-      test_signed: ${{ steps.signing.outputs.test_signed }}
+      sha256: ${{ steps.upload.outputs.sha256 }}
+    env:
+      RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
+      TARGET_COMMIT: ${{ needs.validation.outputs.target_commit }}
+      PRERELEASE: ${{ needs.validation.outputs.prerelease }}
+      BUILD_NAME: ${{ needs.validation.outputs.build_name }}
+      BUILD_NUMBER: ${{ needs.validation.outputs.build_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.validation.outputs.target_commit }}
           persist-credentials: false
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
@@ -354,119 +233,53 @@ jobs:
         with:
           toolchain: stable
       - run: flutter pub get
-      - name: Build versioned Windows bundle
-        run: flutter build windows --release --no-pub --build-name "${{ needs.validation.outputs.build_name }}" --build-number "${{ needs.validation.outputs.build_number }}"
-      - name: Verify Windows bundle
+      - name: Build Windows x64 release
         shell: pwsh
-        run: |
-          $executable = 'build/windows/x64/runner/Release/kgmusic.exe'
-          if (-not (Test-Path $executable)) { throw "Windows executable was not produced: $executable" }
-          $forbidden = @(Get-ChildItem 'build/windows/x64/runner/Release' -File -Recurse | Where-Object {
-            $_.Name -match '^(libmpv|avcodec|avdevice|avfilter|avformat|avutil|swresample|swscale).*\.dll$'
-          })
-          if ($forbidden.Count -gt 0) {
-            throw "Unexpected bundled libmpv/FFmpeg binaries: $($forbidden.Name -join ', ')"
-          }
-          $legalFiles = @(
-            'data/flutter_assets/LICENSE',
-            'data/flutter_assets/NOTICE',
-            'data/flutter_assets/THIRD_PARTY_NOTICES.md',
-            'data/flutter_assets/THIRD_PARTY_RUST_NOTICES.txt'
-          )
-          foreach ($legalFile in $legalFiles) {
-            $path = Join-Path 'build/windows/x64/runner/Release' $legalFile
-            if (-not (Test-Path $path)) { throw "Windows legal notice was not bundled: $path" }
-          }
-      - name: Select and validate Windows signing mode
-        id: signing
+        run: flutter build windows --release --no-pub --build-name "$env:BUILD_NAME" --build-number "$env:BUILD_NUMBER"
+      - name: Verify and package the portable Windows bundle
         shell: pwsh
-        env:
-          PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
-          PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
-          PUBLISHER: ${{ secrets.WINDOWS_PUBLISHER }}
-        run: |
-          if ($env:PFX_BASE64 -and $env:PFX_PASSWORD -and $env:PUBLISHER) {
-            $pfxPath = "$env:RUNNER_TEMP\kgmusic.pfx"
-            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:PFX_BASE64))
-            $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new(
-              $pfxPath,
-              $env:PFX_PASSWORD,
-              [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet
-            )
-            if (-not $certificate.HasPrivateKey) {
-              throw 'The Windows PFX does not contain a private key.'
-            }
-            if ($certificate.Subject -cne $env:PUBLISHER) {
-              throw "WINDOWS_PUBLISHER must exactly match the PFX subject. Expected '$($certificate.Subject)'."
-            }
-            if ($certificate.NotAfter -le (Get-Date)) {
-              throw "The Windows signing certificate expired on $($certificate.NotAfter.ToString('u'))."
-            }
-            if ($certificate.NotAfter -le (Get-Date).AddDays(30)) {
-              "::warning::The Windows signing certificate expires on $($certificate.NotAfter.ToString('u'))."
-            }
-            "test_signed=false" >> $env:GITHUB_OUTPUT
-          } else {
-            "test_signed=true" >> $env:GITHUB_OUTPUT
-            "::warning::Windows signing secrets are incomplete. Creating a test-signed MSIX; the GitHub release will remain a draft."
-          }
-      - name: Build production-signed MSIX
-        if: steps.signing.outputs.test_signed == 'false'
-        shell: pwsh
-        env:
-          PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
-          PUBLISHER: ${{ secrets.WINDOWS_PUBLISHER }}
-          RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
-        run: dart run msix:create --build-windows false --version "${{ needs.validation.outputs.msix_version }}" --certificate-path "$env:RUNNER_TEMP\kgmusic.pfx" --certificate-password "$env:PFX_PASSWORD" --publisher "$env:PUBLISHER" --output-name "KGMusic-${env:RELEASE_TAG}-windows-x64"
-      - name: Build test-signed MSIX
-        if: steps.signing.outputs.test_signed == 'true'
-        shell: pwsh
-        env:
-          RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
-        run: dart run msix:create --build-windows false --version "${{ needs.validation.outputs.msix_version }}" --output-name "KGMusic-${env:RELEASE_TAG}-windows-x64-TEST-SIGNED"
-      - name: Remove Windows signing certificate
-        if: always()
-        shell: pwsh
-        run: Remove-Item "$env:RUNNER_TEMP\kgmusic.pfx" -Force -ErrorAction SilentlyContinue
-      - name: Upload Windows package to the draft release
-        shell: pwsh
+        run: ./tool/package_windows.ps1 -ReleaseTag "$env:RELEASE_TAG"
+      - name: Upload the Windows ZIP directly to the draft
+        id: upload
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
+          RELEASE_ID: ${{ needs.prepare_release.outputs.release_id }}
         run: |
-          $packages = @(Get-ChildItem 'build/windows/x64/runner/Release' -Filter '*.msix' -File)
-          if ($packages.Count -ne 1) {
-            throw "Expected one MSIX, found $($packages.Count)."
-          }
-          gh release upload $env:RELEASE_TAG $packages[0].FullName --clobber
+          set -euo pipefail
+          bash tool/release_draft.sh check
+          pkg="build/packages/KGMusic-$RELEASE_TAG-windows-x64.zip"
+          sha="$(sha256sum "$pkg" | cut -d ' ' -f1)"
+          gh release upload "$RELEASE_TAG" "$pkg" --clobber
+          printf 'sha256=%s\n' "$sha" >> "$GITHUB_OUTPUT"
 
   finalize_release:
-    name: Finalize GitHub release
-    needs: [validation, prepare_release, android, linux, windows]
+    name: Publish the two verified assets
+    needs: [validation, prepare_release, android, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - name: Publish the fully signed release
-        if: needs.windows.outputs.test_signed == 'false'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validation.outputs.target_commit }}
+          persist-credentials: false
+      - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.validation.outputs.release_tag }}
+          TARGET_COMMIT: ${{ needs.validation.outputs.target_commit }}
+          PRERELEASE: ${{ needs.validation.outputs.prerelease }}
+          RELEASE_ID: ${{ needs.prepare_release.outputs.release_id }}
+          ANDROID_SHA256: ${{ needs.android.outputs.sha256 }}
+          WINDOWS_SHA256: ${{ needs.windows.outputs.sha256 }}
         run: |
-          # A retry with production credentials can leave a prior TEST-SIGNED MSIX in the draft.
-          gh release view "$RELEASE_TAG" --json isDraft,assets | jq -e \
-            --arg msix "KGMusic-${RELEASE_TAG}-windows-x64.msix" '
-              .isDraft and (.assets | length == 7) and
-              all(.assets[]; .size > 0) and
-              ([.assets[].name | select(endswith(".msix"))] == [$msix])
-            ' > /dev/null || {
-              echo '::error::Expected a draft with seven nonempty packages and only the production MSIX. Check for stale assets before publishing.'
-              exit 1
-            }
-          gh release edit "$RELEASE_TAG" --draft=false
-      - name: Keep the test-signed release as a draft
-        if: needs.windows.outputs.test_signed == 'true'
-        run: echo 'Windows package is test-signed; the release remains a draft.'
+          set -euo pipefail
+          bash tool/release_draft.sh complete
+          flags=(-F draft=false)
+          if [[ "$PRERELEASE" == true ]]; then flags+=(-f make_latest=false); fi
+          gh api --method PATCH "repos/$GH_REPO/releases/$RELEASE_ID" "${flags[@]}" \
+            --jq '{tag_name,draft,prerelease,html_url}'

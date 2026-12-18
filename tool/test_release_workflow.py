@@ -1,0 +1,130 @@
+"""Offline fixtures for the tag, draft, and Android release gates."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+from zipfile import ZipFile
+
+TOOL = Path(__file__).resolve().parent
+TAG = "v1.0.1-rc.1+9"
+COMMIT = "a" * 40
+CERT = "eb90924abe30e5edd7cb230a1887f1dc463cc8b446aca5b909e3dbcffa6e9efd"
+APK = f"KGMusic-{TAG}-android-arm64-v8a.apk"
+ZIP = f"KGMusic-{TAG}-windows-x64.zip"
+
+
+class ReleaseGates(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.temp = Path(directory.name)
+        self.env = {
+            **os.environ,
+            "PATH": f"{self.temp}:{os.environ['PATH']}",
+            "GH_REPO": "fixture/app",
+            "RELEASE_TAG": TAG,
+            "TARGET_COMMIT": COMMIT,
+            "RELEASE_ID": "42",
+            "PRERELEASE": "true",
+            "ANDROID_SHA256": "1" * 64,
+            "WINDOWS_SHA256": "2" * 64,
+        }
+
+    def script(self, name, body):
+        path = self.temp / name
+        path.write_text(f"#!/bin/sh\nset -eu\n{body}\n")
+        path.chmod(0o700)
+        return path
+
+    def run_gate(self, name, *arguments):
+        return subprocess.run(
+            ["bash", TOOL / name, *arguments],
+            env=self.env,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
+    def test_versions(self):
+        for tag, args, expected in [
+            (TAG, ("44",), ("build_number=9", "prerelease=true")),
+            ("v1.0.1+10", ("44",), ("build_number=10", "prerelease=false")),
+            ("v1.0.1", ("44",), ("build_number=44", "prerelease=false")),
+            ("v65535.0.1+65535", (), ("build_number=65535",)),
+        ]:
+            with self.subTest(tag=tag):
+                result = self.run_gate("release_version.sh", tag, *args)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                for output in expected:
+                    self.assertIn(output, result.stdout.splitlines())
+        for tag in ("v1.0.1-rc.1", "v1.0.1-rc.0+9", "v01.0.1+9", "v1.0.1+0",
+                    "v1.0.1+65536", "v1.0.1-nightly+9", "v1.0.1+9;date"):
+            with self.subTest(tag=tag):
+                self.assertNotEqual(self.run_gate("release_version.sh", tag, "44").returncode, 0)
+
+    def draft(self, **overrides):
+        self.script("git", f"printf '%s\\trefs/tags/%s\\n%s\\trefs/tags/%s^{{}}\\n' "
+                    f"{'f' * 40} \"$RELEASE_TAG\" {COMMIT} \"$RELEASE_TAG\"")
+        data = {
+            "id": 42, "tag_name": TAG, "draft": True, "prerelease": True,
+            "assets": [
+                {"name": APK, "digest": f"sha256:{'1' * 64}", "state": "uploaded", "size": 8},
+                {"name": ZIP, "digest": f"sha256:{'2' * 64}", "state": "uploaded", "size": 16},
+            ],
+        } | overrides
+        path = self.temp / "release.json"
+        path.write_text(json.dumps(data))
+        self.script("gh", f'case "$2" in --paginate) printf "[\\n"; cat "{path}"; printf "]\\n";; *) cat "{path}";; esac')
+        return data
+
+    def test_matching_draft_has_exactly_the_expected_assets(self):
+        self.draft()
+        self.assertEqual(self.run_gate("release_draft.sh", "find").stdout.strip(), "42")
+        result = self.run_gate("release_draft.sh", "complete")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.env["TARGET_COMMIT"] = "0" * 40
+        self.assertNotEqual(self.run_gate("release_draft.sh", "complete").returncode, 0)
+
+    def test_refuse_public_wrong_release_or_prerelease_mismatch(self):
+        for override in ({"draft": False}, {"id": 43}, {"tag_name": "v2.0.0"}, {"prerelease": False}):
+            with self.subTest(override=override):
+                self.draft(**override)
+                self.assertNotEqual(self.run_gate("release_draft.sh", "check").returncode, 0)
+
+    def test_refuse_incomplete_unknown_or_corrupt_uploads(self):
+        first, second = self.draft()["assets"]
+        for assets in ([first], [first, second, {**first, "name": "unexpected.zip"}],
+                       [first, {**second, "size": 0}], [first, {**second, "state": "starter"}],
+                       [first, {**second, "digest": "sha256:wrong"}]):
+            with self.subTest(assets=assets):
+                self.draft(assets=assets)
+                self.assertNotEqual(self.run_gate("release_draft.sh", "complete").returncode, 0)
+
+    def android(self, signer=CERT, code="2009", abi="arm64-v8a"):
+        self.env["APKSIGNER"] = str(self.script(
+            "apksigner", f'echo "Signer #1 certificate SHA-256 digest: {signer}"'))
+        self.env["AAPT2"] = str(self.script(
+            "aapt2", "case \"$3\" in *old.apk) name=1.0.0; code=2008;; "
+            f"*) name=1.0.1; code={code};; esac\n"
+            "echo \"package: name='com.zephyrixel.kgmusic' versionCode='$code' versionName='$name'\""))
+        apk = self.temp / "new.apk"
+        with ZipFile(apk, "w") as package:
+            for lib in ("libapp.so", "libflutter.so", "libkugou_bridge.so"):
+                package.writestr(f"lib/{abi}/{lib}", b"fixture")
+            for notice in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_RUST_NOTICES.txt"):
+                package.writestr(f"assets/flutter_assets/{notice}", b"fixture")
+        return self.run_gate("verify_release_apk.sh", apk, self.temp / "old.apk", "1.0.1")
+
+    def test_android_signature_abi_and_upgrade_code(self):
+        result = self.android()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for broken in ({"signer": "0" * 64}, {"code": "2008"}, {"abi": "x86_64"}):
+            with self.subTest(broken=broken):
+                self.assertNotEqual(self.android(**broken).returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
