@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/models/playlist.dart';
@@ -86,7 +85,7 @@ void main() {
         expect(titleAlpha(), 0);
         expect(accessible, findsOneWidget);
         expect(
-          tester.getSemantics(accessible).hasFlag(SemanticsFlag.isHeader),
+          tester.getSemantics(accessible).flagsCollection.isHeader,
           isTrue,
         );
 

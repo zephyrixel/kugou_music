@@ -295,7 +295,7 @@ class _PlaylistSongsViewState extends ConsumerState<PlaylistSongsView> {
                       song: song,
                       onRemove: onRemoveSong == null
                           ? null
-                          : () => onRemoveSong!(song),
+                          : () => onRemoveSong(song),
                       builder: (more) => PlaybackSongTile(
                         song: song,
                         variant: SongTileVariant.artwork,

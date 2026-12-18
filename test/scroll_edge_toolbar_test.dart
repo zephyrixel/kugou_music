@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/widgets/kg_scroll_edge.dart';
@@ -50,10 +49,7 @@ void main() {
 
       expect(tester.widget<KgScrollEdge>(edge).progress, 0);
       expect(tester.widget<Text>(headline).style!.fontSize, 34);
-      expect(
-        tester.getSemantics(headline).hasFlag(SemanticsFlag.isHeader),
-        isTrue,
-      );
+      expect(tester.getSemantics(headline).flagsCollection.isHeader, isTrue);
       final ownTitle = tester.element(headline);
       final expanded = tester.getSize(edge).height;
       expect(account.hitTestable(), findsOneWidget);
@@ -77,10 +73,7 @@ void main() {
       expect(tester.widget<KgScrollEdge>(edge).progress, 1);
       expect(tester.element(headline), same(ownTitle));
       expect(account.hitTestable(), findsOneWidget);
-      expect(
-        tester.getSemantics(headline).hasFlag(SemanticsFlag.isHeader),
-        isTrue,
-      );
+      expect(tester.getSemantics(headline).flagsCollection.isHeader, isTrue);
       expect(tester.getBottomLeft(edge).dy, lessThan(size.height / 3));
 
       position.jumpTo(0);
