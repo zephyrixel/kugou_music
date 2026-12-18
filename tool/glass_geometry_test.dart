@@ -11,7 +11,11 @@ void main() {
     testWidgets('glass moves both edge stripes in its own coordinates @${dpr}x', (
       tester,
     ) async {
-      if (!ui.ImageFilter.isShaderFilterSupported) return;
+      if (const bool.fromEnvironment('UI_REQUIRE_REFRACTION')) {
+        expect(ui.ImageFilter.isShaderFilterSupported, isTrue);
+      } else if (!ui.ImageFilter.isShaderFilterSupported) {
+        return;
+      }
       const viewport = Size(320, 420);
       tester.view.devicePixelRatio = dpr;
       tester.view.physicalSize = viewport * dpr;

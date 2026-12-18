@@ -38,6 +38,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libmpv-dev libsecret-1-dev
+      - name: Verify release gate fixtures (offline)
+        run: python3 tool/test_release_workflow.py
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test tool
       - run: bash tool/analyze.sh

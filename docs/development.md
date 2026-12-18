@@ -147,6 +147,7 @@ Drift 数据库保存音乐库读模型、推荐画像与非敏感响应缓存�
 不会创建 Release。同一 PR 的新提交会取消旧检查，不取消发布任务。
 
 - `Flutter and Rust`：格式、分析、单元测试、Clippy 和 Rust 许可证校验。
+- 发布脚本的离线 Python fixture 在普通 Checks 也执行，不接触签名凭据、不上传产物、不发布。
 - `Android ARM64`：独立构建 Debug APK 并检查 `libflutter.so` 和 `libkugou_bridge.so`。
   Rust 桥使用 Flutter 请求的 ABI，显式指定 ARM64 时不再额外编译模拟器架构。
 - 两项并行，均成功后原有的 `verify` 检查才通过。发布版本解析、签名与上传由 `desktop.yml` 负责。
@@ -156,6 +157,17 @@ Drift 数据库保存音乐库读模型、推荐画像与非敏感响应缓存�
 Flutter stable 更新后，先核对该 job 的工具链版本与第一条 Gradle 错误；升级时同步检查
 Gradle、AGP、Kotlin 兼容性和 Wrapper 发行包校验和，不跳过依赖校验。
 
-数据库当前为 v9，队列已从临时响应缓存迁入独立账号记录。缓存与数据库测试通过 `AppDatabase(now: ...)`
+数据库当前为 v10，队列已从临时响应缓存迁入独立账号记录。缓存与数据库测试通过 `AppDatabase(now: ...)`
 或 `AppDatabase.forTesting(..., now: ...)` 注入同一时钟。性能优化须记录同一 Android 设备上的滚动、
 转场、歌词和连续切歌基线；没有设备时明确标记未验证，不以单元测试替代实机性能结论。
+
+
+显式验证玻璃坐标及胶囊标签（有支持 `ImageFilter.shader` 的渲染器时）：
+
+```sh
+flutter test --enable-impeller --dart-define=UI_REQUIRE_REFRACTION=true \
+  tool/glass_geometry_test.dart tool/tab_lens_optics_test.dart
+```
+
+该命令必须实际拥有受支持的渲染器；没有时会失败，而不是把未执行的像素断言当成验证通过。
+普通测试不模拟真实 Android 切网及系统通知点击，也不代替 Windows 原生窗口或性能验收。
