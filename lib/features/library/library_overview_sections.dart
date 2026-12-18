@@ -32,59 +32,91 @@ class LibraryHeader extends StatelessWidget {
   final bool playlistsOnly;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      if (playlistsOnly) const KgBackButton(),
-      KgPageHeader(
-        title: playlistsOnly ? '歌单' : '资料库',
-        padding: EdgeInsets.zero,
-        actions: [
-          KgGlass(
-            role: KgGlassRole.toolbar,
-            interactive: true,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: '创建歌单',
-                  onPressed: canCreate ? onCreate : null,
-                  icon: const Icon(Icons.playlist_add_rounded),
+  Widget build(BuildContext context) {
+    final title = playlistsOnly ? '歌单' : '资料库';
+    final actions = [
+      KgGlass(
+        role: KgGlassRole.toolbar,
+        interactive: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: '创建歌单',
+              onPressed: canCreate ? onCreate : null,
+              icon: const Icon(Icons.playlist_add_rounded),
+            ),
+            KgGlassMenuButton<_LibraryAction>(
+              tooltip: '资料库操作',
+              onSelected: (action) {
+                switch (action) {
+                  case _LibraryAction.sync:
+                    onSync();
+                  case _LibraryAction.settings:
+                    context.push('/account/settings');
+                }
+              },
+              itemBuilder: (_) => [
+                KgGlassMenuItem(
+                  value: _LibraryAction.sync,
+                  enabled: !syncing,
+                  label: syncing ? '同步中' : '同步音乐库',
+                  icon: Icons.sync_rounded,
                 ),
-                KgGlassMenuButton<_LibraryAction>(
-                  tooltip: '资料库操作',
-                  onSelected: (action) {
-                    switch (action) {
-                      case _LibraryAction.sync:
-                        onSync();
-                      case _LibraryAction.settings:
-                        context.push('/account/settings');
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    KgGlassMenuItem(
-                      value: _LibraryAction.sync,
-                      enabled: !syncing,
-                      label: syncing ? '同步中' : '同步音乐库',
-                      icon: Icons.sync_rounded,
-                    ),
-                    const KgGlassMenuItem(
-                      value: _LibraryAction.settings,
-                      label: '设置',
-                      icon: Icons.settings_outlined,
-                    ),
-                  ],
-                  icon: const Icon(Icons.more_horiz_rounded),
+                const KgGlassMenuItem(
+                  value: _LibraryAction.settings,
+                  label: '设置',
+                  icon: Icons.settings_outlined,
                 ),
               ],
+              icon: const Icon(Icons.more_horiz_rounded),
             ),
-          ),
-          const SizedBox(width: 4),
-          if (!playlistsOnly) const AccountAvatarButton(),
-        ],
+          ],
+        ),
       ),
-    ],
-  );
+      if (!playlistsOnly) ...[
+        const SizedBox(width: 4),
+        const AccountAvatarButton(),
+      ],
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final titleText = TextPainter(
+          text: TextSpan(
+            text: title,
+            style: Theme.of(context).textTheme.headlineLarge,
+          ),
+          textScaler: MediaQuery.textScalerOf(context),
+          textDirection: Directionality.of(context),
+          maxLines: 1,
+        )..layout();
+        final inline =
+            titleText.width + (playlistsOnly ? 104 : 152) <=
+            constraints.maxWidth;
+        titleText.dispose();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!inline)
+              Row(
+                children: [
+                  if (playlistsOnly) const KgBackButton(),
+                  const Spacer(),
+                  ...actions,
+                ],
+              )
+            else if (playlistsOnly)
+              const KgBackButton(),
+            KgPageHeader(
+              title: title,
+              padding: EdgeInsets.zero,
+              actions: inline ? actions : const [],
+            ),
+          ],
+        );
+      },
+    );
+  }
 }
 
 class LibraryPinnedPlaylists extends StatelessWidget {

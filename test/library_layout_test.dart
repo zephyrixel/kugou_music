@@ -36,6 +36,8 @@ void main() {
     await tester.pumpWidget(harness.app(library: library, textScale: 2));
     await tester.pumpAndSettle();
 
+    expect(tester.getSize(find.text('资料库').first).height, lessThan(112));
+    expect(find.byTooltip('创建歌单').hitTestable(), findsOneWidget);
     expect(find.text('已置顶'), findsNothing);
     expect(find.text(_owned.name), findsNothing);
     await tester.tap(find.text('歌单').hitTestable());
