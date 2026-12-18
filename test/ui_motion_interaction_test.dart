@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kgmusic/features/search/search_screen.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/library/library_models.dart';
@@ -238,8 +239,11 @@ void main() {
     await tester.enterText(find.byType(TextField), '海');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
+    Finder mode(String label) => find
+        .descendant(of: find.byType(SearchScreen), matching: find.text(label))
+        .hitTestable();
     for (final category in ['歌单', '歌曲', '歌单', '歌曲']) {
-      await tester.tap(find.text(category));
+      await tester.tap(mode(category));
       // Several switches intentionally land before the previous fade finishes.
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 30));
@@ -247,14 +251,14 @@ void main() {
     await tester.pumpAndSettle();
     // The same playlist also exists in the retained library branch. Its hidden
     // Hero must not participate when opening the visible search result.
-    await tester.tap(find.text('歌单'));
+    await tester.tap(mode('歌单'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('海边歌单').hitTestable());
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     harness.router.pop();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('歌曲'));
+    await tester.tap(mode('歌曲'));
     await tester.pumpAndSettle();
     expect(find.text('歌曲 1').hitTestable(), findsOneWidget);
     expect(find.text('海边歌单').hitTestable(), findsNothing);
@@ -266,9 +270,9 @@ void main() {
     double offset() => tester.widget<ListView>(songList).controller!.offset;
     final before = offset();
     expect(before, greaterThan(0));
-    await tester.tap(find.text('歌单'));
+    await tester.tap(mode('歌单'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('歌曲'));
+    await tester.tap(mode('歌曲'));
     await tester.pumpAndSettle();
     expect(offset(), closeTo(before, 1));
     await tester.tap(find.byTooltip('清空搜索'));
@@ -295,8 +299,12 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(TextField), findsOneWidget);
-    await tester.ensureVisible(find.text('歌单'));
-    await tester.tap(find.text('歌单'));
+    final playlistMode = find.descendant(
+      of: find.byType(SearchScreen),
+      matching: find.text('歌单'),
+    );
+    await tester.ensureVisible(playlistMode);
+    await tester.tap(playlistMode.hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('搜索公开歌单'), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -272,7 +272,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           final showModes =
               _focusNode.hasFocus ||
               _controller.text.isNotEmpty ||
-              _searchKeyboardSession;
+              _searchKeyboardSession ||
+              // In a very shallow viewport the browse tiles may be below
+              // the fold; keep the actual scope selector accessible instead.
+              constraints.maxHeight < 180;
           final tabs = KgChoiceTabs<SearchKind>(
             options: const {SearchKind.songs: '歌曲', SearchKind.playlists: '歌单'},
             value: _kind,
