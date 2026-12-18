@@ -14,7 +14,9 @@ import 'package:kgmusic/core/widgets/playlist_tile.dart';
 import 'package:kgmusic/features/library/library_overview_sections.dart';
 
 class LibraryScreen extends ConsumerWidget {
-  const LibraryScreen({super.key});
+  const LibraryScreen({super.key, this.playlistsOnly = false});
+
+  final bool playlistsOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,19 +37,28 @@ class LibraryScreen extends ConsumerWidget {
     final favorite = playlists.value
         ?.where((playlist) => playlist.isMyFavorite)
         .firstOrNull;
-    final preview =
-        playlists.value
-            ?.where((playlist) => !playlist.isMyFavorite)
-            .take(4)
-            .toList(growable: false) ??
-        const <Playlist>[];
+    final userId = ref.watch(
+      authControllerProvider.select((auth) => auth.snapshot.userId),
+    );
+    final pins = ready && userId != null
+        ? ref.watch(libraryPinsProvider(userId))
+        : const AsyncData<List<String>>([]);
+    final byId = {
+      for (final playlist in playlists.value ?? const <Playlist>[])
+        playlist.localId: playlist,
+    };
+    final pinned = [for (final id in pins.value ?? const <String>[]) ?byId[id]];
     final content = SafeArea(
       bottom: false,
       child: KgContentWidth(
         child: KgRefresh(
           onRefresh: () => syncLibrary(context, ref),
           child: CustomScrollView(
-            key: const PageStorageKey('library-overview-scroll'),
+            key: PageStorageKey(
+              playlistsOnly
+                  ? 'library-playlists-scroll'
+                  : 'library-overview-scroll',
+            ),
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverPadding(
@@ -63,51 +74,61 @@ class LibraryScreen extends ConsumerWidget {
                     children: [
                       LibraryHeader(
                         canCreate: ready,
+                        playlistsOnly: playlistsOnly,
                         onCreate: () => _createPlaylist(context, ref),
                         syncing: sync?.syncing ?? false,
                         onSync: () => syncLibrary(context, ref),
                       ),
-                      if (preview.isNotEmpty) ...[
-                        const SizedBox(height: 18),
-                        LibraryPlaylistPreview(playlists: preview),
-                      ],
-                      const SizedBox(height: 20),
-                      LibraryCollectionLink(
-                        icon: Icons.star_border_rounded,
-                        title: '我喜欢',
-                        subtitle: favorite == null
-                            ? null
-                            : '${favorite.availableTrackCount} 首歌曲',
-                        onTap: () => context.go('/library/favorites'),
-                      ),
-                      const Divider(height: 1, indent: 42),
-                      LibraryCollectionLink(
-                        icon: Icons.history_rounded,
-                        title: '最近播放',
-                        subtitle: historyCount == null
-                            ? null
-                            : '$historyCount 条记录',
-                        onTap: () => context.go('/library/history'),
-                      ),
-                      const Divider(height: 1, indent: 42),
-                      if (showDownloads) ...[
+                      if (!playlistsOnly) ...[
+                        if (pinned.isNotEmpty) ...[
+                          const SizedBox(height: 18),
+                          const KgSectionHeader(title: '已置顶'),
+                          const SizedBox(height: 10),
+                          LibraryPinnedPlaylists(playlists: pinned),
+                        ],
+                        const SizedBox(height: 20),
                         LibraryCollectionLink(
-                          icon: Icons.download_for_offline_outlined,
-                          title: '已下载',
-                          subtitle: offlineCount == null
-                              ? null
-                              : '$offlineCount 个离线文件',
-                          onTap: () => context.go('/library/downloads'),
+                          icon: Icons.queue_music_rounded,
+                          title: '歌单',
+                          subtitle: null,
+                          onTap: () => context.go('/library/playlists'),
                         ),
                         const Divider(height: 1, indent: 42),
+                        LibraryCollectionLink(
+                          icon: Icons.star_border_rounded,
+                          title: '我喜欢',
+                          subtitle: favorite == null
+                              ? null
+                              : '${favorite.availableTrackCount} 首歌曲',
+                          onTap: () => context.go('/library/favorites'),
+                        ),
+                        const Divider(height: 1, indent: 42),
+                        LibraryCollectionLink(
+                          icon: Icons.history_rounded,
+                          title: '最近播放',
+                          subtitle: historyCount == null
+                              ? null
+                              : '$historyCount 条记录',
+                          onTap: () => context.go('/library/history'),
+                        ),
+                        const Divider(height: 1, indent: 42),
+                        if (showDownloads) ...[
+                          LibraryCollectionLink(
+                            icon: Icons.download_for_offline_outlined,
+                            title: '已下载',
+                            subtitle: offlineCount == null
+                                ? null
+                                : '$offlineCount 个离线文件',
+                            onTap: () => context.go('/library/downloads'),
+                          ),
+                          const Divider(height: 1, indent: 42),
+                        ],
                       ],
-                      const SizedBox(height: 28),
-                      const KgSectionHeader(title: '我的歌单'),
                     ],
                   ),
                 ),
               ),
-              if (!ready)
+              if (playlistsOnly && !ready)
                 SliverToBoxAdapter(
                   child: sync?.failed == true
                       ? KgErrorView(
@@ -116,8 +137,8 @@ class LibraryScreen extends ConsumerWidget {
                         )
                       : const KgLoadingView(label: '正在同步音乐库'),
                 )
-              else
-                _playlistSliver(context, ref, playlists),
+              else if (playlistsOnly)
+                _playlistSliver(context, ref, playlists, userId, pins),
               SliverToBoxAdapter(
                 child: SizedBox(
                   height: PlaybackInsets.scrollPadding(context, extra: 32),
@@ -135,6 +156,8 @@ class LibraryScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     AsyncValue<List<Playlist>> playlists,
+    int? userId,
+    AsyncValue<List<String>> pins,
   ) => playlists.when(
     skipLoadingOnRefresh: true,
     loading: () => const SliverToBoxAdapter(
@@ -172,6 +195,8 @@ class LibraryScreen extends ConsumerWidget {
           itemCount: visible.length,
           itemBuilder: (context, index) {
             final playlist = visible[index];
+            final localId = playlist.localId;
+            final pinned = pins.value?.contains(localId) == true;
             return PlaylistTile(
               title: playlist.name,
               subtitle: _playlistSubtitle(playlist),
@@ -182,6 +207,31 @@ class LibraryScreen extends ConsumerWidget {
                   : playlist.isPrivate
                   ? '私密'
                   : null,
+              trailing: userId == null || localId == null || !pins.hasValue
+                  ? null
+                  : IconButton(
+                      tooltip: pinned
+                          ? '取消置顶：${playlist.name}'
+                          : '置顶：${playlist.name}',
+                      isSelected: pinned,
+                      selectedIcon: const Icon(Icons.push_pin_rounded),
+                      icon: const Icon(Icons.push_pin_outlined),
+                      onPressed: () async {
+                        try {
+                          await ref
+                              .read(libraryRepositoryProvider)
+                              .setPlaylistPinned(
+                                userId,
+                                localId,
+                                pinned: !pinned,
+                              );
+                        } catch (_) {
+                          if (context.mounted) {
+                            showAppError(context, '无法更新置顶状态，请重试');
+                          }
+                        }
+                      },
+                    ),
               onTap: () => context.push(
                 '/playlist',
                 extra: PlaylistTarget.library(playlist),

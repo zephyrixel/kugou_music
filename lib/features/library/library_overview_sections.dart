@@ -8,6 +8,7 @@ import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
+import 'package:kgmusic/core/widgets/kg_back_button.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/account/account_avatar_button.dart';
@@ -21,73 +22,80 @@ class LibraryHeader extends StatelessWidget {
     required this.onCreate,
     required this.syncing,
     required this.onSync,
+    this.playlistsOnly = false,
   });
 
   final bool canCreate;
   final VoidCallback onCreate;
   final bool syncing;
   final VoidCallback onSync;
+  final bool playlistsOnly;
 
   @override
-  Widget build(BuildContext context) => KgPageHeader(
-    title: '资料库',
-    padding: EdgeInsets.zero,
-    actions: [
-      KgGlass(
-        role: KgGlassRole.toolbar,
-        interactive: true,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: '创建歌单',
-              onPressed: canCreate ? onCreate : null,
-              icon: const Icon(Icons.playlist_add_rounded),
-            ),
-            KgGlassMenuButton<_LibraryAction>(
-              tooltip: '资料库操作',
-              onSelected: (action) {
-                switch (action) {
-                  case _LibraryAction.sync:
-                    onSync();
-                  case _LibraryAction.settings:
-                    context.push('/account/settings');
-                }
-              },
-              itemBuilder: (_) => [
-                KgGlassMenuItem(
-                  value: _LibraryAction.sync,
-                  enabled: !syncing,
-                  label: syncing ? '同步中' : '同步音乐库',
-                  icon: Icons.sync_rounded,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (playlistsOnly) const KgBackButton(),
+      KgPageHeader(
+        title: playlistsOnly ? '歌单' : '资料库',
+        padding: EdgeInsets.zero,
+        actions: [
+          KgGlass(
+            role: KgGlassRole.toolbar,
+            interactive: true,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: '创建歌单',
+                  onPressed: canCreate ? onCreate : null,
+                  icon: const Icon(Icons.playlist_add_rounded),
                 ),
-                const KgGlassMenuItem(
-                  value: _LibraryAction.settings,
-                  label: '设置',
-                  icon: Icons.settings_outlined,
+                KgGlassMenuButton<_LibraryAction>(
+                  tooltip: '资料库操作',
+                  onSelected: (action) {
+                    switch (action) {
+                      case _LibraryAction.sync:
+                        onSync();
+                      case _LibraryAction.settings:
+                        context.push('/account/settings');
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    KgGlassMenuItem(
+                      value: _LibraryAction.sync,
+                      enabled: !syncing,
+                      label: syncing ? '同步中' : '同步音乐库',
+                      icon: Icons.sync_rounded,
+                    ),
+                    const KgGlassMenuItem(
+                      value: _LibraryAction.settings,
+                      label: '设置',
+                      icon: Icons.settings_outlined,
+                    ),
+                  ],
+                  icon: const Icon(Icons.more_horiz_rounded),
                 ),
               ],
-              icon: const Icon(Icons.more_horiz_rounded),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 4),
+          if (!playlistsOnly) const AccountAvatarButton(),
+        ],
       ),
-      const SizedBox(width: 4),
-      const AccountAvatarButton(),
     ],
   );
 }
 
-class LibraryPlaylistPreview extends StatelessWidget {
-  const LibraryPlaylistPreview({super.key, required this.playlists});
+class LibraryPinnedPlaylists extends StatelessWidget {
+  const LibraryPinnedPlaylists({super.key, required this.playlists});
 
   final List<Playlist> playlists;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      // The phone layout has three columns; a fourth real playlist wraps
-      // below. On wide layouts the same four entries fit on one row.
+      // Pinned artwork keeps a consistent grid without including unpinned items.
       final columns = constraints.maxWidth >= 560 ? 4 : 3;
       const gap = 12.0;
       final side = ((constraints.maxWidth - gap * (columns - 1)) / columns)

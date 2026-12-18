@@ -13,6 +13,7 @@ class PlaylistTile extends StatelessWidget {
     this.subtitle,
     this.badge,
     this.enabled = true,
+    this.trailing,
   });
 
   final String title;
@@ -22,6 +23,7 @@ class PlaylistTile extends StatelessWidget {
   final String? badge;
   final VoidCallback onTap;
   final bool enabled;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -73,13 +75,15 @@ class PlaylistTile extends StatelessWidget {
                     : KgColors.of(context).disabled,
               ),
             ),
-      trailing: Icon(
-        Icons.chevron_right_rounded,
-        size: 20,
-        color: enabled
-            ? KgColors.of(context).textMuted
-            : KgColors.of(context).disabled,
-      ),
+      trailing:
+          trailing ??
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: enabled
+                ? KgColors.of(context).textMuted
+                : KgColors.of(context).disabled,
+          ),
     ),
   );
 }

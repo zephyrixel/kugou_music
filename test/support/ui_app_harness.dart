@@ -59,6 +59,7 @@ class UiAppHarness {
     Stream<LibraryPlaylistWindow>? playlistWindow,
     Stream<List<HistoryEntry>>? history,
     DownloadManager? downloads,
+    LibraryRepository? library,
     Widget Function(BuildContext, Widget)? builder,
     Widget? rootWidget,
   }) => ProviderScope(
@@ -73,7 +74,9 @@ class UiAppHarness {
       musicRepositoryProvider.overrideWithValue(
         _UiMusic(handler.songs, playlists),
       ),
-      libraryRepositoryProvider.overrideWithValue(_UiLibrary(handler.songs)),
+      libraryRepositoryProvider.overrideWithValue(
+        library ?? _UiLibrary(handler.songs),
+      ),
       libraryReadyProvider.overrideWithValue(true),
       songIsFavoriteProvider.overrideWith((ref, id) => const AsyncData(false)),
       lyricsRepositoryProvider.overrideWithValue(UiLyricsRepository()),
@@ -268,6 +271,9 @@ class _UiMusic extends Fake implements MusicRepository {
 class _UiLibrary extends Fake implements LibraryRepository {
   _UiLibrary(this.songs);
   final List<Song> songs;
+  @override
+  Stream<List<String>> watchPinnedPlaylistIds(int userId) =>
+      Stream.value(const []);
   @override
   Future<int> firstUncoveredPlaylistPage(String localId, int pageSize) async =>
       songs.length ~/ pageSize + 1;

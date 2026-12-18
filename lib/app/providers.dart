@@ -186,6 +186,12 @@ final libraryPlaylistsProvider = StreamProvider<List<Playlist>>(
   (ref) => ref.watch(libraryRepositoryProvider).watchPlaylists(),
 );
 
+final libraryPinsProvider = StreamProvider.autoDispose
+    .family<List<String>, int>(
+      (ref, userId) =>
+          ref.watch(libraryRepositoryProvider).watchPinnedPlaylistIds(userId),
+    );
+
 final libraryPlaylistWindowProvider = StreamProvider.autoDispose
     .family<LibraryPlaylistWindow, String>(
       (ref, localId) =>

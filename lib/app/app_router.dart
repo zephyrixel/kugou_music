@@ -96,6 +96,14 @@ GoRouter _router(AuthController auth, PlayerDockAnchor dock) => GoRouter(
                       builder: (_, _) => const LibraryScreen(),
                       routes: [
                         GoRoute(
+                          path: 'playlists',
+                          pageBuilder: (context, state) => _contentPage(
+                            context: context,
+                            state: state,
+                            child: const LibraryScreen(playlistsOnly: true),
+                          ),
+                        ),
+                        GoRoute(
                           path: 'favorites',
                           pageBuilder: (context, state) => _contentPage(
                             context: context,
