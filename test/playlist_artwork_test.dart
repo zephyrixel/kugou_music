@@ -12,7 +12,7 @@ import 'package:kgmusic/features/playlists/playlist_scaffold.dart';
 
 import 'support/ui_app_harness.dart';
 
-Future<String> writeCover(Directory dir, String filename, Color color) async {
+Future<String> _writeCover(Directory dir, String filename, Color color) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
   canvas.drawColor(color, BlendMode.src);
@@ -36,7 +36,7 @@ void main() {
       final dir = Directory.systemTemp.createTempSync('kg-playlist-art');
       addTearDown(() => dir.deleteSync(recursive: true));
       final art = (await tester.runAsync(
-        () => writeCover(dir, 'red', const Color(0xFFFF2400)),
+        () => _writeCover(dir, 'red', const Color(0xFFFF2400)),
       ))!;
       final harness = await UiAppHarness.create();
       addTearDown(harness.dispose);
@@ -64,50 +64,78 @@ void main() {
         ),
       );
 
-      Future<Color> sample(Offset point) async {
+      final header = find.byType(PlaylistHeader);
+      final artwork = find.descendant(
+        of: header,
+        matching: find.byType(ArtworkFirstFrame),
+      );
+
+      Future<void> openAndDecode(
+        String id,
+        String artworkUri, {
+        required bool succeeded,
+      }) async {
+        final decoded = await tester.runAsync(() async {
+          // Start the route's actual FileImage work in the real async zone,
+          // then wait on the same image stream the painted cover uses.
+          open(id, artworkUri);
+          await tester.pump();
+          final element = tester.element(artwork.first);
+          final source = tester.widget<ArtworkFirstFrame>(artwork.first).source;
+          var loaded = true;
+          await precacheImage(
+            source,
+            element,
+            onError: (_, _) => loaded = false,
+          );
+          return loaded;
+        });
+        expect(decoded, succeeded, reason: 'real image decode for $id');
+        await tester.pumpAndSettle();
+      }
+
+      Future<List<Color>> sample(List<Offset> points) async {
         final boundary = tester.renderObject<RenderRepaintBoundary>(
           find.byKey(view),
         );
         return (await tester.runAsync(() async {
           final image = await boundary.toImage();
-          final rgba = (await image.toByteData(
-            format: ui.ImageByteFormat.rawRgba,
-          ))!;
-          final pixel = 4 * (point.dy.round() * image.width + point.dx.round());
-          final color = Color.fromARGB(
-            255,
-            rgba.getUint8(pixel),
-            rgba.getUint8(pixel + 1),
-            rgba.getUint8(pixel + 2),
-          );
-          image.dispose();
-          return color;
+          try {
+            final rgba = (await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!;
+            return points.map((point) {
+              final pixel =
+                  4 * (point.dy.round() * image.width + point.dx.round());
+              return Color.fromARGB(
+                255,
+                rgba.getUint8(pixel),
+                rgba.getUint8(pixel + 1),
+                rgba.getUint8(pixel + 2),
+              );
+            }).toList();
+          } finally {
+            image.dispose();
+          }
         }))!;
       }
 
-      open('valid', art);
-      await tester.pumpAndSettle();
-      final header = find.byType(PlaylistHeader);
+      await openAndDecode('valid', art, succeeded: true);
       final bounds = tester.getRect(header);
       final swatch = bounds.topLeft + Offset(36, bounds.height * .35);
       final seam = bounds.bottomLeft + const Offset(36, -2);
       final background = KgColors.forBrightness(brightness).background;
-      for (var i = 0; i < 40; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 30)),
-        );
-        await tester.pump();
-        if (await sample(swatch) != background) break;
-      }
-
-      final ambient = await sample(swatch);
+      final [ambient, fade, below] = await sample([
+        swatch,
+        seam,
+        seam + const Offset(0, 4),
+      ]);
       expect(ambient, isNot(background));
       expect(ambient.r, greaterThan(ambient.g));
-      final fade = await sample(seam);
       expect(fade.r, closeTo(background.r, 1 / 255));
       expect(fade.g, closeTo(background.g, 1 / 255));
       expect(fade.b, closeTo(background.b, 1 / 255));
-      expect(await sample(seam + const Offset(0, 4)), background);
+      expect(below, background);
       final layers = tester.widgetList<ArtworkFirstFrame>(
         find.descendant(of: header, matching: find.byType(ArtworkFirstFrame)),
       );
@@ -116,16 +144,13 @@ void main() {
       expect(find.byType(PlaylistSongsView), findsOneWidget);
       expect(find.text('播放全部').hitTestable(), findsOneWidget);
 
-      open('invalid', dir.uri.resolve('missing.png').toString());
-      await tester.pumpAndSettle();
-      for (var i = 0; i < 4; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 25)),
-        );
-        await tester.pump();
-      }
+      await openAndDecode(
+        'invalid',
+        dir.uri.resolve('missing.png').toString(),
+        succeeded: false,
+      );
       expect(tester.getRect(header), bounds);
-      expect(await sample(swatch), background);
+      expect((await sample([swatch])).single, background);
       expect(tester.takeException(), isNull);
     });
   }

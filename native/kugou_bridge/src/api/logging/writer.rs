@@ -185,9 +185,11 @@ mod tests {
             fs::write(directory.join(CURRENT_FILE), value).unwrap();
             rotate_files(&directory).unwrap();
         }
-        assert!(directory.join(FIRST_HISTORY).exists());
-        assert!(directory.join(SECOND_HISTORY).exists());
+        let newest = fs::read_to_string(directory.join(FIRST_HISTORY));
+        let oldest = fs::read_to_string(directory.join(SECOND_HISTORY));
         fs::remove_dir_all(directory).unwrap();
+        assert_eq!(newest.unwrap(), "third");
+        assert_eq!(oldest.unwrap(), "second");
     }
 
     #[test]

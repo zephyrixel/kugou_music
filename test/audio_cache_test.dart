@@ -19,6 +19,7 @@ void main() {
     final directory = await Directory.systemTemp.createTemp('kgmusic-audio-');
     addTearDown(() => directory.delete(recursive: true));
     final manager = await AudioCacheManager.create(directory: directory);
+    addTearDown(manager.dispose);
 
     final first = await manager.sourceFor(
       song,
@@ -108,6 +109,7 @@ void main() {
         directory: directory,
         maxBytes: 1,
       );
+      addTearDown(manager.dispose);
       final handle = await manager.sourceFor(
         song,
         const PlayableResolution(
@@ -121,7 +123,6 @@ void main() {
       handle.release();
       await manager.prune();
       expect(await handle.file.exists(), isFalse);
-      await manager.dispose();
     },
   );
 
@@ -132,6 +133,7 @@ void main() {
       directory: directory,
       maxBytes: 10,
     );
+    addTearDown(manager.dispose);
     final oldFile = File('${directory.path}/old.mp3');
     final newFile = File('${directory.path}/new.mp3');
     await oldFile.writeAsBytes(List.filled(8, 1));
@@ -154,6 +156,7 @@ void main() {
         directory: directory,
         maxBytes: 100,
       );
+      addTearDown(manager.dispose);
       final oldFile = File('${directory.path}/old.mp3');
       final newFile = File('${directory.path}/new.mp3');
       await oldFile.writeAsBytes(List.filled(8, 1));
@@ -182,6 +185,7 @@ void main() {
         directory: directory,
         maxBytes: 100,
       );
+      addTearDown(manager.dispose);
       final activeFile = File('${directory.path}/active.mp3');
       await activeFile.writeAsBytes(List.filled(12, 1));
       manager.setActive(
@@ -197,8 +201,7 @@ void main() {
       await manager.setMaxBytes(10);
       expect(await activeFile.exists(), isTrue);
 
-      manager.setActive(null);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await _releaseActiveAndWatchDeletion(manager, activeFile);
       expect(await activeFile.exists(), isFalse);
     },
   );
@@ -211,6 +214,7 @@ void main() {
       );
       addTearDown(() => directory.delete(recursive: true));
       final manager = await AudioCacheManager.create(directory: directory);
+      addTearDown(manager.dispose);
       final expected = await manager.sourceFor(
         song,
         const PlayableResolution(
@@ -232,9 +236,22 @@ void main() {
       await manager.clear();
       expect(await active.file.exists(), isTrue);
 
-      manager.setActive(null);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await _releaseActiveAndWatchDeletion(manager, active.file);
       expect(await active.file.exists(), isFalse);
     },
   );
+}
+
+/// Observe the automatic cleanup. Explicitly calling prune/clear after the
+/// release would mask a regression where setActive(null) never starts it.
+Future<void> _releaseActiveAndWatchDeletion(
+  AudioCacheManager manager,
+  File file,
+) async {
+  final deleted = file.parent
+      .watch(events: FileSystemEvent.delete)
+      .timeout(const Duration(seconds: 5))
+      .firstWhere((event) => event.path == file.path);
+  manager.setActive(null);
+  await deleted;
 }

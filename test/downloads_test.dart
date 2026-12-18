@@ -235,11 +235,13 @@ void main() {
       await manager.cancelGroup(a);
       expect(await store.groupJobs(1, b), [view.jobs.single.id]);
       await manager.setNetworkAllowed(true);
-      await _until(
-        () async => (await store.jobs(1)).single.status == DownloadState.ready,
+      final ready = await _waitForDownloads(
+        store,
+        1,
+        (view) => view.jobs.single.status == DownloadState.ready,
       );
       expect(calls, 2);
-      final row = (await store.jobs(1)).single;
+      final row = ready.jobs.single;
       expect(row.entityTag, isNull);
       expect(row.sourceIdentity, isNull);
       expect(row.digest, 'audio-v1:${sha256.convert(audio)}');
@@ -262,7 +264,12 @@ void main() {
       await manager.remove(row.id);
       expect(await retained.exists(), isTrue);
       local.release();
-      await _until(() async => !await retained.exists());
+      await _waitForDownloads(
+        store,
+        1,
+        (view) => view.jobs.every((job) => job.id != row.id),
+      );
+      expect(await retained.exists(), isFalse);
     },
   );
 
@@ -314,18 +321,18 @@ void main() {
         quality: AudioQuality.high,
         allowLower: true,
       );
-      await _until(
-        () async =>
-            (await store.jobs(9))
-                .where(
-                  (row) =>
-                      row.status == DownloadState.ready ||
-                      row.status == DownloadState.failed,
-                )
-                .length ==
-            3,
+      final settled = await _waitForDownloads(
+        store,
+        9,
+        (view) =>
+            view.jobs.length == 3 &&
+            view.jobs.every(
+              (row) =>
+                  row.status == DownloadState.ready ||
+                  row.status == DownloadState.failed,
+            ),
       );
-      final rows = await store.jobs(9);
+      final rows = settled.jobs;
       expect(rows[0].failure, DownloadProblem.qualityUnavailable);
       expect(rows[1].quality, AudioQuality.standard);
       expect(rows[2].failure, DownloadProblem.unavailable);
@@ -363,7 +370,7 @@ void main() {
             ..statusCode = HttpStatus.partialContent
             ..headers.set(
               'content-range',
-              'bytes $split-${media.length - 1}/${media.length}',
+              'bytes $from-${media.length - 1}/${media.length}',
             )
             ..contentLength = media.length - from
             ..add(media.sublist(from));
@@ -396,18 +403,33 @@ void main() {
         quality: AudioQuality.standard,
         allowLower: false,
       );
-      await _until(
-        () async => (await store.jobs(1)).single.receivedBytes >= 512 * 1024,
+      final started = await _waitForDownloads(
+        store,
+        1,
+        (view) => view.jobs.single.receivedBytes >= 512 * 1024,
       );
-      final row = (await store.jobs(1)).single;
-      final part = File('${directory.path}/1/${row.id}.part');
-      await _until(() async => await part.length() == split);
+      final row = started.jobs.single;
+      final idle = manager.activity.firstWhere((busy) => !busy);
       await manager.pause(row.id);
+      // The HTTP response is still held open: this idle notification proves
+      // that the cancelled worker has stopped and closed its partial file.
+      await idle.timeout(const Duration(seconds: 5));
       final checkpoint = (await store.jobs(1)).single;
       expect(checkpoint.status, DownloadState.paused);
+      expect(checkpoint.receivedBytes, greaterThanOrEqualTo(row.receivedBytes));
+      final part = File('${directory.path}/1/${row.id}.part');
+      final written = await part.length();
+      expect(written, inInclusiveRange(checkpoint.receivedBytes, split));
+
+      // Deliberately simulate additional uncheckpointed bytes independent
+      // of how the kernel delivered its last chunk. Resume must discard them.
+      await part.writeAsBytes(List.filled(8192, 0xA5), mode: FileMode.append);
+      expect(await part.length(), greaterThan(checkpoint.receivedBytes));
       await manager.resume(row.id);
-      await _until(
-        () async => (await store.jobs(1)).single.status == DownloadState.ready,
+      await _waitForDownloads(
+        store,
+        1,
+        (view) => view.jobs.single.status == DownloadState.ready,
       );
       expect(requests, [null, 'bytes=${checkpoint.receivedBytes}-']);
       expect(await (await manager.localSource(foo))?.file.readAsBytes(), media);
@@ -443,10 +465,12 @@ void main() {
       quality: AudioQuality.standard,
       allowLower: false,
     );
-    await _until(
-      () async => (await store.jobs(3)).single.status == DownloadState.failed,
+    final failed = await _waitForDownloads(
+      store,
+      3,
+      (view) => view.jobs.single.status == DownloadState.failed,
     );
-    expect((await store.jobs(3)).single.failure, DownloadProblem.storage);
+    expect(failed.jobs.single.failure, DownloadProblem.storage);
     expect(await manager.localSource(foo), isNull);
   });
 
@@ -518,13 +542,14 @@ class _Resolver implements PlayerSdk {
 AuthSnapshot _account(int id) =>
     AuthSnapshot(authenticated: true, fingerprintRegistered: true, userId: id);
 
-Future<void> _until(Future<bool> Function() predicate) async {
-  for (var count = 0; count < 250; count++) {
-    if (await predicate()) return;
-    await Future<void>.delayed(const Duration(milliseconds: 12));
-  }
-  throw TestFailure('download did not reach the expected state');
-}
+Future<DownloadView> _waitForDownloads(
+  DownloadStore store,
+  int owner,
+  bool Function(DownloadView) predicate,
+) => store
+    .watch(owner)
+    .timeout(const Duration(seconds: 5))
+    .firstWhere(predicate);
 
 Uint8List _wav(int samples) {
   final bytes = Uint8List(44 + 2 * samples);

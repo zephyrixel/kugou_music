@@ -1134,8 +1134,7 @@ void main() {
     sdk.playlists = const [_favoritePlaylist];
     await library.activate(99);
     await library.recordPlayed(localSong);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(sdk.historyUploads, isNotEmpty);
+    // The fake records the upload arguments synchronously when invoked.
     expect(sdk.historyUploads.single.mixSongId, localSong.mixSongId);
   });
 

@@ -22,8 +22,9 @@ class ReleaseGates(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.temp = Path(directory.name)
         self.env = {
-            **os.environ,
-            "PATH": f"{self.temp}:{os.environ['PATH']}",
+            "PATH": f"{self.temp}:{os.defpath}",
+            "LC_ALL": "C",
+            "GIT_TERMINAL_PROMPT": "0",
             "GH_REPO": "fixture/app",
             "RELEASE_TAG": TAG,
             "TARGET_COMMIT": COMMIT,
@@ -32,6 +33,10 @@ class ReleaseGates(unittest.TestCase):
             "ANDROID_SHA256": "1" * 64,
             "WINDOWS_SHA256": "2" * 64,
         }
+        # A regression must not find the real clients or inherit credentials.
+        # Tests that expect a call replace the corresponding guard explicitly.
+        for client in ("git", "gh", "curl"):
+            self.script(client, f'echo "unexpected {client} in release fixture" >&2; exit 125')
 
     def script(self, name, body):
         path = self.temp / name
@@ -46,6 +51,7 @@ class ReleaseGates(unittest.TestCase):
             text=True,
             capture_output=True,
             check=False,
+            timeout=20,
         )
 
     def test_versions(self):

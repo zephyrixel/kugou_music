@@ -67,7 +67,7 @@ void main() {
       addTearDown(handler.dispose);
       sdk.controlled = true;
       final old = handler.playSong(songA);
-      await Future<void>.delayed(Duration.zero);
+      await sdk.waitForResolution(songA);
       sdk.unavailableSongIds.add(songB.id);
       await expectLater(
         handler.playSong(songB),
@@ -327,7 +327,7 @@ void main() {
     await handler.playSong(songA, queueRequest: request);
     sdk.controlled = true;
     final switching = handler.skipToQueueItem(1);
-    await Future<void>.delayed(Duration.zero);
+    await sdk.waitForResolution(songB);
     await handler.moveQueueItem(1, 0);
     await handler.loadMoreQueue();
     sdk.complete(songB, AudioQuality.standard);
@@ -481,6 +481,9 @@ void main() {
     final player = _FakeAudioPlayer();
     final handler = _handler(_FakePlayerSdk(), player, []);
     final source = _QueueSource()..failure = true;
+    final failedPrefetch = handler.queueStateStream.firstWhere(
+      (state) => state?.error != null,
+    );
     await handler.playSong(
       songA,
       queueRequest: PlaybackQueueRequest(
@@ -495,7 +498,10 @@ void main() {
         pageSize: 1,
       ),
     );
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await failedPrefetch;
+    // Let the failed load's whenComplete run before checking that it did
+    // not schedule another automatic prefetch.
+    await Future<void>(() {});
     expect(source.calls, 1);
     expect(handler.queueState?.error, isNotNull);
     source.failure = false;
@@ -530,14 +536,20 @@ void main() {
       final player = _FakeAudioPlayer();
       final handler = _handler(sdk, player, []);
       await handler.playSong(songA);
-      player.emitPosition(const Duration(seconds: 1));
-      await Future<void>.delayed(Duration.zero);
+      Future<void> reachPreviewEnd() async {
+        final notice = handler.messages.firstWhere(
+          (message) => message != null,
+        );
+        player.emitPosition(const Duration(seconds: 1));
+        await notice;
+      }
+
+      await reachPreviewEnd();
       expect(player.playing, isFalse);
       await handler.play();
       expect(player.position, Duration.zero);
       expect(player.playing, isTrue);
-      player.emitPosition(const Duration(seconds: 1));
-      await Future<void>.delayed(Duration.zero);
+      await reachPreviewEnd();
       expect(player.playing, isFalse);
       await handler.seek(const Duration(seconds: 20));
       expect(player.position, const Duration(seconds: 1));
@@ -555,7 +567,10 @@ void main() {
 
     final first = handler.playSong(songA, queueSongs: const [songA, songB]);
     final second = handler.playSong(songB, queueSongs: const [songA, songB]);
-    await Future<void>.delayed(Duration.zero);
+    await Future.wait([
+      sdk.waitForResolution(songA),
+      sdk.waitForResolution(songB),
+    ]);
 
     sdk.complete(songB, AudioQuality.standard);
     await second;
@@ -712,7 +727,7 @@ void main() {
       await handler.playSong(songA);
       sdk.controlled = true;
       final old = handler.setPlaybackQuality(AudioQuality.high);
-      await Future<void>.delayed(Duration.zero);
+      await sdk.waitForResolution(songA);
       expect(sdk.requestedQualities.last, AudioQuality.high);
 
       final latest = handler.setPlaybackQuality(AudioQuality.flac);
@@ -847,9 +862,12 @@ void main() {
           queueSongs: const [songA, songB],
           startOrder: order,
         );
+        final rewound = handler.positionStream.firstWhere(
+          (position) => position == Duration.zero,
+        );
         player.emitPosition(const Duration(minutes: 3));
         player.emitCompleted();
-        await Future<void>.delayed(Duration.zero);
+        await rewound;
         expect(sdk.requestedQualities, hasLength(3));
         expect(handler.mediaItem.value?.id, songA.id);
         expect(player.position, Duration.zero);
@@ -888,9 +906,12 @@ void main() {
     final history = <Song>[];
     final handler = _handler(sdk, player, history);
 
+    final advanced = handler.mediaItem.firstWhere(
+      (item) => item?.id == songB.id,
+    );
     await handler.playSong(songA, queueSongs: const [songA, songB]);
     player.emitCompleted();
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await advanced;
 
     expect(handler.currentIndex, 1);
     expect(handler.songs[handler.currentIndex], songB);
@@ -984,8 +1005,11 @@ void main() {
     addTearDown(handler.dispose);
     await handler.playSong(songA, queueSongs: const [songA, songB, songC]);
 
+    final advanced = handler.mediaItem.firstWhere(
+      (item) => item?.id == songC.id,
+    );
     player.emitCompleted();
-    await Future<void>.delayed(Duration.zero);
+    await advanced;
 
     expect(handler.mediaItem.value?.id, songC.id);
     expect(handler.playbackIssue, isNull);
@@ -1054,7 +1078,7 @@ void main() {
       await handler.playSong(songA);
       sdk.controlled = true;
       final switchSong = handler.playSong(songB);
-      await Future<void>.delayed(Duration.zero);
+      await sdk.waitForResolution(songB);
 
       await handler.pause();
       sdk.complete(songB, AudioQuality.standard);
@@ -1125,7 +1149,12 @@ class _FakePlayerSdk implements PlayerSdk {
   bool registrationRequired = false;
   int deviceRegistrations = 0;
   final Map<String, Completer<PlaybackResolution>> _resolutions = {};
+  final _resolutionStarts = <String, Completer<void>>{};
   final List<AudioQuality> requestedQualities = [];
+
+  Future<void> waitForResolution(Song song) => _resolutions.containsKey(song.id)
+      ? Future<void>.value()
+      : (_resolutionStarts[song.id] ??= Completer<void>()).future;
 
   void complete(Song song, AudioQuality quality) {
     _resolutions.remove(song.id)!.complete(_resolution(song, quality));
@@ -1156,7 +1185,9 @@ class _FakePlayerSdk implements PlayerSdk {
       return Future.value(const UnavailableResolution());
     }
     if (!controlled) return Future.value(_resolution(song, quality));
-    return (_resolutions[song.id] ??= Completer()).future;
+    final result = _resolutions[song.id] ??= Completer();
+    _resolutionStarts.remove(song.id)?.complete();
+    return result.future;
   }
 
   PlayableResolution _resolution(Song song, AudioQuality quality) => preview
