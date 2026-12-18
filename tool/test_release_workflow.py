@@ -115,11 +115,11 @@ class ReleaseGates(unittest.TestCase):
                 self.draft(assets=assets)
                 self.assertNotEqual(self.run_gate("release_draft.sh", "complete").returncode, 0)
 
-    def android(self, signer=CERT, code="2009", abi="arm64-v8a"):
+    def android(self, signer=CERT, code="2009", abi="arm64-v8a", baseline="2008"):
         self.env["APKSIGNER"] = str(self.script(
             "apksigner", f'echo "Signer #1 certificate SHA-256 digest: {signer}"'))
         self.env["AAPT2"] = str(self.script(
-            "aapt2", "case \"$3\" in *old.apk) name=1.0.0; code=2008;; "
+            "aapt2", f"case \"$3\" in *old.apk) name=1.0.0; code={baseline};; "
             f"*) name=1.0.1; code={code};; esac\n"
             "echo \"package: name='com.zephyrixel.kgmusic' versionCode='$code' versionName='$name'\""))
         apk = self.temp / "new.apk"
@@ -148,6 +148,10 @@ class ReleaseGates(unittest.TestCase):
                     f'echo "V3.1 Signer: certificate SHA-256 digest: {v3}"'))
                 result = self.run_gate("verify_release_apk.sh", "--certificate", self.temp / "old.apk")
                 self.assertEqual(result.returncode, expected, result.stderr)
+
+    def test_android_compares_the_existing_preview_manifest(self):
+        self.assertEqual(self.android(code="2012", baseline="2011").returncode, 0)
+        self.assertNotEqual(self.android(code="2011", baseline="2011").returncode, 0)
 
     def test_android_signature_abi_and_upgrade_code(self):
         result = self.android()

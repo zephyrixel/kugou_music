@@ -23,7 +23,7 @@ git push origin refs/tags/v1.2.3+12
 ## 公开的下载
 
 1. `KGMusic-<tag>-android-arm64-v8a.apk`：仅打包 ARMv8/AArch64。校验应用 ID、
-   Flutter/Rust 库、第三方声明、与历史公开 APK 相同的证书，以及比上一正式 ARM64 安装包
+   Flutter/Rust 库、第三方声明、与历史公开 APK 相同的证书，以及比最近公开正式版和预发布版 ARM64 安装包
    更高的 `versionCode`。安装过同应用的较新测试包时，仍需选择更高构建号。
 2. `KGMusic-<tag>-windows-x64.zip`：便携版，先完整解压，再启动 `kgmusic.exe`。
    ZIP 内主程序和 Flutter/Rust 原生库均校验为 x64；使用系统 WinRT 音频后端，不分发

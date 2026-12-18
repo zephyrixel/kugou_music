@@ -116,23 +116,35 @@ jobs:
           toolchain: stable
           targets: aarch64-linux-android
       - run: flutter pub get
-      - name: Download the last published ARM64 APK for upgrade verification
+      - name: Download stable and preview ARM64 APK upgrade baselines
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          asset="$(gh api "repos/$GH_REPO/releases/latest" | jq -ce '
-            [.assets[] | select(.name | endswith("-android-arm64-v8a.apk"))] |
-            if length == 1 then .[0] else error("Latest public release has no unique ARM64 APK") end
+          download_arm64() {
+            local release="$1" destination="$2" asset url digest
+            asset="$(jq -ce '
+              [.assets[] | select(.name | endswith("-android-arm64-v8a.apk"))] |
+              if length == 1 then .[0] else error("Published release has no unique ARM64 APK") end
+            ' <<<"$release")"
+            url="$(jq -er .browser_download_url <<<"$asset")"
+            digest="$(jq -er .digest <<<"$asset")"
+            [[ "$url" == "https://github.com/$GH_REPO/releases/download/"* ]]
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            curl -fsSL --retry 3 --proto '=https' "$url" -o "$destination"
+            printf '%s  %s\n' "${digest#sha256:}" "$destination" | sha256sum --check
+          }
+          stable="$(gh api "repos/$GH_REPO/releases/latest")"
+          download_arm64 "$stable" "$RUNNER_TEMP/previous-arm64.apk"
+          preview="$(gh api --paginate -X GET "repos/$GH_REPO/releases" -f per_page=100 | jq -cs '
+            [ .[][] | select(.prerelease == true and .draft == false and .published_at != null) ] |
+            sort_by(.published_at) | last // empty
           ')"
-          url="$(jq -r .browser_download_url <<<"$asset")"
-          digest="$(jq -r .digest <<<"$asset")"
-          [[ "$url" == "https://github.com/$GH_REPO/releases/download/"* ]]
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          curl -fsSL --retry 3 --proto '=https' "$url" -o "$RUNNER_TEMP/previous-arm64.apk"
-          printf '%s  %s\n' "${digest#sha256:}" "$RUNNER_TEMP/previous-arm64.apk" | sha256sum --check
+          if [[ -n "$preview" ]]; then
+            download_arm64 "$preview" "$RUNNER_TEMP/previous-preview-arm64.apk"
+          fi
       - name: Select build tools that verify the historical signer
         shell: bash
         run: |
@@ -209,8 +221,11 @@ jobs:
         run: |
           set -euo pipefail
           export APKSIGNER="$APK_BUILD_TOOLS/apksigner" AAPT2="$APK_BUILD_TOOLS/aapt2"
-          bash tool/verify_release_apk.sh "build/packages/KGMusic-$RELEASE_TAG-android-arm64-v8a.apk" \
-            "$RUNNER_TEMP/previous-arm64.apk" "$BUILD_NAME"
+          apk="build/packages/KGMusic-$RELEASE_TAG-android-arm64-v8a.apk"
+          bash tool/verify_release_apk.sh "$apk" "$RUNNER_TEMP/previous-arm64.apk" "$BUILD_NAME"
+          if [[ -f "$RUNNER_TEMP/previous-preview-arm64.apk" ]]; then
+            bash tool/verify_release_apk.sh "$apk" "$RUNNER_TEMP/previous-preview-arm64.apk" "$BUILD_NAME"
+          fi
       - name: Upload Android APK directly to the draft
         id: upload
         shell: bash
