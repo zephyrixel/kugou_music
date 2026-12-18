@@ -15,6 +15,7 @@ import 'package:kgmusic/core/widgets/kg_form_group.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/kg_motion.dart';
 import 'package:kgmusic/features/auth/auth_controller.dart';
+import 'package:kgmusic/features/auth/login_screen.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
 import 'package:kgmusic/features/settings/settings_screen.dart';
@@ -680,7 +681,15 @@ void main() {
           await capture('launch');
           harness.auth.present(AuthStatus.guest);
           await capture('login');
-          await tapRevealed(find.text('登录'));
+          await tapRevealed(
+            find.text('登录'),
+            scrollable: find
+                .descendant(
+                  of: find.byType(LoginScreen),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
           await capture('login-validation');
           harness.auth.present(
             AuthStatus.expired,
