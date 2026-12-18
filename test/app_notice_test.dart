@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/widgets/app_notice.dart';
+import 'package:kgmusic/features/home/home_screen.dart';
 
 import 'support/ui_app_harness.dart';
 
@@ -61,10 +62,11 @@ void main() {
       addTearDown(app.dispose);
       await tester.pumpWidget(app.app());
       await tester.pumpAndSettle();
-      final source = tester.element(find.text('为你精选').first);
+      final source = tester.element(find.byType(HomeScreen));
       app.router.go('/search');
       await tester.pumpAndSettle();
       expect(source.mounted, isTrue);
+      expect(TickerMode.of(source), isFalse);
       showAppError(source, '后台标签页的迟到错误');
       await tester.pumpAndSettle();
       expect(find.text('后台标签页的迟到错误'), findsNothing);
