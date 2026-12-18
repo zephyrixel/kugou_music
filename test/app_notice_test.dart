@@ -14,7 +14,6 @@ void main() {
         await tester.pumpWidget(app.app(reduceMotion: reduceMotion));
         await tester.pumpAndSettle();
         final context = tester.element(find.byType(Scaffold).last);
-        final messenger = ScaffoldMessenger.of(context);
         showAppMessage(context, '准备下载');
         showAppMessage(context, '准备下载');
         await tester.pump();
@@ -42,7 +41,9 @@ void main() {
         showAppError(context, '另一个失败');
         await tester.pump();
         await tester.pumpAndSettle();
-        clearAppNotice(messenger);
+        final close = MaterialLocalizations.of(context).closeButtonTooltip;
+        await tester.tap(find.byTooltip(close));
+        await tester.pumpAndSettle();
         showAppMessage(context, '新的结果');
         await tester.pump();
         await tester.pumpAndSettle();
@@ -52,6 +53,23 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'mounted but inactive shell branch does not display a late error',
+    (tester) async {
+      final app = await UiAppHarness.create();
+      addTearDown(app.dispose);
+      await tester.pumpWidget(app.app());
+      await tester.pumpAndSettle();
+      final source = tester.element(find.text('为你精选').first);
+      app.router.go('/search');
+      await tester.pumpAndSettle();
+      expect(source.mounted, isTrue);
+      showAppError(source, '后台标签页的迟到错误');
+      await tester.pumpAndSettle();
+      expect(find.text('后台标签页的迟到错误'), findsNothing);
+    },
+  );
 
   testWidgets(
     'navigation expires the old notice without dismissing a new one',

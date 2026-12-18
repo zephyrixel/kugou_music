@@ -54,7 +54,11 @@ void _showFromRoute(
   String message, {
   required bool isError,
 }) {
-  if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return;
+  if (!context.mounted ||
+      !TickerMode.of(context) ||
+      ModalRoute.isCurrentOf(context) == false) {
+    return;
+  }
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
   _showNotice(context, messenger, message, isError: isError);
