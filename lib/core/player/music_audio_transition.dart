@@ -2,6 +2,34 @@ part of 'music_audio_handler.dart';
 
 typedef _PlaybackStamp = ({int request, int? account, Object? queue});
 
+typedef _PlaybackAttempt = ({
+  PlaybackQueueRequest request,
+  int index,
+  Duration? initialPosition,
+  bool autoPlay,
+  bool recordHistory,
+  PlaybackOrder? startOrder,
+  Object? queueIdentity,
+});
+
+enum PlaybackIssueKind {
+  denied,
+  unavailable,
+  downloadedFileMissing,
+  loadFailed,
+  startFailed,
+}
+
+/// A failure of a specific playback request, not a one-shot toast. An old
+/// instance cannot retry a newer request or one from another account.
+class PlaybackIssue {
+  PlaybackIssue(this.kind, this.song);
+
+  final PlaybackIssueKind kind;
+  final Song song;
+  bool get canRetry => kind != PlaybackIssueKind.denied;
+}
+
 extension _MusicAudioTransitionRuntime on MusicAudioHandler {
   Future<void> _requestPlayback({
     required PlaybackQueueRequest request,
@@ -10,6 +38,8 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     bool autoPlay = true,
     bool recordHistory = true,
     PlaybackOrder? startOrder,
+    bool reportIssue = true,
+    bool skipUnavailable = false,
   }) async {
     if (_disposed || index < 0 || index >= request.songs.length) return;
     _loadGeneration++;
@@ -19,9 +49,19 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     final queueIdentity = identical(request, _queueRequest)
         ? _queueController.identity
         : null;
+    final playbackAttempt = (
+      request: request,
+      index: index,
+      initialPosition: initialPosition,
+      autoPlay: autoPlay,
+      recordHistory: recordHistory,
+      startOrder: startOrder,
+      queueIdentity: queueIdentity,
+    );
     final song = request.songs[index];
     final requestedQuality = _preferredQuality;
-    final previousQuality = _qualityState;
+    final previousQuality = _settledQualityState;
+    _setPlaybackIssue(null);
     _messages.add(null);
     _emitQualityState(
       PlaybackQualityState(requested: requestedQuality, switching: true),
@@ -41,7 +81,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
                 : null,
           );
           if (!_isCurrentRequest(owner)) return;
-          if (prepared == null) throw _PlaybackUnavailableException(owner);
+          if (prepared == null) return;
           await _commitPlayback(
             prepared,
             request: request,
@@ -71,7 +111,21 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
       }
     } catch (error) {
       if (!_isCurrentRequest(owner)) return;
-      _failPlayback(requestedQuality, error);
+      AppLog.error(
+        '播放切换失败 quality=${requestedQuality.name}',
+        target: 'player.transition',
+        error: error,
+      );
+      if (reportIssue &&
+          !(skipUnavailable && error is _PlaybackUnavailableException)) {
+        _reportPlaybackIssue(
+          error is _PlaybackUnavailableException
+              ? error.kind
+              : PlaybackIssueKind.loadFailed,
+          owner,
+          playbackAttempt,
+        );
+      }
       rethrow;
     } finally {
       if (_isCurrentRequest(owner) && _qualityState.switching) {
@@ -112,18 +166,30 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
         );
       }
     }
-    if (localOnly) return null;
+    if (localOnly) {
+      throw _PlaybackUnavailableException(
+        owner,
+        PlaybackIssueKind.downloadedFileMissing,
+      );
+    }
     var resolution = await _sdk.resolve(song, quality: requestedQuality);
     if (!_isCurrentRequest(owner)) return null;
-    if (resolution is DeniedResolution || resolution is UnavailableResolution) {
+    final denied = resolution is DeniedResolution;
+    if (denied || resolution is UnavailableResolution) {
       resolution = await _sdk.resolve(
         song,
         quality: requestedQuality,
         freePreview: true,
       );
     }
-    if (!_isCurrentRequest(owner) || resolution is! PlayableResolution) {
-      return null;
+    if (!_isCurrentRequest(owner)) return null;
+    if (resolution is! PlayableResolution) {
+      throw _PlaybackUnavailableException(
+        owner,
+        denied || resolution is DeniedResolution
+            ? PlaybackIssueKind.denied
+            : PlaybackIssueKind.unavailable,
+      );
     }
     final previewEnd =
         resolution is PreviewResolution && resolution.endMs != null
@@ -184,7 +250,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
           );
           if (_isCurrentRequest(owner) &&
               _shouldStart(transportRevision, otherwise: previousPlaying)) {
-            _startPlayer();
+            _startPlayer(reportIssue: false);
           }
         } catch (error) {
           AppLog.warn('恢复上一音源失败', target: 'player.engine', error: error);
@@ -225,6 +291,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
       _queueController.selectSong(prepared.song);
     }
     if (startOrder != null) _queueController.setOrder(startOrder);
+    _activePlayback = _playbackStamp;
     _publishMediaQueue();
     mediaItem.add(
       _toMediaItem(prepared.song, actualDuration: _currentMediaDuration),
@@ -257,18 +324,37 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     _maybePrefetchQueue();
   });
 
-  void _failPlayback(AudioQuality requestedQuality, Object error) {
-    AppLog.error(
-      '播放切换失败 quality=${requestedQuality.name}',
-      target: 'player.transition',
-      error: error,
-    );
-    _emitQualityState(PlaybackQualityState(requested: requestedQuality));
-    _messages.add('暂时无法播放这首歌曲，请稍后重试');
+  void _reportPlaybackIssue(
+    PlaybackIssueKind kind,
+    _PlaybackStamp owner,
+    _PlaybackAttempt attempt,
+  ) {
+    if (!_isCurrentRequest(owner)) return;
+    final song = attempt.request.songs[attempt.index];
+    if (attempt.queueIdentity != null &&
+        (!identical(attempt.queueIdentity, _queueController.identity) ||
+            !_songs.any((entry) => entry.id == song.id))) {
+      return;
+    }
+    _setPlaybackIssue((
+      issue: PlaybackIssue(kind, song),
+      owner: owner,
+      attempt: attempt,
+    ));
+  }
+
+  void _setPlaybackIssue(
+    ({PlaybackIssue issue, _PlaybackAttempt attempt, _PlaybackStamp owner})?
+    pending,
+  ) {
+    if (_disposed || identical(pending, _pendingPlaybackIssue)) return;
+    _pendingPlaybackIssue = pending;
+    _playbackIssues.add(pending?.issue);
   }
 
   void _emitQualityState(PlaybackQualityState state) {
     if (_disposed) return;
+    if (!state.switching) _settledQualityState = state;
     _qualityState = state;
     _qualityStates.add(state);
   }
@@ -384,7 +470,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
         while (_queueController.hasShuffleCandidates ||
             _queueRequest?.hasMore == true) {
           try {
-            await _skipToNextInternal();
+            await _skipToNextInternal(skipUnavailable: true);
             return;
           } on _PlaybackUnavailableException catch (error) {
             if (!acceptOwnFailedRequest(error.owner)) return;
@@ -425,6 +511,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
             initialPosition: Duration.zero,
             autoPlay: true,
             recordHistory: true,
+            skipUnavailable: true,
           );
           return;
         } on _PlaybackUnavailableException catch (error) {
@@ -435,7 +522,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
       }
     } catch (error) {
       AppLog.error('自动切换下一首失败', target: 'player.transition', error: error);
-      if (!_disposed && identical(source, _currentAudioHandle)) {
+      if (ownsCompletion() && identical(source, _currentAudioHandle)) {
         _messages.add('暂时无法切换到下一首，请稍后重试');
       }
     } finally {
@@ -499,6 +586,8 @@ class _PlaybackAudioHandle {
 }
 
 class _PlaybackUnavailableException extends MusicSdkException {
-  const _PlaybackUnavailableException(this.owner) : super('当前歌曲暂时无法播放');
+  const _PlaybackUnavailableException(this.owner, this.kind)
+    : super('当前歌曲暂时无法播放');
   final _PlaybackStamp owner;
+  final PlaybackIssueKind kind;
 }

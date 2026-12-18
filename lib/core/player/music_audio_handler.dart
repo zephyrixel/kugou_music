@@ -72,6 +72,14 @@ class MusicAudioHandler extends BaseAudioHandler
         if (!_disposed && _restoredPosition == null) _positions.add(position);
       }),
     );
+    if (accountSession case final session?) {
+      _subscriptions.add(
+        session.generationChanges.listen((_) {
+          _setPlaybackIssue(null);
+          _messages.add(null);
+        }),
+      );
+    }
     _observingLifecycle = observeLifecycle;
     if (_observingLifecycle) WidgetsBinding.instance.addObserver(this);
     unawaited(
@@ -114,10 +122,15 @@ class MusicAudioHandler extends BaseAudioHandler
       revision == _transportRevision ? otherwise : _userWantsPlayback;
   AudioQuality _preferredQuality;
   PlaybackQualityState _qualityState;
+  late PlaybackQualityState _settledQualityState = _qualityState;
   Duration? _previewEnd;
   bool _previewStopped = false;
   _PlaybackAudioHandle? _currentAudioHandle;
   Future<void> _commitTail = Future<void>.value();
+  final _playbackIssues = StreamController<PlaybackIssue?>.broadcast();
+  ({PlaybackIssue issue, _PlaybackAttempt attempt, _PlaybackStamp owner})?
+  _pendingPlaybackIssue;
+  _PlaybackStamp? _activePlayback;
   final _playbackEffects = <Future<void>>{};
   Future<void> _persistTail = Future<void>.value();
   _PlaybackAudioHandle? _advancingSource;
@@ -132,6 +145,51 @@ class MusicAudioHandler extends BaseAudioHandler
   Duration? _currentMediaDuration;
   bool _observingLifecycle = false;
   bool _disposed = false;
+
+  PlaybackIssue? get playbackIssue {
+    final pending = _pendingPlaybackIssue;
+    return pending != null && _isCurrentRequest(pending.owner)
+        ? pending.issue
+        : null;
+  }
+
+  Stream<PlaybackIssue?> get playbackIssueStream => _playbackIssues.stream;
+
+  Future<void> retryPlaybackIssue(PlaybackIssue issue) async {
+    final pending = _pendingPlaybackIssue;
+    if (pending == null ||
+        !issue.canRetry ||
+        !identical(playbackIssue, issue)) {
+      return;
+    }
+    final attempt = pending.attempt;
+    final request = attempt.queueIdentity == null
+        ? attempt.request
+        : _queueRequest;
+    final index = attempt.queueIdentity == null
+        ? attempt.index
+        : _songs.indexWhere((song) => song.id == issue.song.id);
+    if (request == null ||
+        index < 0 ||
+        (attempt.queueIdentity != null &&
+            !identical(attempt.queueIdentity, _queueController.identity))) {
+      _setPlaybackIssue(null);
+      return;
+    }
+    try {
+      await _requestPlayback(
+        request: request,
+        index: index,
+        initialPosition: attempt.initialPosition,
+        autoPlay: attempt.autoPlay,
+        recordHistory: attempt.recordHistory,
+        startOrder: attempt.startOrder,
+      );
+    } catch (_) {
+      // Current failures have already replaced the issue; a retry click
+      // should not also enqueue a generic error.
+    }
+  }
 
   double get volume => _player.volume;
   Stream<double> get volumeStream => _player.volumeStream;
@@ -209,7 +267,7 @@ class MusicAudioHandler extends BaseAudioHandler
     }
 
     final previousQuality = _preferredQuality;
-    final previousState = _qualityState;
+    final previousState = _settledQualityState;
     final owner = _playbackStamp;
     final resumePosition = position;
     final resumePlaying = _player.playing;
@@ -238,6 +296,7 @@ class MusicAudioHandler extends BaseAudioHandler
         initialPosition: resumePosition,
         autoPlay: resumePlaying,
         recordHistory: false,
+        reportIssue: false,
       );
     } catch (_) {
       if (_preferredQuality == quality) {
@@ -302,15 +361,54 @@ class MusicAudioHandler extends BaseAudioHandler
     );
   }
 
-  void _startPlayer() {
+  void _startPlayer({bool reportIssue = true}) {
     if (_disposed) return;
+    final loaded = _activePlayback;
     final owner = _playbackStamp;
+    final revision = _transportRevision;
+    final audioHandle = _currentAudioHandle;
+    if (loaded == null ||
+        loaded.account != owner.account ||
+        audioHandle == null ||
+        !_ownsPlayback(owner)) {
+      return;
+    }
+    final startPosition = position;
+
+    bool ownsStart() =>
+        _ownsPlayback(owner) &&
+        _transportRevision == revision &&
+        identical(audioHandle, _currentAudioHandle);
+
     // just_audio completes play() only after pause, stop, or completion. Never
-    // await it from the serialized transition queue or later switches deadlock.
+    // await it from the serialized transition or later switches deadlock.
     unawaited(
-      _player.play().catchError((Object error) {
+      Future<void>.sync(_player.play).catchError((Object error) async {
         AppLog.error('播放器启动播放失败', target: 'player.engine', error: error);
-        if (_ownsPlayback(owner)) _messages.add('播放未能开始，请稍后重试');
+        if (!reportIssue || !ownsStart()) return;
+        final request = _queueRequest;
+        final index = _index;
+        if (request == null || index < 0 || index >= request.songs.length) {
+          return;
+        }
+        _reportPlaybackIssue(PlaybackIssueKind.startFailed, owner, (
+          request: request,
+          index: index,
+          initialPosition: startPosition,
+          autoPlay: true,
+          recordHistory: false,
+          startOrder: null,
+          queueIdentity: _queueController.identity,
+        ));
+        // Some native starts fail after the engine optimistically set playing.
+        // Don't pause whatever starts next or a retry already underway.
+        try {
+          await _serializeSourceChange(() async {
+            if (ownsStart()) await _player.pause();
+          });
+        } catch (error) {
+          AppLog.warn('停止失败的播放启动', target: 'player.engine', error: error);
+        }
       }),
     );
   }
@@ -321,9 +419,16 @@ class MusicAudioHandler extends BaseAudioHandler
     _transportRevision++;
     _userWantsPlayback = true;
     if (_qualityState.switching) return;
+    if (playbackIssue case final issue?
+        when issue.kind == PlaybackIssueKind.startFailed) {
+      await retryPlaybackIssue(issue);
+      return;
+    }
+    final owner = _playbackStamp;
     if (_previewEnd != null &&
         (_previewStopped || _player.position >= _previewEnd!)) {
       await seek(Duration.zero);
+      if (!_ownsPlayback(owner)) return;
     }
     final request = _queueRequest;
     if (_player.processingState == ProcessingState.idle &&
@@ -402,6 +507,8 @@ class MusicAudioHandler extends BaseAudioHandler
     _loadGeneration++;
     _transportRevision++;
     _userWantsPlayback = false;
+    _setPlaybackIssue(null);
+    _messages.add(null);
     _prefetchTimer?.cancel();
     _prefetchAttemptedSongId = null;
     _emitQualityState(PlaybackQualityState(requested: _preferredQuality));
@@ -415,6 +522,7 @@ class MusicAudioHandler extends BaseAudioHandler
       _audioCache.setActive(null);
       _currentAudioHandle?.release();
       _currentAudioHandle = null;
+      _activePlayback = null;
     }
   }
 
@@ -456,6 +564,7 @@ class MusicAudioHandler extends BaseAudioHandler
     await _disposeStep('释放播放器', _player.dispose);
     await _disposeStep('关闭播放进度流', _positions.close);
     await _disposeStep('关闭播放器消息流', _messages.close);
+    await _disposeStep('关闭播放错误流', _playbackIssues.close);
     await _disposeStep('关闭音质状态流', _qualityStates.close);
     await _disposeStep('关闭队列状态流', _queueStates.close);
   }
@@ -479,7 +588,10 @@ class MusicAudioHandler extends BaseAudioHandler
   @override
   Future<void> skipToNext() => _skipToNextInternal();
 
-  Future<void> _skipToNextInternal({bool honorRepeatOne = true}) async {
+  Future<void> _skipToNextInternal({
+    bool honorRepeatOne = true,
+    bool skipUnavailable = false,
+  }) async {
     if (_disposed) return;
     if (_songs.isEmpty || _index < 0) return;
     final owner = _playbackStamp;
@@ -507,6 +619,7 @@ class MusicAudioHandler extends BaseAudioHandler
             initialPosition: Duration.zero,
             autoPlay: _shouldStart(transportRevision, otherwise: true),
             recordHistory: true,
+            skipUnavailable: skipUnavailable,
           );
           return;
         }
@@ -524,10 +637,12 @@ class MusicAudioHandler extends BaseAudioHandler
           initialPosition: Duration.zero,
           autoPlay: _shouldStart(transportRevision, otherwise: true),
           recordHistory: true,
+          skipUnavailable: skipUnavailable,
         );
         return;
       }
       _loadGeneration += 1;
+      _setPlaybackIssue(null);
       await _pauseAtQueueEnd(_playbackStamp);
       return;
     }
@@ -539,6 +654,7 @@ class MusicAudioHandler extends BaseAudioHandler
       initialPosition: Duration.zero,
       autoPlay: _shouldStart(transportRevision, otherwise: true),
       recordHistory: true,
+      skipUnavailable: skipUnavailable,
     );
   }
 

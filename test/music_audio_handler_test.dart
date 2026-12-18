@@ -22,6 +22,184 @@ import 'package:kgmusic/core/player/playback_queue_store.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test(
+    'a direct request remains retryable with the original queue and order',
+    () async {
+      final sdk = _FakePlayerSdk()..unavailableSongIds.add(songB.id);
+      final player = _FakeAudioPlayer();
+      final history = <Song>[];
+      final handler = _handler(sdk, player, history);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+
+      await expectLater(
+        handler.playSong(
+          songB,
+          queueSongs: const [songA, songB],
+          startOrder: PlaybackOrder.shuffle,
+        ),
+        throwsA(isA<MusicSdkException>()),
+      );
+      final issue = handler.playbackIssue!;
+      expect(issue.kind, PlaybackIssueKind.unavailable);
+      expect(issue.song.id, songB.id);
+      expect(handler.mediaItem.value, isNull);
+      expect(history, isEmpty);
+
+      sdk.unavailableSongIds.clear();
+      await handler.retryPlaybackIssue(issue);
+      expect(handler.playbackIssue, isNull);
+      expect(handler.songs, [songA, songB]);
+      expect(handler.currentIndex, 1);
+      expect(handler.queueState?.order, PlaybackOrder.shuffle);
+      expect(history, [songB]);
+    },
+  );
+
+  test(
+    'a newer direct failure settles even while an older resolve is pending',
+    () async {
+      final sdk = _FakePlayerSdk();
+      final player = _FakeAudioPlayer();
+      final handler = _handler(sdk, player, []);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      sdk.controlled = true;
+      final old = handler.playSong(songA);
+      await Future<void>.delayed(Duration.zero);
+      sdk.unavailableSongIds.add(songB.id);
+      await expectLater(
+        handler.playSong(songB),
+        throwsA(isA<MusicSdkException>()),
+      );
+      final issue = handler.playbackIssue!;
+      expect(handler.qualityState.switching, isFalse);
+      expect(issue.song.id, songB.id);
+      sdk.completeUnavailable(songA);
+      await old;
+      expect(handler.playbackIssue, same(issue));
+    },
+  );
+
+  test(
+    'selected missing download retries the same version without network',
+    () async {
+      final sdk = _FakePlayerSdk();
+      final player = _FakeAudioPlayer();
+      final downloads = _FakeDownloads()..missing = true;
+      final handler = _handler(sdk, player, [], downloads: downloads);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      const old = Song(
+        id: 'b',
+        title: 'Old B',
+        hashes: AudioHashes(high: 'old'),
+      );
+      await expectLater(
+        handler.playSong(
+          old,
+          queueRequest: PlaybackQueueRequest.snapshot(
+            title: 'Downloads',
+            songs: const [songA, songB],
+            kind: PlaybackQueueOriginKind.downloads,
+            id: '42/b',
+          ),
+        ),
+        throwsA(isA<MusicSdkException>()),
+      );
+      final issue = handler.playbackIssue!;
+      expect(issue.kind, PlaybackIssueKind.downloadedFileMissing);
+      downloads.missing = false;
+      await handler.retryPlaybackIssue(issue);
+      expect(handler.currentIndex, 1);
+      expect(handler.mediaItem.value?.title, 'Old B');
+      expect(handler.qualityState.actual, AudioQuality.high);
+      expect(downloads.lastId, 42);
+      expect(downloads.lastSong?.hashes.high, 'old');
+      expect(sdk.requestedQualities, isEmpty);
+    },
+  );
+
+  test(
+    'a late startup exception can be read and retried without double history',
+    () async {
+      final player = _FakeAudioPlayer();
+      final gate = player.playGate = Completer<void>();
+      final history = <Song>[];
+      final handler = _handler(_FakePlayerSdk(), player, history);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await handler.playSong(songB, queueSongs: const [songA, songB]);
+      expect(handler.playbackIssue, isNull);
+      await handler.seek(const Duration(seconds: 8));
+      gate.completeError(StateError('native startup'));
+      await Future<void>.delayed(Duration.zero);
+      final issue = handler.playbackIssue!;
+      expect(issue.kind, PlaybackIssueKind.startFailed);
+      expect(issue.song.id, songB.id);
+      expect(player.playing, isFalse);
+
+      await handler.retryPlaybackIssue(issue);
+      expect(handler.playbackIssue, isNull);
+      expect(handler.currentIndex, 1);
+      expect(history, [songB]);
+      expect(player.playing, isTrue);
+    },
+  );
+
+  test(
+    'account changes invalidate rendered issues and ignore late startup',
+    () async {
+      final sdk = _FakePlayerSdk();
+      final session = AccountSession()..update(await sdk.authState());
+      final player = _FakeAudioPlayer();
+      final gate = player.playGate = Completer<void>();
+      final handler = _handler(sdk, player, [], accountSession: session);
+      addTearDown(player.close);
+      addTearDown(session.dispose);
+      addTearDown(handler.dispose);
+      await handler.playSong(songA);
+      sdk.unavailableSongIds.add(songB.id);
+      await expectLater(
+        handler.playSong(songB),
+        throwsA(isA<MusicSdkException>()),
+      );
+      final issue = handler.playbackIssue!;
+      final cleared = handler.playbackIssueStream.first;
+      session.invalidate();
+      expect(await cleared, isNull);
+      session.update(await sdk.authState());
+      gate.completeError(StateError('old native startup'));
+      await Future<void>.delayed(Duration.zero);
+      await handler.retryPlaybackIssue(issue);
+      expect(handler.playbackIssue, isNull);
+      expect(handler.mediaItem.value?.id, songA.id);
+      expect(player.initialPositions, hasLength(1));
+    },
+  );
+
+  test('an explicit resolver denial is distinct from a trial ending', () async {
+    final sdk = _FakePlayerSdk()..denied = true;
+    final player = _FakeAudioPlayer();
+    final handler = _handler(sdk, player, []);
+    addTearDown(player.close);
+    addTearDown(handler.dispose);
+    await expectLater(
+      handler.playSong(songA),
+      throwsA(isA<MusicSdkException>()),
+    );
+    expect(handler.playbackIssue?.kind, PlaybackIssueKind.denied);
+    expect(handler.playbackIssue?.canRetry, isFalse);
+
+    sdk.preview = true;
+    await handler.playSong(songA);
+    expect(handler.qualityState.preview, isTrue);
+    final message = handler.messages.firstWhere((message) => message != null);
+    player.emitPosition(const Duration(seconds: 2));
+    expect(await message, '试听片段已结束');
+    expect(handler.playbackIssue, isNull);
+  });
+
   test('下载队列断网/切歌只读对应本地文件，且保留所选音质', () async {
     final sdk = _FakePlayerSdk()..unavailable = true;
     final player = _FakeAudioPlayer();
@@ -573,6 +751,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(handler.mediaItem.value?.id, songC.id);
+    expect(handler.playbackIssue, isNull);
   });
 
   for (final seekBeforePlay in [false, true]) {
@@ -705,6 +884,7 @@ class _FakePlayerSdk implements PlayerSdk {
   bool unavailable = false;
   final unavailableSongIds = <String>{};
   bool preview = false;
+  bool denied = false;
   bool registrationRequired = false;
   int deviceRegistrations = 0;
   final Map<String, Completer<PlaybackResolution>> _resolutions = {};
@@ -732,7 +912,10 @@ class _FakePlayerSdk implements PlayerSdk {
         ),
       );
     }
-    if (unavailable || unavailableSongIds.contains(song.id)) {
+    if (denied && !freePreview) return Future.value(const DeniedResolution());
+    if ((denied && !preview) ||
+        unavailable ||
+        unavailableSongIds.contains(song.id)) {
       return Future.value(const UnavailableResolution());
     }
     if (!controlled) return Future.value(_resolution(song, quality));
@@ -800,6 +983,7 @@ class _FakeAudioPlayer implements AudioPlayerPort {
   int disposeCount = 0;
   Completer<void>? stopEntered;
   Completer<void>? stopGate;
+  Completer<void>? playGate;
 
   @override
   Stream<PlaybackEvent> get playbackEventStream => _events.stream;
@@ -845,8 +1029,11 @@ class _FakeAudioPlayer implements AudioPlayerPort {
 
   @override
   Future<void> play() async {
+    final gate = playGate;
+    playGate = null;
     _playing = true;
     _emit(_state);
+    if (gate != null) await gate.future;
   }
 
   @override
@@ -949,6 +1136,7 @@ class _FakeDownloads extends Fake implements DownloadManager {
   Song? lastSong;
   int? lastId;
   int released = 0;
+  bool missing = false;
 
   @override
   Future<LocalDownload?> localSource(
@@ -958,6 +1146,7 @@ class _FakeDownloads extends Fake implements DownloadManager {
   }) async {
     lastSong = song;
     lastId = id;
+    if (missing) return null;
     return LocalDownload(
       File('${Directory.systemTemp.path}/offline-${song.id}.wav'),
       id == 42 ? AudioQuality.high : AudioQuality.standard,

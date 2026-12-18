@@ -154,6 +154,7 @@ extension MusicAudioQueueCommands on MusicAudioHandler {
   Future<void> _removeQueueItemAt(int index) async {
     if (_disposed) return;
     if (!_queueController.removeAt(index)) return;
+    _clearRemovedPlaybackIssue();
     _publishMediaQueue();
     _emitQueueState();
     _publishSystemPlaybackState();
@@ -163,10 +164,20 @@ extension MusicAudioQueueCommands on MusicAudioHandler {
   Future<void> clearUpcoming() async {
     if (_disposed) return;
     if (!_queueController.clearUpcoming()) return;
+    _clearRemovedPlaybackIssue();
     _publishMediaQueue();
     _emitQueueState();
     _publishSystemPlaybackState();
     unawaited(_persistQueue());
+  }
+
+  void _clearRemovedPlaybackIssue() {
+    final pending = _pendingPlaybackIssue;
+    if (pending != null &&
+        pending.attempt.queueIdentity != null &&
+        !_songs.any((song) => song.id == pending.issue.song.id)) {
+      _setPlaybackIssue(null);
+    }
   }
 
   Future<void> moveQueueItem(int oldIndex, int newIndex) async {
