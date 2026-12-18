@@ -30,25 +30,31 @@ class SearchInputHandoff extends StatelessWidget {
   final Widget editor;
 
   @override
-  Widget build(BuildContext context) => CustomMultiChildLayout(
-    key: const ValueKey('search-input-handoff'),
-    delegate: _SearchInputLayout(progress, compact, Directionality.of(context)),
-    children: [
-      LayoutId(
-        id: _Slot.title,
-        child: ExcludeSemantics(
-          excluding: progress == 1 || compact,
-          child: Opacity(opacity: compact ? 0 : 1 - progress, child: title),
+  Widget build(BuildContext context) => ClipRect(
+    child: CustomMultiChildLayout(
+      key: const ValueKey('search-input-handoff'),
+      delegate: _SearchInputLayout(
+        progress,
+        compact,
+        Directionality.of(context),
+      ),
+      children: [
+        LayoutId(
+          id: _Slot.title,
+          child: ExcludeSemantics(
+            excluding: progress == 1 || compact,
+            child: Opacity(opacity: compact ? 0 : 1 - progress, child: title),
+          ),
         ),
-      ),
-      LayoutId(
-        id: _Slot.results,
-        child: ClipRect(child: results),
-      ),
-      LayoutId(id: _Slot.tabs, child: tabs),
-      LayoutId(id: _Slot.progress, child: progressBar),
-      LayoutId(id: _Slot.editor, child: editor),
-    ],
+        LayoutId(
+          id: _Slot.results,
+          child: ClipRect(child: results),
+        ),
+        LayoutId(id: _Slot.tabs, child: tabs),
+        LayoutId(id: _Slot.progress, child: progressBar),
+        LayoutId(id: _Slot.editor, child: editor),
+      ],
+    ),
   );
 }
 
@@ -72,13 +78,11 @@ class _SearchInputLayout extends MultiChildLayoutDelegate {
       ).enforce(BoxConstraints(maxHeight: height)),
     );
     final tabsWidth = width * (1 - 0.60 * side);
+    // Same intrinsic-height constraints as the ordinary Column header. The
+    // centered tab contents otherwise expand to the entire finite viewport.
     final tabs = layoutChild(
       _Slot.tabs,
-      BoxConstraints(
-        minWidth: tabsWidth,
-        maxWidth: tabsWidth,
-        maxHeight: height,
-      ),
+      BoxConstraints.tightFor(width: tabsWidth),
     );
     final editorWidth = math.max(
       0.0,
