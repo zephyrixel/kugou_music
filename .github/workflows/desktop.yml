@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 jobs:
-  fingerprint:
+  build-environment-fingerprint:
+    environment: build
     if: github.ref == 'refs/heads/release/android-signer-check' && inputs.diagnose_signer
     runs-on: ubuntu-24.04
     timeout-minutes: 5
