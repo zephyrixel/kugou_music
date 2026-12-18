@@ -33,8 +33,12 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
   }
 
   int _currentIndex = 0;
+  bool holdSeekable = false;
+  Object _source = Object();
+  final heldSeekSteps = <Duration>[];
 
   void selectSong(int index) {
+    _source = Object();
     _currentIndex = index;
     final song = songs[index];
     mediaItem.add(
@@ -134,6 +138,20 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
     if (queueEditTarget != target) return PlaybackQueueEditResult.stale;
     queueEdits.add((song, placement));
     return PlaybackQueueEditResult.changed;
+  }
+
+  @override
+  Object? get heldSeekSource => holdSeekable ? _source : null;
+
+  @override
+  Future<bool> seekHeld(
+    Object source,
+    Duration step, {
+    required bool Function() stillRequested,
+  }) async {
+    if (!identical(source, heldSeekSource) || !stillRequested()) return false;
+    heldSeekSteps.add(step);
+    return true;
   }
 
   Duration? lastSeek;

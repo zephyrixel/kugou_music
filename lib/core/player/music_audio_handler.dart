@@ -129,6 +129,8 @@ class MusicAudioHandler extends BaseAudioHandler
   late PlaybackQualityState _settledQualityState = _qualityState;
   Duration? _previewEnd;
   bool _previewStopped = false;
+  bool _unboundedPreview = false;
+  bool _heldSeekFailed = false;
   _PlaybackAudioHandle? _currentAudioHandle;
   Future<void> _commitTail = Future<void>.value();
   final _playbackIssues = StreamController<PlaybackIssue?>.broadcast();
@@ -554,6 +556,86 @@ class MusicAudioHandler extends BaseAudioHandler
         MediaButton.next => skipToNext(),
         MediaButton.previous => skipToPrevious(),
       };
+
+  /// Lane for repeated transport seeks, tied to the committed decoder source.
+  /// Queue metadata duration and system-level seek buttons do not prove that
+  /// the current stream supports random access.
+  Object? get heldSeekSource =>
+      _player.processingState == ProcessingState.ready ? _seekableSource : null;
+
+  _PlaybackAudioHandle? get _seekableSource {
+    final owner = _activePlayback;
+    final source = _currentAudioHandle;
+    final duration = _heldSeekLimit;
+    if (owner == null ||
+        !_ownsPlayback(owner) ||
+        source == null ||
+        _heldSeekFailed ||
+        _qualityState.switching ||
+        _restoredPosition != null ||
+        _unboundedPreview ||
+        duration == null ||
+        duration <= Duration.zero ||
+        (source.local == null && source.cached?.canSeek != true)) {
+      return null;
+    }
+    return source;
+  }
+
+  Duration? get _heldSeekLimit {
+    final duration = _player.playbackEvent.duration ?? _currentMediaDuration;
+    if (duration == null) return null;
+    final preview = _previewEnd;
+    return preview != null && preview < duration ? preview : duration;
+  }
+
+  Future<bool> seekHeld(
+    Object source,
+    Duration step, {
+    required bool Function() stillRequested,
+  }) async {
+    var repeat = false;
+    await _serializeSourceChange(() async {
+      if (!stillRequested() || !identical(_seekableSource, source)) return;
+      if (_player.processingState == ProcessingState.buffering) {
+        // The previous seek may be buffering. Wait for readiness instead of
+        // stacking decoder commands or forcing a new user gesture.
+        repeat = true;
+        return;
+      }
+      if (_player.processingState != ProcessingState.ready) return;
+      final duration = _heldSeekLimit!;
+      // Avoid explicitly seeking to EOF, which may be interpreted as a natural
+      // completion and advance the queue on some decoders.
+      const guard = Duration(milliseconds: 250);
+      final upper = duration > guard ? duration - guard : Duration.zero;
+      final current = _player.position;
+      final next = current + step;
+      final target = next < Duration.zero
+          ? Duration.zero
+          : next > upper
+          ? upper
+          : next;
+      if (step == Duration.zero ||
+          (step > Duration.zero && target <= current) ||
+          (step < Duration.zero && target >= current)) {
+        return;
+      }
+      try {
+        await seek(target);
+        repeat =
+            identical(_seekableSource, source) &&
+            target > Duration.zero &&
+            target < upper;
+      } catch (error) {
+        if (identical(_currentAudioHandle, source)) {
+          _heldSeekFailed = true;
+        }
+        AppLog.warn('快进快退失败', target: 'player.engine', error: error);
+      }
+    });
+    return repeat;
+  }
 
   @override
   Future<void> seek(Duration position) async {

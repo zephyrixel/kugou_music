@@ -24,6 +24,106 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'repeated seek requires ready seekable source and clamps both preview boundaries',
+    () async {
+      final cache = _FakeAudioCache();
+      final sdk = _FakePlayerSdk()..preview = true;
+      final player = _FakeAudioPlayer();
+      final handler = _handler(sdk, player, [], audioCache: cache);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+
+      await handler.playSong(songA);
+      expect(handler.heldSeekSource, isNull);
+      cache.canSeek = true;
+      final source = handler.heldSeekSource!;
+      const forward = Duration(seconds: 5);
+      const backward = Duration(seconds: -5);
+      expect(
+        await handler.seekHeld(source, forward, stillRequested: () => false),
+        isFalse,
+      );
+      expect(player.position, Duration.zero);
+      expect(
+        await handler.seekHeld(source, forward, stillRequested: () => true),
+        isFalse,
+      );
+      expect(player.position, const Duration(milliseconds: 750));
+      expect(handler.mediaItem.value?.id, songA.id);
+      expect(
+        await handler.seekHeld(source, backward, stillRequested: () => true),
+        isFalse,
+      );
+      expect(player.position, Duration.zero);
+
+      sdk.controlled = true;
+      final replacing = handler.playSong(songB);
+      await sdk.waitForResolution(songB);
+      expect(handler.heldSeekSource, isNull);
+      expect(
+        await handler.seekHeld(source, forward, stillRequested: () => true),
+        isFalse,
+      );
+      sdk.complete(songB, AudioQuality.standard);
+      await replacing;
+      expect(handler.heldSeekSource, isNot(same(source)));
+      expect(
+        await handler.seekHeld(source, forward, stillRequested: () => true),
+        isFalse,
+      );
+      expect(player.position, Duration.zero);
+    },
+  );
+
+  test(
+    'a held seek waits for the committed decoder to finish buffering',
+    () async {
+      final cache = _FakeAudioCache()..canSeek = true;
+      final player = _FakeAudioPlayer();
+      final handler = _handler(_FakePlayerSdk(), player, [], audioCache: cache);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await handler.playSong(songA);
+      final source = handler.heldSeekSource!;
+      const step = Duration(seconds: 5);
+      player.emitProcessing(ProcessingState.buffering);
+      expect(handler.heldSeekSource, isNull);
+      expect(
+        await handler.seekHeld(source, step, stillRequested: () => true),
+        isTrue,
+      );
+      expect(player.position, Duration.zero);
+      player.emitProcessing(ProcessingState.ready);
+      expect(
+        await handler.seekHeld(source, step, stillRequested: () => true),
+        isTrue,
+      );
+      expect(player.position, step);
+    },
+  );
+
+  test(
+    'held seek never uses catalog duration as a substitute for the decoder',
+    () async {
+      final cache = _FakeAudioCache()..canSeek = true;
+      final player = _FakeAudioPlayer()..reportedDuration = null;
+      final handler = _handler(_FakePlayerSdk(), player, [], audioCache: cache);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      await handler.playSong(
+        const Song(
+          id: 'catalog-duration',
+          title: 'Declared duration',
+          durationSecs: 180,
+          hashes: AudioHashes(standard: 'catalog'),
+        ),
+      );
+      expect(handler.mediaItem.value?.duration, isNotNull);
+      expect(handler.heldSeekSource, isNull);
+    },
+  );
+
+  test(
     'a direct request remains retryable with the original queue and order',
     () async {
       final sdk = _FakePlayerSdk()..unavailableSongIds.add(songB.id);
@@ -1303,11 +1403,12 @@ MusicAudioHandler _handler(
   Future<void> Function(Song)? recordPlayed,
   AudioQuality initialQuality = AudioQuality.standard,
   DownloadManager? downloads,
+  AudioCache? audioCache,
   Future<void> Function(AudioQuality)? persistPreferredQuality,
 }) => MusicAudioHandler(
   sdk,
   recordPlayed ?? (song) async => history.add(song),
-  _FakeAudioCache(),
+  audioCache ?? _FakeAudioCache(),
   accountSession: accountSession,
   downloads: downloads,
   recordRecommendationPlayback:
@@ -1399,6 +1500,7 @@ class _FakePlayerSdk implements PlayerSdk {
 
 class _FakeAudioCache implements AudioCache {
   CachedAudioHandle? active;
+  bool canSeek = false;
 
   @override
   Future<CachedAudioHandle> sourceFor(
@@ -1410,6 +1512,7 @@ class _FakeAudioCache implements AudioCache {
       cacheFile: File('${Directory.systemTemp.path}/${song.id}.mp3'),
     ),
     file: File('${Directory.systemTemp.path}/${song.id}.mp3'),
+    seekCapability: () => canSeek,
   );
 
   @override
@@ -1436,6 +1539,7 @@ class _FakeAudioPlayer implements AudioPlayerPort {
   Completer<void>? sourceGate;
   Completer<void>? sourceEntered;
   int starts = 0;
+  Duration? reportedDuration = const Duration(minutes: 3);
 
   @override
   Stream<PlaybackEvent> get playbackEventStream => _events.stream;
@@ -1479,9 +1583,8 @@ class _FakeAudioPlayer implements AudioPlayerPort {
       await gate.future;
     }
     _emit(ProcessingState.ready);
-    const duration = Duration(minutes: 3);
-    _durations.add(duration);
-    return duration;
+    _durations.add(reportedDuration);
+    return reportedDuration;
   }
 
   @override
@@ -1530,12 +1633,14 @@ class _FakeAudioPlayer implements AudioPlayerPort {
 
   void emitCompleted() => _emit(ProcessingState.completed);
 
+  void emitProcessing(ProcessingState state) => _emit(state);
+
   void _emit(ProcessingState state) {
     _state = state;
     _event = PlaybackEvent(
       processingState: state,
       updatePosition: positionValue,
-      duration: const Duration(minutes: 3),
+      duration: reportedDuration,
     );
     _processing.add(state);
     _events.add(_event);

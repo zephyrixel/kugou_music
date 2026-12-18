@@ -315,6 +315,9 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     );
     _setRestoredPosition(null);
     _previewEnd = prepared.previewEnd;
+    _unboundedPreview =
+        prepared.resolution is PreviewResolution && prepared.previewEnd == null;
+    _heldSeekFailed = false;
     _previewStopped = false;
     if (queueIdentity == null) {
       _prefetchAttemptedSongId = null;

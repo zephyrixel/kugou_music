@@ -17,11 +17,14 @@ class CachedAudioHandle {
     required this.source,
     required this.file,
     this._onRelease,
+    this._seekCapability,
   });
 
   final LockCachingAudioSource source;
   final File file;
   final void Function()? _onRelease;
+  final bool Function()? _seekCapability;
+  bool get canSeek => !_released && (_seekCapability?.call() ?? false);
   bool _released = false;
 
   void release() {
@@ -107,16 +110,20 @@ class AudioCacheManager implements AudioCache {
       target: 'player.cache',
     );
 
-    late final LockCachingAudioSource source;
+    late final _ObservedCachingSource source;
     source = _ObservedCachingSource(
       Uri.parse(resolution.url),
       cacheFile: file,
+      cached: exists,
       onFailure: () => _finishDownload(source),
       onStart: () {
         if (exists || _disposed) return;
         final watch = source.downloadProgressStream.listen(
           (progress) {
-            if (progress >= 1) _finishDownload(source);
+            if (progress >= 1) {
+              source.cached = true;
+              _finishDownload(source);
+            }
           },
           onError: (Object _) => _finishDownload(source),
           onDone: () => _finishDownload(source),
@@ -128,6 +135,7 @@ class AudioCacheManager implements AudioCache {
     return CachedAudioHandle(
       source: source,
       file: file,
+      seekCapability: () => source.canSeek,
       onRelease: () {
         final count = (_retainedPaths[file.path] ?? 1) - 1;
         if (count == 0) {
@@ -372,12 +380,16 @@ class _ObservedCachingSource extends LockCachingAudioSource {
   _ObservedCachingSource(
     super.uri, {
     required File cacheFile,
+    required this.cached,
     required this.onFailure,
     required this.onStart,
   }) : super(cacheFile: cacheFile);
   final void Function() onFailure;
   final void Function() onStart;
   bool _started = false;
+  bool _rangeObserved = false;
+  bool cached;
+  bool get canSeek => cached || _rangeObserved;
 
   @override
   Future<StreamAudioResponse> request([int? start, int? end]) async {
@@ -386,8 +398,18 @@ class _ObservedCachingSource extends LockCachingAudioSource {
       onStart();
     }
     try {
-      return await super.request(start, end);
+      final response = await super.request(start, end);
+      // Count a random-access response that the decoder actually obtained;
+      // a duration or an origin advertising Accept-Ranges alone is not enough.
+      if (start != null &&
+          start > 0 &&
+          response.rangeRequestsSupported &&
+          response.offset == start) {
+        _rangeObserved = true;
+      }
+      return response;
     } catch (_) {
+      _rangeObserved = false;
       onFailure();
       rethrow;
     }

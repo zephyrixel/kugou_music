@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/delegated_transition_page.dart';
 import 'package:kgmusic/app/app_shell.dart';
@@ -21,6 +22,99 @@ import 'support/player_ui_harness.dart';
 import 'support/ui_app_harness.dart';
 
 void main() {
+  testWidgets(
+    'real player separates short tap from held seek and stops on cancel or track switch',
+    (tester) async {
+      final harness = await UiAppHarness.create(
+        songs: const [
+          Song(
+            id: 'a',
+            title: '第一首',
+            hashes: AudioHashes(standard: 'a'),
+          ),
+          Song(
+            id: 'b',
+            title: '第二首',
+            hashes: AudioHashes(standard: 'b'),
+          ),
+        ],
+      );
+      addTearDown(harness.dispose);
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(harness.app());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('mini-player-open')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PlayerScreen), findsOneWidget);
+      final next = find.byTooltip('下一首');
+      final previous = find.byTooltip('上一首');
+      await tester.tap(next);
+      expect(harness.handler.nextCalls, 1);
+      await tester.longPress(next);
+      await tester.pump(const Duration(milliseconds: 650));
+      expect(harness.handler.heldSeekSteps, isEmpty);
+
+      harness.handler.holdSeekable = true;
+      final forward = await tester.startGesture(tester.getCenter(next));
+      await tester.pump(const Duration(milliseconds: 550));
+      await tester.pump(const Duration(milliseconds: 310));
+      expect(harness.handler.heldSeekSteps, [
+        const Duration(seconds: 5),
+        const Duration(seconds: 5),
+      ]);
+      await forward.up();
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(harness.handler.nextCalls, 1);
+      expect(harness.handler.heldSeekSteps, hasLength(2));
+
+      final backward = await tester.startGesture(tester.getCenter(previous));
+      await tester.pump(const Duration(milliseconds: 550));
+      expect(harness.handler.heldSeekSteps.last, const Duration(seconds: -5));
+      await backward.cancel();
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(harness.handler.heldSeekSteps, hasLength(3));
+      expect(harness.handler.previousCalls, 0);
+
+      final switching = await tester.startGesture(tester.getCenter(next));
+      await tester.pump(const Duration(milliseconds: 550));
+      expect(harness.handler.heldSeekSteps, hasLength(4));
+      harness.handler.selectSong(1);
+      await tester.pump(const Duration(milliseconds: 900));
+      await switching.up();
+      expect(harness.handler.heldSeekSteps, hasLength(4));
+      expect(harness.handler.nextCalls, 1);
+
+      final nextButton = find.descendant(of: next, matching: find.byType(Icon));
+      final focus = Focus.of(tester.element(nextButton));
+      focus.requestFocus();
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      expect(harness.handler.heldSeekSteps.last, const Duration(seconds: 5));
+      expect(harness.handler.heldSeekSteps, hasLength(5));
+
+      final leaving = await tester.startGesture(tester.getCenter(next));
+      await tester.pump(const Duration(milliseconds: 550));
+      expect(harness.handler.heldSeekSteps, hasLength(6));
+      final navigator = Navigator.of(tester.element(next));
+      final covering = navigator.push<void>(
+        MaterialPageRoute(builder: (_) => const Scaffold(body: Text('覆盖播放器'))),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+      await leaving.up();
+      expect(harness.handler.heldSeekSteps, hasLength(6));
+      expect(find.text('覆盖播放器'), findsOneWidget);
+      navigator.pop();
+      await tester.pumpAndSettle();
+      await covering;
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets(
     'player closing during a dock layout change lands on the live mini player',
     (tester) async {

@@ -1,5 +1,6 @@
 // ignore_for_file: experimental_member_use
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +98,61 @@ void main() {
     await completed;
     expect(await File('${directory.path}/song.mp3').readAsBytes(), bytes);
   });
+
+  test(
+    'non-seekable response enables random access only when cache is complete',
+    () async {
+      final remaining = Completer<void>();
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() async {
+        if (!remaining.isCompleted) remaining.complete();
+        await server.close(force: true);
+      });
+      server.listen((request) async {
+        request.response
+          ..bufferOutput = false
+          ..headers.contentType = ContentType('audio', 'mpeg')
+          ..contentLength = 8192
+          ..add(List<int>.filled(4096, 0));
+        await request.response.flush();
+        await remaining.future;
+        request.response.add(List<int>.filled(4096, 1));
+        await request.response.close();
+      });
+      final directory = await Directory.systemTemp.createTemp(
+        'kgmusic-seek-capability-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final manager = await AudioCacheManager.create(directory: directory);
+      addTearDown(manager.dispose);
+      final handle = await manager.sourceFor(
+        song,
+        PlayableResolution(
+          url: 'http://${server.address.host}:${server.port}/seek.mp3',
+          quality: AudioQuality.standard,
+        ),
+      );
+      expect(handle.canSeek, isFalse);
+      final done = handle.source.downloadProgressStream.firstWhere(
+        (p) => p == 1,
+      );
+      final first = await handle.source
+          .request(0)
+          .timeout(const Duration(seconds: 3));
+      expect(first.rangeRequestsSupported, isFalse);
+      expect(handle.canSeek, isFalse);
+      final data = first.stream.expand((bytes) => bytes).toList();
+      remaining.complete();
+      expect(await data, hasLength(8192));
+      await done;
+      // The progress observer attached before request() sees its broadcast
+      // on an independent subscription, after the awaiting observer above.
+      await Future<void>(() {});
+      expect(handle.canSeek, isTrue);
+      handle.release();
+      expect(handle.canSeek, isFalse);
+    },
+  );
 
   test(
     'unused preparations release cache protection without starting a download',
