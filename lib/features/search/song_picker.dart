@@ -104,8 +104,9 @@ class _SongPickerState extends ConsumerState<_SongPicker> {
     final message = await select(song);
     if (!mounted) return;
     if (message == null) {
-      if (ModalRoute.isCurrentOf(context) == true)
+      if (ModalRoute.isCurrentOf(context) == true) {
         Navigator.of(context).pop(song);
+      }
       return;
     }
     setState(() {
