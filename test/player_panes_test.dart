@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/player/lyrics/lyrics_panel.dart';
 import 'package:kgmusic/features/player/player_queue_sheet.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
@@ -24,7 +23,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(Hero), findsOneWidget);
-    expect(find.byType(SongArtwork), findsWidgets);
+    expect(tester.widget<Hero>(find.byType(Hero)).tag, 'player-artwork:demo');
+    expect(
+      find.byKey(const ValueKey('immersive-artwork-fade')),
+      findsOneWidget,
+    );
     await tester.tap(find.byTooltip('歌词'));
     await tester.pumpAndSettle();
     expect(find.byType(Hero), findsNothing);

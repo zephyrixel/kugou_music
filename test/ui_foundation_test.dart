@@ -8,7 +8,6 @@ import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/artwork_backdrop.dart';
 import 'package:kgmusic/core/widgets/kg_marquee_text.dart';
-import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/core/widgets/song_tile.dart';
 import 'package:kgmusic/features/home/discover_sections.dart';
 import 'package:kgmusic/features/home/home_song_shelf.dart';
@@ -175,20 +174,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('氛围背景保留标准高斯模糊并限制源纹理尺寸', (tester) async {
+  testWidgets('氛围背景复用已解码图片，没有图片时不创建滤镜', (tester) async {
     await tester.pumpWidget(
       _testApp(
         const SizedBox.expand(
-          child: ArtworkBackdrop(url: null, cacheId: 'performance-test'),
+          child: ArtworkBackdrop(image: null, base: Colors.black),
         ),
       ),
     );
+    expect(find.byType(ImageFiltered), findsNothing);
 
-    expect(find.byType(ImageFiltered), findsOneWidget);
-    expect(
-      tester.widget<SongArtwork>(find.byType(SongArtwork)).decodePixelSize,
-      320,
+    final bounded = ResizeImage(
+      const AssetImage('assets/branding/app_icon.png'),
+      width: 480,
     );
+    await tester.pumpWidget(
+      _testApp(
+        SizedBox.expand(
+          child: ArtworkBackdrop(image: bounded, base: Colors.black),
+        ),
+      ),
+    );
+    expect(find.byType(ImageFiltered), findsOneWidget);
+    expect(tester.widget<Image>(find.byType(Image)).image, same(bounded));
     expect(tester.takeException(), isNull);
   });
 

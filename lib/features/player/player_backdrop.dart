@@ -5,13 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/core/widgets/artwork_backdrop.dart';
+import 'package:kgmusic/features/player/player_artwork_frame.dart';
 
 /// Moves a retained artwork layer; blur and image decoding do not run per tick.
 class PlayerBackdrop extends StatefulWidget {
-  const PlayerBackdrop({super.key, required this.handler, required this.item});
+  const PlayerBackdrop({
+    super.key,
+    required this.handler,
+    required this.frames,
+    required this.base,
+  });
 
   final MusicAudioHandler handler;
-  final MediaItem item;
+  final PlayerArtworkFrames frames;
+  final Color base;
 
   @override
   State<PlayerBackdrop> createState() => _PlayerBackdropState();
@@ -58,8 +65,9 @@ class _PlayerBackdropState extends State<PlayerBackdrop>
   @override
   void didUpdateWidget(PlayerBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.handler != widget.handler) {
-      _listen();
+    if (oldWidget.handler != widget.handler) _listen();
+    if (oldWidget.handler != widget.handler ||
+        oldWidget.frames.shown != widget.frames.shown) {
       _syncMotion();
     }
   }
@@ -88,7 +96,11 @@ class _PlayerBackdropState extends State<PlayerBackdrop>
     // stable through opening, dismissal and cancelled dismiss gestures.
     final routeSettled =
         _routeAnimation == null || _routeAnimation!.isCompleted;
-    if (_playing && _visible && _foreground && routeSettled) {
+    if (_playing &&
+        _visible &&
+        _foreground &&
+        routeSettled &&
+        widget.frames.shown != null) {
       if (!_motion.isAnimating) _motion.repeat(reverse: true);
     } else {
       _motion.stop();
@@ -109,13 +121,11 @@ class _PlayerBackdropState extends State<PlayerBackdrop>
     child: ClipRect(
       child: AnimatedBuilder(
         animation: _motion,
-        child: ArtworkBackdrop(
-          url: widget.item.artUri?.toString(),
-          cacheId: 'song:${widget.item.id}',
-          opacity: 0.82,
-          scrim: 0.52,
-          decodePixelSize: 320,
-          blurSigma: 42,
+        child: RepaintBoundary(
+          child: widget.frames.paint(
+            (image) => ArtworkBackdrop(image: image, base: widget.base),
+            opaque: true,
+          ),
         ),
         builder: (context, child) => FractionalTranslation(
           translation: Offset(

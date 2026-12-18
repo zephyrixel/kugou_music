@@ -19,15 +19,20 @@ class PlayerMediaBuilder extends StatelessWidget {
   Widget build(BuildContext context) => StreamBuilder<MediaItem?>(
     stream: handler.mediaItem,
     initialData: handler.mediaItem.value,
-    builder: (context, snapshot) {
-      if (snapshot.data case final item?) return builder(context, item, false);
-      return StreamBuilder<PlaybackQualityState>(
-        stream: handler.qualityStateStream,
-        initialData: handler.qualityState,
-        builder: (context, request) =>
-            builder(context, null, request.data?.switching ?? false),
-      );
-    },
+    // Keep this builder mounted before and after the first media item. The
+    // streams only invalidate the view; the getters supply one current pair.
+    builder: (context, _) => StreamBuilder<PlaybackQualityState>(
+      stream: handler.qualityStateStream,
+      initialData: handler.qualityState,
+      builder: (context, _) {
+        final item = handler.mediaItem.value;
+        return builder(
+          context,
+          item,
+          item == null && handler.qualityState.switching,
+        );
+      },
+    ),
   );
 }
 

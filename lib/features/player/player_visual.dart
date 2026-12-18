@@ -9,6 +9,7 @@ import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/core/widgets/kg_motion.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/player/lyrics/lyrics_panel.dart';
+import 'package:kgmusic/features/player/player_artwork_frame.dart';
 import 'package:kgmusic/features/player/player_control_deck.dart';
 import 'package:kgmusic/features/player/player_pane.dart';
 import 'package:kgmusic/features/player/player_queue_sheet.dart';
@@ -18,13 +19,17 @@ class PlayerVisual extends StatelessWidget {
     super.key,
     required this.handler,
     required this.item,
+    required this.frames,
+    required this.requestedArtwork,
     required this.song,
     required this.pane,
     required this.immersive,
   });
 
   final MusicAudioHandler handler;
-  final MediaItem item;
+  final MediaItem? item;
+  final PlayerArtworkFrames frames;
+  final ImageProvider<Object>? requestedArtwork;
   final Song? song;
   final PlayerPane pane;
   final bool immersive;
@@ -35,11 +40,16 @@ class PlayerVisual extends StatelessWidget {
       key: ValueKey(pane),
       child: switch (pane) {
         PlayerPane.artwork => PlayerDismissRegion(
-          child: _PlayerArtwork(item: item, immersive: immersive),
+          child: _PlayerArtwork(
+            item: item,
+            frames: frames,
+            requested: requestedArtwork,
+            immersive: immersive,
+          ),
         ),
         PlayerPane.lyrics => _PlayerPanel(
           handler: handler,
-          item: item,
+          item: item!,
           song: song,
           child: song == null
               ? const Center(child: Text('暂无歌词'))
@@ -52,7 +62,7 @@ class PlayerVisual extends StatelessWidget {
         ),
         PlayerPane.queue => _PlayerPanel(
           handler: handler,
-          item: item,
+          item: item!,
           song: song,
           child: PlayerQueuePanel(handler: handler, inline: true),
         ),
@@ -98,46 +108,67 @@ class _PlayerPanel extends StatelessWidget {
 }
 
 class _PlayerArtwork extends StatelessWidget {
-  const _PlayerArtwork({required this.item, required this.immersive});
-  final MediaItem item;
+  const _PlayerArtwork({
+    required this.item,
+    required this.frames,
+    required this.requested,
+    required this.immersive,
+  });
+
+  final MediaItem? item;
+  final PlayerArtworkFrames frames;
+  final ImageProvider<Object>? requested;
   final bool immersive;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final item = this.item;
       final edge = math.max(
         1.0,
         math.min(constraints.maxWidth, constraints.maxHeight) - 38,
       );
-      final canFill = immersive && item.artUri != null;
-      final width = canFill ? constraints.maxWidth : edge;
-      final height = canFill ? constraints.maxHeight : edge;
-      Widget artwork(double radius) => SongArtwork(
-        key: ValueKey(item.id),
-        url: item.artUri?.toString(),
-        cacheId: 'song:${item.id}',
-        size: width,
-        displayHeight: height,
-        radius: radius,
+      final width = immersive ? constraints.maxWidth : edge;
+      final height = immersive ? constraints.maxHeight : edge;
+      Widget artwork(double radius) => SizedBox(
+        width: width,
+        height: height,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius),
+          child: frames.paint(
+            (image) => image == null
+                ? const SizedBox.expand()
+                : Image(
+                    image: image,
+                    fit: BoxFit.cover,
+                    excludeFromSemantics: true,
+                    errorBuilder: (_, _, _) => const SizedBox.expand(),
+                  ),
+          ),
+        ),
       );
 
-      final cover = AnimatedSwitcher(
-        duration: KgMotion.resolve(context, KgMotion.medium),
-        layoutBuilder: (child, previous) =>
-            Stack(fit: StackFit.passthrough, children: [...previous, ?child]),
-        child: artwork(canFill ? 0 : 15),
-      );
-      final routeProgress = canFill ? ModalRoute.of(context)?.animation : null;
-      final playerTheme = canFill ? Theme.of(context) : null;
+      final cover = immersive
+          ? _ArtworkEdgeFade(strength: 1, child: artwork(0))
+          : artwork(15);
+      // A thumbnail for the newly selected song must not pick up the still
+      // visible, previous cover while the new image is decoding.
+      if (item == null || (frames.shown != null && frames.shown != requested)) {
+        return immersive ? cover : Center(child: cover);
+      }
+      final routeProgress = immersive
+          ? ModalRoute.of(context)?.animation
+          : null;
+      final playerTheme = immersive ? Theme.of(context) : null;
       final hero = Hero(
         tag: 'player-artwork:${item.id}',
         transitionOnUserGestures: true,
         createRectTween: (begin, end) =>
             MaterialRectCenterArcTween(begin: begin, end: end),
-        flightShuttleBuilder: canFill
+        flightShuttleBuilder: immersive
             ? (context, animation, direction, from, to) {
-                // Read the player route, not an animation owned by one Hero
-                // flight. Flutter can divert that flight during a drag.
+                // Keep the route animation as the geometric source of truth
+                // when a drag takes over or cancels a Hero flight.
                 final progress = routeProgress ?? animation;
                 return Theme(
                   data: playerTheme!,
@@ -154,14 +185,14 @@ class _PlayerArtwork extends StatelessWidget {
                 );
               }
             : null,
-        child: canFill ? _ArtworkEdgeFade(strength: 1, child: cover) : cover,
+        child: cover,
       );
-      if (canFill) return hero;
+      if (immersive) return hero;
       return Center(
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
-            boxShadow: KgShadows.artwork,
+            boxShadow: frames.shown == null ? null : KgShadows.artwork,
           ),
           child: hero,
         ),

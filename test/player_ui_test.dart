@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +11,7 @@ import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
 import 'package:kgmusic/features/player/player_backdrop.dart';
+import 'package:kgmusic/features/player/player_artwork_frame.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/playback_progress_bar.dart';
 import 'package:kgmusic/features/player/lyrics/lyrics_panel.dart';
@@ -17,49 +20,60 @@ import 'package:kgmusic/app/music_destination.dart';
 import 'support/player_ui_harness.dart';
 
 void main() {
-  testWidgets(
-    'ambient motion resumes after a route returns and stops offscreen',
-    (tester) async {
-      final handler = PlayerUiHandler();
-      addTearDown(handler.close);
-      await tester.pumpWidget(
-        playerUiApp(
-          handler: handler,
-          home: Scaffold(
-            body: PlayerBackdrop(
+  testWidgets('ambient motion resumes after a route returns and stops offscreen', (
+    tester,
+  ) async {
+    final handler = PlayerUiHandler();
+    addTearDown(handler.close);
+    // A backdrop only animates when there is an actual decoded image.
+    final artwork = MemoryImage(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPQj58IAAHgASDZwzleAAAAAElFTkSuQmCC',
+      ),
+    );
+    await tester.pumpWidget(
+      playerUiApp(
+        handler: handler,
+        home: Scaffold(
+          body: PlayerArtworkReady(
+            source: artwork,
+            builder: (_, frames) => PlayerBackdrop(
               handler: handler,
-              item: handler.mediaItem.value!,
+              frames: frames,
+              base: Colors.black,
             ),
           ),
         ),
-      );
-      await handler.play();
-      await tester.pump();
-      expect(tester.hasRunningAnimations, isTrue);
+      ),
+    );
+    await tester.runAsync(
+      () => precacheImage(artwork, tester.element(find.byType(PlayerBackdrop))),
+    );
+    await tester.pumpAndSettle();
+    await handler.play();
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isTrue);
 
-      final navigator = Navigator.of(
-        tester.element(find.byType(PlayerBackdrop)),
-      );
-      final coveringRoute = MaterialPageRoute<void>(
-        builder: (_) => const Scaffold(body: Text('覆盖页面')),
-      );
-      navigator.push<void>(coveringRoute);
-      await tester.pumpAndSettle();
-      expect(tester.hasRunningAnimations, isFalse);
+    final navigator = Navigator.of(tester.element(find.byType(PlayerBackdrop)));
+    final coveringRoute = MaterialPageRoute<void>(
+      builder: (_) => const Scaffold(body: Text('覆盖页面')),
+    );
+    navigator.push<void>(coveringRoute);
+    await tester.pumpAndSettle();
+    expect(tester.hasRunningAnimations, isFalse);
 
-      navigator.pop();
-      await tester.pump();
-      // Let the route finish without waiting for the intentionally looping motion.
-      await tester.pump(coveringRoute.reverseTransitionDuration);
-      await tester.pump();
-      expect(tester.hasRunningAnimations, isTrue);
+    navigator.pop();
+    await tester.pump();
+    // Let the route finish without waiting for the intentionally looping motion.
+    await tester.pump(coveringRoute.reverseTransitionDuration);
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isTrue);
 
-      await handler.pause();
-      await tester.pumpAndSettle();
-      expect(tester.hasRunningAnimations, isFalse);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    await handler.pause();
+    await tester.pumpAndSettle();
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'the dock can appear with reduced motion and yield space to the keyboard',

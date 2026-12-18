@@ -7,6 +7,7 @@ import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
+import 'package:kgmusic/features/player/player_artwork_frame.dart';
 import 'package:kgmusic/features/player/player_backdrop.dart';
 import 'package:kgmusic/features/player/player_control_deck.dart';
 import 'package:kgmusic/features/player/player_media_builder.dart';
@@ -52,30 +53,32 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           body: PlayerMediaBuilder(
             handler: handler,
             builder: (context, item, preparing) {
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  AnimatedSwitcher(
-                    duration: KgMotion.resolve(context, KgMotion.medium),
-                    child: item != null
-                        ? PlayerBackdrop(handler: handler, item: item)
-                        : ColoredBox(
-                            color: preparing
-                                ? KgColors.of(context).elevatedHigh
-                                : KgColors.of(context).background,
-                            child: const SizedBox.expand(),
-                          ),
-                  ),
-                  if (item != null || preparing)
-                    _PlayerContent(
+              final hasPlayer = item != null || preparing;
+              final colors = KgColors.of(context);
+              final source = playerArtworkSource(context, item);
+              return PlayerArtworkReady(
+                source: source,
+                builder: (context, frames) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    PlayerBackdrop(
                       handler: handler,
-                      item: item,
-                      pane: item == null ? PlayerPane.artwork : _pane,
-                      onPaneChanged: (pane) => setState(() => _pane = pane),
-                    )
-                  else
-                    const Center(child: Text('暂无正在播放的歌曲')),
-                ],
+                      frames: frames,
+                      base: hasPlayer ? colors.elevatedHigh : colors.background,
+                    ),
+                    if (hasPlayer)
+                      _PlayerContent(
+                        handler: handler,
+                        item: item,
+                        frames: frames,
+                        requestedArtwork: source,
+                        pane: item == null ? PlayerPane.artwork : _pane,
+                        onPaneChanged: (pane) => setState(() => _pane = pane),
+                      )
+                    else
+                      const Center(child: Text('暂无正在播放的歌曲')),
+                  ],
+                ),
               );
             },
           ),
@@ -121,11 +124,15 @@ class _PlayerContent extends StatelessWidget {
   const _PlayerContent({
     required this.handler,
     required this.item,
+    required this.frames,
+    required this.requestedArtwork,
     required this.pane,
     required this.onPaneChanged,
   });
   final MusicAudioHandler handler;
   final MediaItem? item;
+  final PlayerArtworkFrames frames;
+  final ImageProvider<Object>? requestedArtwork;
   final PlayerPane pane;
   final ValueChanged<PlayerPane> onPaneChanged;
 
@@ -148,17 +155,14 @@ class _PlayerContent extends StatelessWidget {
               constraints.maxWidth > constraints.maxHeight;
           final roomy = constraints.maxHeight >= 680 && !textLarge;
           final immersive = !wide && roomy && pane == PlayerPane.artwork;
-          final visual = AnimatedSwitcher(
-            duration: KgMotion.resolve(context, KgMotion.medium),
-            child: item == null
-                ? const SizedBox.expand()
-                : PlayerVisual(
-                    handler: handler,
-                    item: item,
-                    song: song,
-                    pane: pane,
-                    immersive: immersive,
-                  ),
+          final visual = PlayerVisual(
+            handler: handler,
+            item: item,
+            frames: frames,
+            requestedArtwork: requestedArtwork,
+            song: song,
+            pane: pane,
+            immersive: immersive,
           );
           final controls = PlayerTransitionControls(
             child: Padding(

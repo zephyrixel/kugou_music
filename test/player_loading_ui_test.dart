@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
+import 'package:kgmusic/features/player/player_backdrop.dart';
 import 'package:kgmusic/features/player/player_playback_controls.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
 
@@ -50,6 +51,9 @@ void main() {
         isNull,
       );
       final initialPosition = tester.getCenter(button);
+      final backdrop = inside(find.byType(PlayerBackdrop));
+      final pendingBackdrop = tester.element(backdrop);
+      final pendingControl = tester.element(button);
 
       // No album art is necessary to enable real transport and seeking.
       handler.selectSong(0);
@@ -60,11 +64,13 @@ void main() {
           processingState: AudioProcessingState.ready,
         ),
       );
-      // The committed player's ambient artwork intentionally keeps ticking.
+      // Sample scheduled frames rather than waiting on possible ambient ticks.
       for (var frame = 0; frame < 24; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(inside(find.text('测试歌曲')), findsOneWidget);
+      expect(tester.element(backdrop), same(pendingBackdrop));
+      expect(tester.element(button), same(pendingControl));
       expect(inside(find.byIcon(Icons.pause_rounded)), findsOneWidget);
       expect(tester.getCenter(button).dy, closeTo(initialPosition.dy, 1));
       expect(tester.takeException(), isNull);
