@@ -155,14 +155,36 @@ class _PlayerContent extends StatelessWidget {
               constraints.maxWidth > constraints.maxHeight;
           final roomy = constraints.maxHeight >= 680 && !textLarge;
           final immersive = !wide && roomy && pane == PlayerPane.artwork;
-          final visual = PlayerVisual(
+          final headerPadding = safe.top + 44;
+          const wideBottomPadding = 10.0;
+          final wideHeight =
+              constraints.maxHeight - headerPadding - wideBottomPadding;
+          // Reserve room for a real cover and readable lyrics. Short or
+          // large-text layouts keep the independent scrollable controls.
+          const artworkSpace = 144.0;
+          const compactControlsSpace = 288.0;
+          final lyricsBesideArtwork =
+              wide &&
+              pane == PlayerPane.lyrics &&
+              !textLarge &&
+              constraints.maxWidth >= 720 &&
+              wideHeight >= artworkSpace + compactControlsSpace;
+          PlayerVisual buildVisual(
+            PlayerPane target, {
+            bool showPanelHeading = true,
+          }) => PlayerVisual(
             handler: handler,
             item: item,
             frames: frames,
             requestedArtwork: requestedArtwork,
             song: song,
-            pane: pane,
+            pane: target,
             immersive: immersive,
+            showPanelHeading: showPanelHeading,
+          );
+          final visual = buildVisual(
+            pane,
+            showPanelHeading: !lyricsBesideArtwork,
           );
           final controls = PlayerTransitionControls(
             child: Padding(
@@ -182,26 +204,59 @@ class _PlayerContent extends StatelessWidget {
                     pane: pane,
                     onPaneChanged: onPaneChanged,
                     compact: !roomy,
+                    showTrackHeading:
+                        pane == PlayerPane.artwork || lyricsBesideArtwork,
                   ),
                   _PlayerMessageBanner(handler: handler),
                 ],
               ),
             ),
           );
-          final headerPadding = safe.top + 44;
           if (wide) {
+            final controlsWidth = (constraints.maxWidth * 0.43).clamp(
+              280.0,
+              510.0,
+            );
+            final scrollableControls = SingleChildScrollView(
+              primary: false,
+              child: controls,
+            );
             return Padding(
-              padding: EdgeInsets.fromLTRB(12, headerPadding, 18, 10),
+              padding: EdgeInsets.fromLTRB(
+                12,
+                headerPadding,
+                18,
+                wideBottomPadding,
+              ),
               child: Row(
-                children: [
-                  Expanded(child: visual),
-                  SizedBox(
-                    width: (constraints.maxWidth * 0.43).clamp(280, 510),
-                    child: Center(
-                      child: SingleChildScrollView(child: controls),
-                    ),
-                  ),
-                ],
+                children: lyricsBesideArtwork
+                    ? [
+                        SizedBox(
+                          width: controlsWidth,
+                          child: Column(
+                            children: [
+                              Expanded(child: buildVisual(PlayerPane.artwork)),
+                              // Long metadata or error feedback scroll here
+                              // without squeezing the art or the lyrics to zero.
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight: wideHeight - artworkSpace,
+                                ),
+                                child: scrollableControls,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: KgSpacing.md),
+                        Expanded(child: visual),
+                      ]
+                    : [
+                        Expanded(child: visual),
+                        SizedBox(
+                          width: controlsWidth,
+                          child: Center(child: scrollableControls),
+                        ),
+                      ],
               ),
             );
           }

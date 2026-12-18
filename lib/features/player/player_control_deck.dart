@@ -28,6 +28,7 @@ class PlayerControlDeck extends StatelessWidget {
     required this.pane,
     required this.onPaneChanged,
     required this.compact,
+    required this.showTrackHeading,
   });
 
   final MusicAudioHandler handler;
@@ -36,6 +37,7 @@ class PlayerControlDeck extends StatelessWidget {
   final PlayerPane pane;
   final ValueChanged<PlayerPane> onPaneChanged;
   final bool compact;
+  final bool showTrackHeading;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +47,7 @@ class PlayerControlDeck extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (pane == PlayerPane.artwork)
+        if (showTrackHeading)
           PlayerTrackHeading(
             handler: handler,
             item: item,

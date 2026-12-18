@@ -24,6 +24,7 @@ class PlayerVisual extends StatelessWidget {
     required this.song,
     required this.pane,
     required this.immersive,
+    this.showPanelHeading = true,
   });
 
   final MusicAudioHandler handler;
@@ -33,6 +34,7 @@ class PlayerVisual extends StatelessWidget {
   final Song? song;
   final PlayerPane pane;
   final bool immersive;
+  final bool showPanelHeading;
 
   @override
   Widget build(BuildContext context) => KgStateTransition(
@@ -47,11 +49,8 @@ class PlayerVisual extends StatelessWidget {
             immersive: immersive,
           ),
         ),
-        PlayerPane.lyrics => _PlayerPanel(
-          handler: handler,
-          item: item!,
-          song: song,
-          child: song == null
+        PlayerPane.lyrics => _panel(
+          song == null
               ? const Center(child: Text('暂无歌词'))
               : LyricsPanel(
                   song: song!,
@@ -60,15 +59,16 @@ class PlayerVisual extends StatelessWidget {
                   initialPosition: handler.position,
                 ),
         ),
-        PlayerPane.queue => _PlayerPanel(
-          handler: handler,
-          item: item!,
-          song: song,
-          child: PlayerQueuePanel(handler: handler, inline: true),
+        PlayerPane.queue => _panel(
+          PlayerQueuePanel(handler: handler, inline: true),
         ),
       },
     ),
   );
+
+  Widget _panel(Widget child) => showPanelHeading
+      ? _PlayerPanel(handler: handler, item: item!, song: song, child: child)
+      : child;
 }
 
 class _PlayerPanel extends StatelessWidget {
