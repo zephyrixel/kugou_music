@@ -57,6 +57,7 @@ class PlayerQualitySelector extends StatelessWidget {
             KgGlassMenuItem(
               value: quality,
               label: quality.label,
+              detail: quality.detail,
               enabled: quality.isAvailableFor(song),
             ),
         ],

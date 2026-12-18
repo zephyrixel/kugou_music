@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
+import 'package:kgmusic/core/design_system/kg_choice_row.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_glass_backdrop.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 import 'package:kgmusic/core/preferences/app_settings.dart';
+import 'package:kgmusic/core/widgets/audio_quality_picker.dart';
 import 'package:kgmusic/features/settings/settings_sections.dart';
 
 void main() {
@@ -35,15 +38,21 @@ void main() {
     await tester.tap(find.text('选择音质'));
     await tester.pumpAndSettle();
     expect(find.byType(ClipRSuperellipse), findsOneWidget);
-    final standard = tester.widget<ListTile>(
-      find.widgetWithText(ListTile, AudioQuality.standard.label),
+    final standardRow = find.widgetWithText(
+      KgChoiceRow,
+      AudioQuality.standard.label,
     );
-    final high = tester.widget<ListTile>(
-      find.widgetWithText(ListTile, AudioQuality.high.label),
+    final standard = tester.widget<KgChoiceRow>(standardRow);
+    final high = tester.widget<KgChoiceRow>(
+      find.widgetWithText(KgChoiceRow, AudioQuality.high.label),
     );
     expect(standard.selected, isTrue);
-    expect(standard.selectedTileColor, isNot(Colors.transparent));
-    expect(standard.shape, isA<RoundedSuperellipseBorder>());
+    final selectionInk = tester.widget<Ink>(
+      find.ancestor(of: standardRow, matching: find.byType(Ink)).first,
+    );
+    final fill = selectionInk.decoration! as ShapeDecoration;
+    expect(fill.color, isNot(Colors.transparent));
+    expect(fill.shape, isA<RoundedSuperellipseBorder>());
     expect(high.selected, isFalse);
     expect(find.text(AudioQuality.standard.label), findsOneWidget);
     expect(find.text(AudioQuality.high.label), findsOneWidget);
@@ -102,9 +111,12 @@ void main() {
       expect(sheet.radius, closeTo(40.5, 0.001));
       expect(find.byType(KgGlassBackdrop), findsNothing);
       expect(
-        find.widgetWithText(ListTile, AudioQuality.standard.label),
+        find.widgetWithText(KgChoiceRow, AudioQuality.standard.label),
         findsOneWidget,
       );
+      final cancel = find.text('取消').hitTestable();
+      expect(cancel, findsOneWidget);
+      expect(tester.getSize(cancel).height, greaterThan(0));
       final last = find.text(AudioQuality.superQuality.label);
       await tester.scrollUntilVisible(
         last,
@@ -112,12 +124,60 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
+      expect(cancel, findsOneWidget);
       await tester.tap(last.hitTestable());
       await tester.pumpAndSettle();
       expect(result, AudioQuality.superQuality);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('quality sheet returns keyboard focus after escape and choose', (
+    tester,
+  ) async {
+    final trigger = FocusNode();
+    addTearDown(trigger.dispose);
+    AudioQuality? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildKgTheme(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              focusNode: trigger,
+              autofocus: true,
+              onPressed: () async {
+                result = await showQualityPicker(
+                  context,
+                  selected: AudioQuality.high,
+                );
+              },
+              child: const Text('质量'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byType(KgChoiceRow), findsWidgets);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+    expect(trigger.hasPrimaryFocus, isTrue);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final high = find.widgetWithText(KgChoiceRow, '高品');
+    expect(Focus.of(tester.element(high)).hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(result, AudioQuality.flac);
+    expect(trigger.hasPrimaryFocus, isTrue);
+  });
 
   testWidgets('cache slider previews changes and commits only on release', (
     tester,

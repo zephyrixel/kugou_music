@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/auth/account_session.dart';
 import 'package:kgmusic/core/database/app_database.dart';
+import 'package:kgmusic/core/design_system/kg_choice_row.dart';
 import 'package:kgmusic/core/downloads/download_manager.dart';
 import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/models/account.dart';
@@ -123,6 +125,68 @@ Future<void> _openPlayerMenu(WidgetTester tester, UiAppHarness harness) async {
 }
 
 void main() {
+  testWidgets('routed quality pickers preserve choices on cancellation', (
+    tester,
+  ) async {
+    final harness = await _app(tester, _DownloadUiPort());
+    harness.router.go('/account/settings');
+    await tester.pumpAndSettle();
+    final preference = find.text('首选下载音质');
+    await tester.ensureVisible(preference);
+    await tester.pumpAndSettle();
+    await tester.tap(preference.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byType(KgChoiceRow), findsNWidgets(AudioQuality.values.length));
+    expect(
+      tester
+          .widget<KgChoiceRow>(find.widgetWithText(KgChoiceRow, 'DSD'))
+          .detail,
+      AudioQuality.superQuality.detail,
+    );
+    await tester.tap(find.text('取消').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.byType(KgChoiceRow), findsNothing);
+    expect(
+      harness.settings.settings.defaultDownloadQuality,
+      AudioQuality.standard,
+    );
+    await tester.tap(preference.hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('无损').hitTestable());
+    await tester.pumpAndSettle();
+    expect(harness.settings.settings.defaultDownloadQuality, AudioQuality.flac);
+
+    harness.router.go('/');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mini-player-open')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('切换播放音质'));
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const ValueKey('glass-popup-bubble'));
+    expect(menu, findsOneWidget);
+    final high = find.descendant(of: menu, matching: find.text('高品'));
+    final row = find.ancestor(of: high, matching: find.byType(KgChoiceRow));
+    expect(tester.widget<KgChoiceRow>(row).detail, AudioQuality.high.detail);
+    final standard = find.descendant(of: menu, matching: find.text('标准'));
+    expect(
+      tester
+          .widget<KgChoiceRow>(
+            find.ancestor(of: standard, matching: find.byType(KgChoiceRow)),
+          )
+          .selected,
+      isTrue,
+    );
+    await tester.tap(high);
+    await tester.pumpAndSettle();
+    expect(menu, findsOneWidget, reason: 'unavailable source cannot commit');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+    expect(harness.router.routerDelegate.state.uri.path, '/player');
+    expect(harness.handler.qualityState.requested, AudioQuality.standard);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('custom player download enqueues selected quality', (
     tester,
   ) async {

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:kgmusic/core/widgets/kg_overlays.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_thumb.dart';
@@ -185,44 +184,3 @@ class SettingsActionGroup extends StatelessWidget {
     ],
   );
 }
-
-Future<AudioQuality?> showQualityPicker(
-  BuildContext context, {
-  required AudioQuality selected,
-  String title = '默认播放音质',
-}) => showKgModalBottomSheet<AudioQuality>(
-  context: context,
-  isScrollControlled: true,
-  builder: (context) {
-    final colors = KgColors.of(context);
-    final selectedFill = colors.selected;
-    const rowShape = RoundedSuperellipseBorder(
-      borderRadius: BorderRadius.all(Radius.circular(26)),
-    );
-    return SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
-            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-          ),
-          for (final quality in AudioQuality.values)
-            ListTile(
-              shape: rowShape,
-              selected: quality == selected,
-              selectedColor: colors.textPrimary,
-              selectedTileColor: selectedFill,
-              title: Text(quality.label),
-              subtitle: Text(quality.detail),
-              trailing: quality == selected
-                  ? Icon(Icons.check_rounded, color: colors.accent)
-                  : const SizedBox(width: 24),
-              onTap: () => Navigator.pop(context, quality),
-            ),
-        ],
-      ),
-    );
-  },
-);

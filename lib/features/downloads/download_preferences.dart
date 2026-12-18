@@ -7,7 +7,7 @@ import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/widgets/kg_settings_group.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
-import 'package:kgmusic/features/settings/settings_sections.dart';
+import 'package:kgmusic/core/widgets/audio_quality_picker.dart';
 
 class DownloadPreferences extends ConsumerWidget {
   const DownloadPreferences({super.key});

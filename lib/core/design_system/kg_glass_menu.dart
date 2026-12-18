@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:kgmusic/core/design_system/kg_choice_row.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 
@@ -12,6 +13,7 @@ class KgGlassMenuItem<T> {
   const KgGlassMenuItem({
     required this.value,
     required this.label,
+    this.detail,
     this.icon,
     this.enabled = true,
     this.destructive = false,
@@ -19,6 +21,7 @@ class KgGlassMenuItem<T> {
 
   final T value;
   final String label;
+  final String? detail;
   final IconData? icon;
   final bool enabled;
   final bool destructive;
@@ -256,12 +259,14 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
         ).textTheme.bodyMedium!.copyWith(fontSize: 15, height: 1.15);
         final rowHeights = [
           for (final item in items)
-            _measureRow(
+            KgChoiceRow.heightFor(
               context,
-              item,
-              width,
-              style,
-              showSelection: initialValue != null,
+              width: width,
+              label: item.label,
+              titleStyle: style,
+              detail: item.detail,
+              hasMark: initialValue != null,
+              hasIcon: item.icon != null,
             ),
         ];
         final height = math.min(
@@ -402,27 +407,6 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
     );
   }
 
-  double _measureRow(
-    BuildContext context,
-    KgGlassMenuItem<T> item,
-    double width,
-    TextStyle style, {
-    required bool showSelection,
-  }) {
-    final amount =
-        width - 28 - (item.icon == null ? 0 : 29) - (showSelection ? 24 : 0);
-    final painter = TextPainter(
-      text: TextSpan(text: item.label, style: style),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 2,
-      ellipsis: '…',
-    )..layout(maxWidth: math.max(amount, 1));
-    final height = math.max(48.0, painter.height + 16);
-    painter.dispose();
-    return height;
-  }
-
   Widget _buildRow(
     BuildContext context,
     KgGlassMenuItem<T> item,
@@ -452,35 +436,12 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
         excludeFromSemantics: true,
         onTap: item.enabled ? select : null,
         overlayColor: WidgetStatePropertyAll(colors.pressed),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
-            children: [
-              if (item.icon case final icon?) ...[
-                Icon(icon, size: 19, color: foreground),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                child: Text(
-                  item.label,
-                  style: style.copyWith(color: foreground),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (initialValue != null)
-                SizedBox(
-                  width: 24,
-                  child: selected
-                      ? Icon(
-                          Icons.check_rounded,
-                          size: 18,
-                          color: colors.accent,
-                        )
-                      : null,
-                ),
-            ],
-          ),
+        child: KgChoiceRow(
+          label: item.label,
+          detail: item.detail,
+          titleStyle: style.copyWith(color: foreground),
+          selected: initialValue != null ? selected : null,
+          icon: item.icon,
         ),
       ),
     );

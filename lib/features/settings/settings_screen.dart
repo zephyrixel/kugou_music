@@ -14,6 +14,7 @@ import 'package:kgmusic/core/widgets/app_dialogs.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/features/downloads/download_preferences.dart';
+import 'package:kgmusic/core/widgets/audio_quality_picker.dart';
 import 'package:kgmusic/features/settings/settings_sections.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
