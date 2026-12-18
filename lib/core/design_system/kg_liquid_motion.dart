@@ -186,7 +186,8 @@ class KgLiquidSelection extends StatefulWidget {
     required this.child,
     this.active = true,
     this.optics = true,
-    this.opticalSource,
+    this.labels,
+    this.solid = false,
     this.accentInk,
     this.visibility = 1,
     this.trackWidth,
@@ -200,7 +201,10 @@ class KgLiquidSelection extends StatefulWidget {
   final Widget child;
   final bool active;
   final bool optics;
-  final GlobalKey? opticalSource;
+
+  /// Interactive labels, composited outside the lens over the clean tray.
+  final Widget? labels;
+  final bool solid;
 
   /// Paint-only ink for the non-refracting lens. The widget must match the
   /// layout of the interactive labels in the padded track.
@@ -215,18 +219,17 @@ class KgLiquidSelection extends StatefulWidget {
 
 class _KgLiquidSelectionState extends State<KgLiquidSelection>
     with TickerProviderStateMixin {
-  late final _position = AnimationController.unbounded(
-    value: widget.selectedIndex.toDouble(),
-    vsync: this,
-  );
+  late final _position = ValueNotifier<double>(widget.selectedIndex.toDouble());
+  late final _motion = createTicker(_step);
   late final _lift = AnimationController.unbounded(vsync: this);
-  late final _flow = AnimationController.unbounded(vsync: this);
-  late final _paintChanges = Listenable.merge([_position, _lift, _flow]);
-  int? _settlingTo;
-  int? _primaryPointer;
-  double? _grabOffset;
-  Duration? _lastMove;
+  late final _paintChanges = Listenable.merge([_position, _lift]);
+  late double _target = _position.value;
+  Duration _positionTime = Duration.zero;
+  double _velocity = 0;
+  bool _following = false;
+  _TabContact? _contact;
   bool _reduced = false;
+  final _labelSource = GlobalKey();
   bool _captureQueued = false;
   int _labelRevision = 0;
   ({ui.Image image, Size size, int revision})? _labels;
@@ -239,9 +242,8 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
     _reduced = MediaQuery.disableAnimationsOf(context);
     _invalidateLabels();
     if (_reduced) {
-      _position.value = widget.selectedIndex.toDouble();
+      _settle(widget.selectedIndex);
       _lift.value = 0;
-      _flow.value = 0;
     }
   }
 
@@ -250,21 +252,23 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
     super.didUpdateWidget(oldWidget);
     if (widget.optics != oldWidget.optics ||
         widget.trackWidth != oldWidget.trackWidth ||
-        widget.opticalSource != oldWidget.opticalSource ||
+        widget.labels?.key != oldWidget.labels?.key ||
         widget.active != oldWidget.active ||
         widget.selectedIndex != oldWidget.selectedIndex) {
       _invalidateLabels();
     }
     if (!widget.active && oldWidget.active) {
-      _primaryPointer = null;
-      _grabOffset = null;
+      _contact = null;
       _relax();
       _settle(widget.selectedIndex);
-    } else if (_grabOffset == null &&
-        widget.selectedIndex != oldWidget.selectedIndex) {
+    } else if (widget.selectedIndex != oldWidget.selectedIndex) {
+      if (_contact != null) {
+        _contact = null;
+        _relax();
+      }
       // The drag release already launched this exact spring. Routing should
       // not restart it and discard momentum on the next rebuild.
-      _settle(widget.selectedIndex, _position.velocity);
+      _settle(widget.selectedIndex);
     }
   }
 
@@ -278,14 +282,14 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
         !widget.optics ||
         _reduced ||
         _captureQueued ||
-        widget.opticalSource == null ||
+        widget.labels == null ||
         !ui.ImageFilter.isShaderFilterSupported) {
       return;
     }
     _captureQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      final boundary = widget.opticalSource?.currentContext?.findRenderObject();
+      final boundary = _labelSource.currentContext?.findRenderObject();
       final revision = _labelRevision;
       try {
         if (boundary is! RenderRepaintBoundary ||
@@ -325,19 +329,43 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
     });
   }
 
-  void _settle(int target, [double velocity = 0]) {
-    if (_reduced || _position.value == target && velocity.abs() < 0.012) {
-      _position.value = target.toDouble();
-    } else if (_settlingTo != target || !_position.isAnimating) {
-      _position.animateWith(
-        kgLiquidSpring(
-          _position.value,
-          target.toDouble(),
-          velocity.clamp(-18, 18),
-        ),
-      );
+  void _settle(int target) => _setTarget(target.toDouble(), following: false);
+
+  void _setTarget(double target, {required bool following}) {
+    _target = target;
+    _following = following;
+    if (_reduced) {
+      _motion.stop();
+      _velocity = 0;
+      _position.value = target;
+    } else if (!_motion.isActive &&
+        ((_position.value - target).abs() > 0.001 || _velocity.abs() > 0.01)) {
+      _positionTime = Duration.zero;
+      _motion.start();
     }
-    _settlingTo = target;
+  }
+
+  void _step(Duration elapsed) {
+    final dt =
+        (elapsed - _positionTime).inMicroseconds /
+        Duration.microsecondsPerSecond;
+    _positionTime = elapsed;
+    if (dt <= 0) return;
+    // Exact critically damped step. Pointer updates only change the target;
+    // no restart of the ticker or loss of position/velocity on direction flips.
+    final rate = _following ? 34.0 : 25.0;
+    final distance = _position.value - _target;
+    final impulse = _velocity + rate * distance;
+    final decay = math.exp(-rate * dt);
+    final nextDistance = (distance + impulse * dt) * decay;
+    _velocity = (_velocity - rate * impulse * dt) * decay;
+    if (nextDistance.abs() < 0.001 && _velocity.abs() < 0.012) {
+      _motion.stop();
+      _velocity = 0;
+      _position.value = _target;
+    } else {
+      _position.value = _target + nextDistance;
+    }
   }
 
   void _relax() {
@@ -348,43 +376,11 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
     }
   }
 
-  void _respondToDrag(DragUpdateDetails details, double slot) {
-    final stamp = details.sourceTimeStamp;
-    final previous = _lastMove;
-    _lastMove = stamp;
-    if (stamp == null || previous == null || stamp <= previous) return;
-    final seconds =
-        (stamp - previous).inMicroseconds / Duration.microsecondsPerSecond;
-    final speed = (details.delta.dx / (slot * seconds * 12)).clamp(-1.0, 1.0);
-    // A velocity impulse steers a separate elastic material response. Never
-    // replace its current value on direction changes or while the finger holds.
-    _flow.animateWith(
-      SpringSimulation(
-        SpringDescription.withDampingRatio(
-          mass: 1,
-          stiffness: 510,
-          ratio: 0.62,
-        ),
-        _flow.value,
-        0,
-        (speed - _flow.value) * 39,
-        tolerance: const Tolerance(distance: 0.001, velocity: 0.012),
-        snapToEnd: true,
-      ),
-    );
-  }
-
-  void _cancelDrag() {
-    if (_grabOffset == null) return;
-    _grabOffset = null;
-    _settle(widget.selectedIndex);
-  }
-
   @override
   void dispose() {
+    _motion.dispose();
     _position.dispose();
     _lift.dispose();
-    _flow.dispose();
     _labels?.image.dispose();
     super.dispose();
   }
@@ -400,16 +396,57 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
         (widget.trackWidth ?? width) - 2 * inset,
       );
       final slot = trackWidth / widget.count;
+      final trackLeft = rtl ? width - inset - trackWidth : inset;
+      final labelSize = Size(
+        trackWidth,
+        math.max(0.0, constraints.maxHeight - 2 * inset),
+      );
       double indexAt(double dx) =>
-          (rtl ? trackWidth - (dx - inset) : dx - inset) / slot - 0.5;
+          (rtl ? trackWidth - (dx - trackLeft) : dx - trackLeft) / slot - 0.5;
       double bounded(double x) => x.clamp(0.0, widget.count - 1.0);
-      double destination(double dx) => bounded(indexAt(dx) - _grabOffset!);
+      final hitRegion = Rect.fromLTRB(
+        math.max(0.0, trackLeft),
+        0,
+        math.min(width, trackLeft + trackWidth),
+        constraints.maxHeight,
+      );
+
+      void finish(PointerEvent event, {required bool cancelled}) {
+        final contact = _contact;
+        if (contact == null || contact.pointer != event.pointer) return;
+        _contact = null;
+        _relax();
+        final up = event.localPosition;
+        if (cancelled || contact.rejected || !hitRegion.contains(up)) {
+          _settle(widget.selectedIndex);
+          return;
+        }
+        final tab = bounded(indexAt(up.dx)).round();
+        _settle(tab);
+        if (!contact.dragging || tab != widget.selectedIndex) {
+          widget.onSelected(tab);
+        }
+      }
 
       return Listener(
+        behavior: widget.active
+            ? HitTestBehavior.opaque
+            : HitTestBehavior.deferToChild,
         onPointerDown: (event) {
-          if (!widget.active || _primaryPointer != null) return;
-          _primaryPointer = event.pointer;
+          if (!widget.active ||
+              _contact != null ||
+              event.buttons != kPrimaryButton ||
+              !hitRegion.contains(event.localPosition)) {
+            return;
+          }
+          final index = indexAt(event.localPosition.dx);
+          final offset = index - _position.value;
+          final caught = offset.abs() <= 0.5;
+          _contact = _TabContact(event, caught ? offset : 0.0);
           if (!_reduced) {
+            if (caught && _motion.isActive) {
+              _setTarget(_position.value, following: true);
+            }
             _captureLabels();
             _lift.animateTo(
               1,
@@ -418,113 +455,161 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
             );
           }
         },
-        onPointerUp: (event) {
-          if (_primaryPointer != event.pointer) return;
-          _primaryPointer = null;
-          _relax();
-        },
-        onPointerCancel: (event) {
-          if (_primaryPointer != event.pointer) return;
-          _primaryPointer = null;
-          // A cancelled accepted drag may still emit onHorizontalDragEnd.
-          _cancelDrag();
-          _relax();
-        },
-        child: GestureDetector(
-          excludeFromSemantics: true,
-          dragStartBehavior: DragStartBehavior.down,
-          onHorizontalDragStart: (details) {
-            if (!widget.active) return;
-            _position.stop();
-            _settlingTo = null;
-            _lastMove = details.sourceTimeStamp;
-            _grabOffset =
-                indexAt(details.localPosition.dx) - bounded(_position.value);
-          },
-          onHorizontalDragUpdate: (details) {
-            if (_grabOffset != null && !_reduced) {
-              _position.value = destination(details.localPosition.dx);
-              _respondToDrag(details, slot);
+        onPointerMove: (event) {
+          final contact = _contact;
+          if (contact == null ||
+              contact.rejected ||
+              contact.pointer != event.pointer) {
+            return;
+          }
+          if (!contact.dragging) {
+            final travel = event.localPosition - contact.start;
+            final threshold = event.kind == PointerDeviceKind.mouse
+                ? 4.0
+                : 12.0;
+            if (travel.distance < threshold) return;
+            if (travel.dx.abs() < travel.dy.abs()) {
+              contact.rejected = true;
+              _relax();
+              return;
             }
-          },
-          onHorizontalDragEnd: (details) {
-            if (_grabOffset == null) return;
-            final to = destination(details.localPosition.dx).round();
-            final velocity =
-                (details.primaryVelocity ?? 0) / slot * (rtl ? -1 : 1);
-            _grabOffset = null;
-            _settle(to, velocity);
-            widget.onSelected(to);
-          },
-          onHorizontalDragCancel: _cancelDrag,
-          child: Stack(
-            clipBehavior: Clip.none,
-            fit: StackFit.expand,
-            children: [
-              widget.child,
-              AnimatedBuilder(
-                animation: _paintChanges,
-                builder: (context, _) {
-                  final visible = widget.visibility.clamp(0.0, 1.0);
-                  if (visible == 0 || width <= 2 * inset) {
-                    return const SizedBox.shrink();
-                  }
-                  final lift = _lift.value.clamp(0.0, 1.0) * visible;
-                  final flow = _flow.value.clamp(-0.65, 0.65) * lift;
-                  final x = bounded(_position.value);
-                  final center =
-                      inset + (rtl ? widget.count - x - 0.5 : x + 0.5) * slot;
-                  final height = math.max(
-                    0.0,
-                    constraints.maxHeight - 2 * inset,
-                  );
-                  final halfWidth = math.min(
-                    (width - 2 * inset) / 2 + 3 * lift,
-                    slot * (0.5 + 0.12 * lift + 0.13 * flow),
-                  );
-                  final wall = inset - 3 * lift;
-                  final lens = Rect.fromCenter(
-                    center: Offset(
-                      (center + 3 * flow).clamp(
-                        wall + halfWidth,
-                        width - wall - halfWidth,
-                      ),
-                      constraints.maxHeight / 2,
-                    ),
-                    width: 2 * halfWidth,
-                    height: height * (1 + 0.30 * lift),
-                  );
-                  final labels = _labels;
-                  final labelSize = Size(trackWidth, height);
-                  return Positioned.fromRect(
-                    rect: lens,
-                    child: IgnorePointer(
-                      child: KgTabLens(
-                        key: const ValueKey('tab-lens-face'),
-                        lift: lift,
-                        fill: widget.fill.withValues(
-                          alpha: widget.fill.a * visible,
+            contact.dragging = true;
+            if (!_reduced) {
+              _lift.animateWith(
+                kgLiquidSpring(_lift.value, 1.28, _lift.velocity.clamp(-5, 5)),
+              );
+            }
+          }
+          if (!_reduced) {
+            _setTarget(
+              bounded(indexAt(event.localPosition.dx) - contact.grab),
+              following: true,
+            );
+          }
+        },
+        onPointerUp: (event) => finish(event, cancelled: false),
+        onPointerCancel: (event) => finish(event, cancelled: true),
+        child: Stack(
+          clipBehavior: Clip.none,
+          fit: StackFit.expand,
+          children: [
+            widget.child,
+            AnimatedBuilder(
+              animation: _paintChanges,
+              child: widget.labels == null
+                  ? null
+                  : IgnorePointer(
+                      ignoring: !widget.active,
+                      child: ExcludeSemantics(
+                        excluding: !widget.active,
+                        child: ExcludeFocus(
+                          excluding: !widget.active,
+                          child: RepaintBoundary(
+                            key: _labelSource,
+                            child: widget.labels,
+                          ),
                         ),
-                        optics: widget.optics,
-                        labels:
-                            labels != null &&
-                                labels.revision == _labelRevision &&
-                                labels.size == labelSize
-                            ? labels.image
-                            : null,
-                        labelSize: labelSize,
-                        labelOrigin: lens.topLeft - Offset(inset, inset),
-                        accentInk: widget.accentInk,
-                        visibility: visible,
                       ),
                     ),
-                  );
-                },
-              ),
-            ],
-          ),
+              builder: (context, labelRow) {
+                final visible = widget.visibility.clamp(0.0, 1.0);
+                if (visible == 0 || width <= 2 * inset) {
+                  return const SizedBox.shrink();
+                }
+                final lift = _lift.value.clamp(0.0, 1.0) * visible;
+                final elevated = (_lift.value - 1.0).clamp(0.0, 0.34);
+                final rise = 12 * elevated * visible;
+                final motion = _velocity / (rtl ? -13 : 13);
+                final flow = motion.clamp(-0.65, 0.65) * lift;
+                final x = bounded(_position.value);
+                final center =
+                    trackLeft + (rtl ? widget.count - x - 0.5 : x + 0.5) * slot;
+                final height = labelSize.height;
+                final halfWidth = math.min(
+                  (width - 2 * inset) / 2 + 3 * lift,
+                  slot * (0.5 + 0.12 * lift + 0.10 * flow.abs()),
+                );
+                final wall = inset - 3 * lift;
+                final lens = Rect.fromCenter(
+                  center: Offset(
+                    (center + 3 * flow).clamp(
+                      wall + halfWidth,
+                      width - wall - halfWidth,
+                    ),
+                    constraints.maxHeight / 2 - rise,
+                  ),
+                  width: 2 * halfWidth,
+                  height: height * (1 + 0.30 * lift),
+                );
+                final labels = _labels;
+                final mask = RRect.fromRectAndRadius(
+                  lens,
+                  const Radius.circular(999),
+                );
+                return Stack(
+                  fit: StackFit.expand,
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fromRect(
+                      rect: lens,
+                      child: IgnorePointer(
+                        child: KgTabLens(
+                          key: const ValueKey('tab-lens-face'),
+                          lift: lift,
+                          fill: widget.fill,
+                          solid: widget.solid,
+                          optics: widget.optics && !_reduced,
+                          labels:
+                              labels != null &&
+                                  labels.revision == _labelRevision &&
+                                  labels.size == labelSize
+                              ? labels.image
+                              : null,
+                          labelSize: labelSize,
+                          labelOrigin: lens.topLeft - Offset(trackLeft, inset),
+                          accentInk: widget.accentInk,
+                          visibility: visible,
+                        ),
+                      ),
+                    ),
+                    if (labelRow != null)
+                      KgOutsideTabLens(
+                        lens: mask,
+                        child: Opacity(
+                          opacity: visible,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned(
+                                left: trackLeft,
+                                top: inset,
+                                width: labelSize.width,
+                                height: labelSize.height,
+                                child: labelRow,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
         ),
       );
     },
   );
+}
+
+class _TabContact {
+  _TabContact(PointerDownEvent event, this.grab)
+    : pointer = event.pointer,
+      start = event.localPosition;
+
+  final int pointer;
+  final Offset start;
+  final double grab;
+  bool dragging = false;
+  bool rejected = false;
 }

@@ -38,6 +38,7 @@ class PlayerTransitionPage<T> extends DelegatedCustomTransitionPage<T> {
     super.key,
     bool reduceMotion = false,
     this.dockFrame,
+    this.dockAnchor,
   }) : super(
          transitionDuration: reduceMotion
              ? Duration.zero
@@ -53,6 +54,7 @@ class PlayerTransitionPage<T> extends DelegatedCustomTransitionPage<T> {
   Route<T> createRoute(BuildContext context) => _PlayerPageRoute<T>(this);
 
   final Object? dockFrame;
+  final PlayerDockAnchor? dockAnchor;
 }
 
 /// Opts only the header and cover into the route's dismiss gesture. Lyrics and
@@ -128,7 +130,8 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
       return;
     }
     _dragExtent =
-        (PlayerDockFrame.resolve(_playerPage.dockFrame, viewport)?.top ??
+        (_liveDock(viewport)?.top ??
+                PlayerDockFrame.resolve(_playerPage.dockFrame, viewport)?.top ??
                 viewport.height)
             .clamp(1, double.infinity);
     _dragProgress = _dragStartProgress = controller!.value;
@@ -233,6 +236,8 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
     child: super.buildPage(context, animation, secondaryAnimation),
   );
 
+  Rect? _liveDock(Size viewport) => _playerPage.dockAnchor?.resolve(viewport);
+
   @override
   Widget buildTransitions(
     BuildContext context,
@@ -245,6 +250,7 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
     secondaryAnimation,
     child,
     dockFrame: _playerPage.dockFrame,
+    liveDock: _playerPage.dockAnchor == null ? null : _liveDock,
   );
 
   @override
@@ -260,54 +266,116 @@ Widget _buildPlayerTransition(
   Animation<double> secondaryAnimation,
   Widget child, {
   Object? dockFrame,
+  Rect? Function(Size viewport)? liveDock,
 }) {
   if (MediaQuery.disableAnimationsOf(context)) return child;
-  if (dockFrame != null) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = constraints.biggest;
-        final dock = PlayerDockFrame.resolve(dockFrame, size);
-        if (dock == null) return _plainPlayerSlide(animation, child);
-        final area = Offset.zero & size;
-        return AnimatedBuilder(
-          animation: animation,
-          child: child,
-          builder: (context, child) {
-            final open = animation.value.clamp(0.0, 1.0);
-            final frame = Rect.lerp(dock, area, open)!;
-            final radius = dock.height * 0.5 * (1 - open);
-            // Leave the current page and mini-player underneath. Only the
-            // outgoing surface narrows; it doesn't scale controls or text.
-            return ClipRRect(
-              key: const ValueKey('player-dock-return'),
-              clipper: _PlayerSheetClip(frame, radius),
-              child: ColoredBox(
-                color: const Color(0xFF151518).withValues(
-                  alpha: const Interval(
-                    0.04,
-                    0.28,
-                    curve: Curves.easeOut,
-                  ).transform(open),
-                ),
-                child: Transform.translate(
-                  offset: Offset(0, frame.top),
-                  child: Opacity(
-                    opacity: const Interval(
-                      0.27,
-                      0.76,
-                      curve: Curves.easeOut,
-                    ).transform(open),
-                    child: child,
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
+  if (dockFrame == null && liveDock == null) {
+    return _plainPlayerSlide(animation, child);
   }
-  return _plainPlayerSlide(animation, child);
+  return LayoutBuilder(
+    builder: (context, constraints) => _PlayerDockFlight(
+      animation: animation,
+      area: Offset.zero & constraints.biggest,
+      entrance: PlayerDockFrame.resolve(dockFrame, constraints.biggest),
+      liveDock: liveDock,
+      child: child,
+    ),
+  );
+}
+
+/// Advance from the last drawn frame toward the latest visible target. The
+/// previous progress is the denominator, so even a moving dock is reached on
+/// the final frame without teleporting if its destination changes midway.
+class _PlayerDockFlight extends StatefulWidget {
+  const _PlayerDockFlight({
+    required this.animation,
+    required this.area,
+    required this.entrance,
+    required this.liveDock,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Rect area;
+  final Rect? entrance;
+  final Rect? Function(Size viewport)? liveDock;
+  final Widget child;
+
+  @override
+  State<_PlayerDockFlight> createState() => _PlayerDockFlightState();
+}
+
+class _PlayerDockFlightState extends State<_PlayerDockFlight> {
+  Rect? _frame;
+  double? _previousOpen;
+  bool _retargeted = false;
+
+  @override
+  void didUpdateWidget(covariant _PlayerDockFlight oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.area != widget.area) {
+      _frame = null;
+      _previousOpen = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: widget.animation,
+    child: widget.child,
+    builder: (context, child) {
+      final open = widget.animation.value.clamp(0.0, 1.0);
+      final previous = _previousOpen;
+      final reverse =
+          widget.animation.status == AnimationStatus.reverse ||
+          previous != null && open < previous;
+      final live = reverse ? widget.liveDock?.call(widget.area.size) : null;
+      final dock = reverse && widget.liveDock != null ? live : widget.entrance;
+      if (reverse) _retargeted = true;
+      final area = widget.area;
+      if (_retargeted && _frame != null && previous != null) {
+        final endpoint = reverse ? dock ?? _frame! : area;
+        final delta = reverse
+            ? (previous - open) / (previous == 0 ? 1 : previous)
+            : (open - previous) / (previous == 1 ? 1 : 1 - previous);
+        _frame = Rect.lerp(_frame, endpoint, delta.clamp(0.0, 1.0));
+      } else {
+        _frame = Rect.lerp(
+          dock ?? area.shift(Offset(0, area.height)),
+          area,
+          open,
+        );
+      }
+      _previousOpen = open;
+      final frame = _frame!;
+      final radius =
+          (dock?.height ?? KgNavigation.miniPlayerHeight) * 0.5 * (1 - open);
+      return ClipRRect(
+        key: const ValueKey('player-dock-return'),
+        clipper: _PlayerSheetClip(frame, radius),
+        child: ColoredBox(
+          color: const Color(0xFF151518).withValues(
+            alpha: const Interval(
+              0.04,
+              0.28,
+              curve: Curves.easeOut,
+            ).transform(open),
+          ),
+          child: Transform.translate(
+            offset: Offset(0, frame.top),
+            child: Opacity(
+              opacity: const Interval(
+                0.27,
+                0.76,
+                curve: Curves.easeOut,
+              ).transform(open),
+              child: child,
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 Widget _plainPlayerSlide(Animation<double> animation, Widget child) =>
@@ -418,9 +486,7 @@ class _SnapshotDuringTransitionState extends State<_SnapshotDuringTransition> {
   );
 
   bool get _shouldSnapshot =>
-      !kIsWeb &&
-      (widget.animation.status == AnimationStatus.forward ||
-          widget.animation.status == AnimationStatus.reverse);
+      !kIsWeb && widget.animation.status == AnimationStatus.forward;
 
   @override
   void initState() {

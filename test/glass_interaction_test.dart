@@ -8,6 +8,7 @@ import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
+import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/track_swipe.dart';
 
@@ -238,6 +239,103 @@ void main() {
     },
   );
 
+  testWidgets(
+    'real dock: long hold, first touch wins, current drag is not a reselect',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final app = await UiAppHarness.create();
+      addTearDown(app.dispose);
+      await tester.pumpWidget(app.app(reduceMotion: false));
+      await tester.pumpAndSettle();
+      Offset tab(String text) => tester.getCenter(find.byTooltip(text));
+      String path() => app.router.routeInformationProvider.value.uri.path;
+      final home = tab('首页');
+      final radio = tab('电台');
+      final library = tab('资料库');
+      final lens = find.byKey(const ValueKey('tab-lens-face'));
+      for (final delay in [100, 500, 700, 1500]) {
+        final finger = await tester.startGesture(home);
+        await tester.pump(Duration(milliseconds: delay));
+        await finger.moveTo(library);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 130));
+        expect(tester.getCenter(lens).dx, closeTo(library.dx, 14));
+        expect(path(), MusicDestination.home.path);
+        await finger.cancel();
+        await tester.pumpAndSettle();
+      }
+      final first = await tester.startGesture(home, pointer: 1);
+      final second = await tester.startGesture(library, pointer: 2);
+      await second.moveTo(radio);
+      await second.up();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(tester.getCenter(lens).dx, closeTo(home.dx, 1));
+      await first.cancel();
+      await tester.pumpAndSettle();
+
+      final fromUnselected = await tester.startGesture(library);
+      await fromUnselected.moveTo(radio);
+      await fromUnselected.up();
+      await tester.pumpAndSettle();
+      expect(path(), '/radio');
+      final outside = await tester.startGesture(radio);
+      await outside.moveTo(library.translate(0, -65));
+      await outside.up();
+      await tester.pumpAndSettle();
+      expect(path(), '/radio');
+
+      app.router.go('/library/favorites');
+      await tester.pumpAndSettle();
+      final back = await tester.startGesture(library);
+      await back.moveTo(radio);
+      await back.moveTo(library);
+      await back.up();
+      await tester.pumpAndSettle();
+      expect(path(), '/library/favorites');
+      await tester.tapAt(library);
+      await tester.pumpAndSettle();
+      expect(path(), '/library');
+    },
+  );
+
+  testWidgets(
+    'RTL dock keeps one keyboard activation and release uses the actual slot',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final app = await UiAppHarness.create();
+      addTearDown(app.dispose);
+      await tester.pumpWidget(
+        app.app(
+          textScale: 2,
+          builder: (context, child) =>
+              Directionality(textDirection: TextDirection.rtl, child: child),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final home = tester.getCenter(find.byTooltip('首页'));
+      final library = find.byTooltip('资料库');
+      final position = tester.getCenter(library);
+      expect(position.dx, lessThan(home.dx));
+      final finger = await tester.startGesture(home);
+      await finger.moveTo(position);
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(app.router.routeInformationProvider.value.uri.path, '/library');
+      final search = find.descendant(
+        of: find.byTooltip('搜索'),
+        matching: find.text('搜索'),
+      );
+      Focus.of(tester.element(search)).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(app.router.routeInformationProvider.value.uri.path, '/search');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('tab lens keeps its silhouette at release and can be regrabbed', (
     tester,
   ) async {
@@ -317,10 +415,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 48));
     final inFlight = await outline();
-    final pickup = await tester.startGesture(first);
+    final pickup = await tester.startGesture(
+      Offset(rect.left + inFlight.center, rect.center.dy),
+    );
     await pickup.moveBy(const Offset(-24, 0));
     await pickup.moveBy(const Offset(-10, 0));
     await tester.pump();
+    final caught = await outline();
+    expect(caught.center, closeTo(inFlight.center, 1));
+    await tester.pump(const Duration(milliseconds: 80));
     final captured = await outline();
     expect(captured.center - inFlight.center, inInclusiveRange(-36, -7));
     await pickup.cancel();
@@ -360,10 +463,8 @@ void main() {
                 optics: false,
                 accentInk: (color: accent, child: label(accent)),
                 onSelected: (value) => selected = value,
-                child: ColoredBox(
-                  color: Colors.black,
-                  child: label(Colors.white),
-                ),
+                labels: label(Colors.white),
+                child: const ColoredBox(color: Colors.black),
               ),
             ),
           ),
@@ -459,18 +560,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
     }
 
-    await move(116, 28);
-    await move(132, 26);
-    await move(148, 26);
-    await tester.pump(const Duration(milliseconds: 32));
+    await move(116, 36);
+    await move(132, 34);
+    await move(148, 34);
+    await tester.pump(const Duration(milliseconds: 86));
     final right = lens();
-    await move(196, -22);
-    await move(212, -20);
-    await move(228, -20);
-    await tester.pump(const Duration(milliseconds: 32));
+    expect(right.center.dy, lessThan(raised.center.dy - 2));
+    await move(244, -32);
+    await move(260, -32);
+    await move(276, -32);
+    final rebound = lens();
+    await tester.pump(const Duration(milliseconds: 115));
     final left = lens();
+    expect(rebound.width, greaterThan(left.width + 1));
     expect(left.center.dx, lessThan(right.center.dx - 40));
-    expect(right.width - left.width, greaterThan(4));
     expect(right.height, closeTo(left.height, 0.001));
     expect(selected, 0);
     expect(find.byKey(const ValueKey('tab-lens-refraction')), findsNothing);

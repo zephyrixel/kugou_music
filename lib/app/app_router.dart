@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/animated_branch_container.dart';
 import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/app/playback_shell.dart';
+import 'package:kgmusic/app/player_navigation.dart';
 import 'package:kgmusic/app/delegated_transition_page.dart';
 import 'package:kgmusic/app/navigation_focus_policy.dart';
 import 'package:kgmusic/app/music_destination.dart';
@@ -24,7 +25,10 @@ import 'package:kgmusic/features/playlists/playlist_detail_screen.dart';
 import 'package:kgmusic/features/search/search_screen.dart';
 import 'package:kgmusic/features/settings/settings_screen.dart';
 
-GoRouter createAppRouter(AuthController auth) => GoRouter(
+GoRouter createAppRouter(AuthController auth) =>
+    _router(auth, PlayerDockAnchor());
+
+GoRouter _router(AuthController auth, PlayerDockAnchor dock) => GoRouter(
   refreshListenable: auth,
   redirect: (context, state) => authRedirect(
     status: auth.status,
@@ -51,8 +55,11 @@ GoRouter createAppRouter(AuthController auth) => GoRouter(
     ),
     ShellRoute(
       observers: [KeyboardDismissNavigatorObserver()],
-      builder: (context, state, child) =>
-          PlaybackShell(location: state.uri.path, child: child),
+      builder: (context, state, child) => PlaybackShell(
+        location: state.uri.path,
+        dockAnchor: dock,
+        child: child,
+      ),
       routes: [
         StatefulShellRoute(
           builder: (context, state, navigationShell) =>
@@ -168,6 +175,7 @@ GoRouter createAppRouter(AuthController auth) => GoRouter(
         key: state.pageKey,
         reduceMotion: MediaQuery.disableAnimationsOf(context),
         dockFrame: state.extra,
+        dockAnchor: dock,
         child: const PlayerScreen(),
       ),
     ),

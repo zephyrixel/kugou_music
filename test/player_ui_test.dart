@@ -18,8 +18,64 @@ import 'package:kgmusic/features/player/lyrics/lyrics_panel.dart';
 import 'package:kgmusic/app/music_destination.dart';
 
 import 'support/player_ui_harness.dart';
+import 'support/ui_app_harness.dart';
 
 void main() {
+  testWidgets(
+    'player closing during a dock layout change lands on the live mini player',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      const padding = FakeViewPadding(left: 24, right: 12, bottom: 34);
+      tester.view.padding = padding;
+      tester.view.viewPadding = padding;
+      final app = await UiAppHarness.create();
+      addTearDown(app.dispose);
+      await tester.pumpWidget(app.app(reduceMotion: false));
+      await tester.pumpAndSettle();
+      final mini = find.byKey(
+        const ValueKey('mini-player-open'),
+        skipOffstage: false,
+      );
+      final dock = find.byTooltip('首页');
+      final clip = find.byKey(const ValueKey('player-dock-return'));
+      final full = tester.getRect(mini);
+      expect(full.left, closeTo(24, 0.1));
+      expect(tester.getCenter(dock).dx, greaterThan(full.left));
+      final scroll = await tester.startGesture(const Offset(193, 360));
+      for (var i = 0; i < 16; i++) {
+        await scroll.moveBy(const Offset(0, -14));
+        await tester.pump(const Duration(milliseconds: 4));
+        final x = tester.getRect(mini).left;
+        if (x > full.left + 12 && x < full.left + 60) break;
+      }
+      final mid = tester.getRect(mini);
+      expect(mid.left, inExclusiveRange(full.left + 12, full.left + 60));
+      await tester.tap(mini);
+      await scroll.up();
+      await tester.pumpAndSettle();
+      final target = tester.getRect(mini);
+      expect(target.left - mid.left, greaterThan(10));
+      await tester.tap(find.byTooltip('收起播放器'));
+      await tester.pump();
+      Rect? last;
+      for (var tick = 0; tick < 120 && clip.evaluate().isNotEmpty; tick++) {
+        final clipper = tester.widget<ClipRRect>(clip).clipper!;
+        last = clipper.getClip(tester.getSize(clip)).outerRect;
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(clip, findsNothing);
+      expect(last!.left, closeTo(target.left, 1));
+      expect(last.top, closeTo(target.top, 1));
+      expect(last.width, closeTo(target.width, 1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('ambient motion resumes after a route returns and stops offscreen', (
     tester,
   ) async {

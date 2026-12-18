@@ -1,15 +1,17 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
-/// Paint-only overlay on the dock. It samples the composed tray and its
-/// labels; the gesture surface, focus, and semantics remain underneath.
+/// Paint-only lens over label-free chrome. Label ink is sampled separately
+/// inside this shape; the neutral labels are clipped out of it by the tray.
 class KgTabLens extends StatefulWidget {
   const KgTabLens({
     super.key,
     required this.lift,
     required this.fill,
     required this.optics,
+    required this.solid,
     required this.labels,
     required this.labelSize,
     required this.labelOrigin,
@@ -20,6 +22,7 @@ class KgTabLens extends StatefulWidget {
   final double lift;
   final Color fill;
   final bool optics;
+  final bool solid;
   final ui.Image? labels;
   final Size labelSize;
   final Offset labelOrigin;
@@ -88,25 +91,14 @@ class _KgTabLensState extends State<KgTabLens> {
     final lift = widget.lift.clamp(0.0, 1.0);
     final backdrop = _backdrop;
     final glyphs = _glyphs;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     const radius = BorderRadius.all(Radius.circular(999));
-    final lowered = widget.fill;
-    final tint = lowered.withValues(alpha: lowered.a * (1 - 0.65 * lift));
-    final face = DecoratedBox(
-      decoration: BoxDecoration(
-        color: tint,
-        borderRadius: radius,
-        border: lift == 0
-            ? null
-            : Border.all(
-                color: Colors.white.withValues(
-                  alpha: (dark ? 0.54 : 0.78) * lift,
-                ),
-                width: 0.9,
-              ),
-      ),
-      child: const SizedBox.expand(),
+    final tint = widget.fill.withValues(
+      alpha:
+          widget.fill.a *
+          widget.visibility *
+          (widget.solid ? 1 : 1 - 0.65 * lift),
     );
+    final face = ColoredBox(color: tint);
     Widget glass = face;
     final labels = widget.labels;
     final ink = widget.accentInk;
@@ -115,14 +107,14 @@ class _KgTabLensState extends State<KgTabLens> {
         glyphs != null &&
         labels != null &&
         lift > 0.002) {
-      // The rim is narrower than the glyph lens: stronger sampling here
-      // folds the image back over itself and paints duplicate strokes.
+      // Sample no labels in this pass. A directional rim reacts to the tray
+      // and background instead of drawing a uniform white outline.
       backdrop
         ..setFloat(2, lift * 0.10)
         ..setFloat(3, 999)
         ..setFloat(4, 0)
-        ..setFloat(5, lift * 0.18)
-        ..setFloat(6, 1);
+        ..setFloat(5, lift * 0.28)
+        ..setFloat(6, lift * widget.visibility);
       glass = BackdropFilter(
         key: const ValueKey('tab-lens-refraction'),
         filter: ui.ImageFilter.shader(backdrop),
@@ -223,4 +215,51 @@ class _RefractedGlyphs extends CustomPainter {
       lift != oldDelegate.lift ||
       accent != oldDelegate.accent ||
       visibility != oldDelegate.visibility;
+}
+
+/// Unlike ClipPath, this paint clip does not make the selected label's
+/// accessibility/focus/hover target disappear inside the lens.
+class KgOutsideTabLens extends SingleChildRenderObjectWidget {
+  const KgOutsideTabLens({super.key, required this.lens, required super.child});
+
+  final RRect lens;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderOutsideLens(lens);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderOutsideLens).lens = lens;
+  }
+}
+
+class _RenderOutsideLens extends RenderProxyBox {
+  _RenderOutsideLens(this._lens);
+
+  RRect _lens;
+  set lens(RRect value) {
+    if (_lens == value) return;
+    _lens = value;
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null) return;
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRRect(_lens);
+    // The outside rectangle must contain the whole lens, including the
+    // lifted edge that extends a few logical pixels beyond the tray.
+    path.addRect((Offset.zero & size).expandToInclude(_lens.outerRect));
+    layer = context.pushClipPath(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      path,
+      super.paint,
+      oldLayer: layer as ClipPathLayer?,
+    );
+  }
 }

@@ -78,3 +78,17 @@ abstract final class PlayerDockFrame {
     return rect;
   }
 }
+
+/// Last completed layout of the current mini-player. The shell measures the
+/// anchor after layout; the player route only reads, even if it reverses
+/// during an entrance before its underlay has laid out the next frame.
+class PlayerDockAnchor {
+  final key = GlobalKey();
+  List<double>? _frame;
+
+  void measure() => _frame = PlayerDockFrame.capture(key.currentContext);
+
+  void clear() => _frame = null;
+
+  Rect? resolve(Size viewport) => PlayerDockFrame.resolve(_frame, viewport);
+}
