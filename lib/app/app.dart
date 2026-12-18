@@ -26,6 +26,7 @@ class KgMusicApp extends ConsumerStatefulWidget {
 class _KgMusicAppState extends ConsumerState<KgMusicApp> {
   final _scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
   late final GoRouter _router;
+  Uri? _noticeLocation;
   StreamSubscription<bool>? _notificationClickSubscription;
   late final NotificationNavigationController _notificationNavigationController;
 
@@ -34,6 +35,7 @@ class _KgMusicAppState extends ConsumerState<KgMusicApp> {
     super.initState();
     final auth = ref.read(authControllerProvider);
     _router = createAppRouter(auth);
+    _noticeLocation = _router.routerDelegate.currentConfiguration.uri;
     _router.routerDelegate.addListener(_clearNoticeOnNavigation);
     _notificationNavigationController = NotificationNavigationController(
       router: _router,
@@ -58,6 +60,9 @@ class _KgMusicAppState extends ConsumerState<KgMusicApp> {
   }
 
   void _clearNoticeOnNavigation() {
+    final location = _router.routerDelegate.currentConfiguration.uri;
+    if (_noticeLocation == location) return;
+    _noticeLocation = location;
     final messenger = _scaffoldMessengerKey.currentState;
     if (messenger != null) expireAppNoticeBeforeNextFrame(messenger);
   }
