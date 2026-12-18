@@ -279,13 +279,11 @@ class _PlaylistSongsViewState extends ConsumerState<PlaylistSongsView> {
             if (loading && songs.isEmpty)
               const SliverToBoxAdapter(child: KgSongListSkeleton())
             else if (error != null && songs.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
+              SliverToBoxAdapter(
                 child: KgErrorView(message: '歌单加载失败', onRetry: onRetry),
               )
             else if (songs.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
+              SliverToBoxAdapter(
                 child: KgEmptyView(
                   '歌单中没有歌曲',
                   action: onAddSong == null

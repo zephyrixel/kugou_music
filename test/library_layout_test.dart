@@ -8,6 +8,7 @@ import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/search_page.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/song_tile.dart';
+import 'package:kgmusic/features/playlists/library_playlist_screen.dart';
 
 import 'support/ui_app_harness.dart';
 
@@ -74,6 +75,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final add = find.text('添加歌曲');
+    expect(add, findsOneWidget);
     await tester.ensureVisible(add);
     await tester.tap(add);
     await tester.pumpAndSettle();
@@ -91,7 +93,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(library.adds.single, (_owned.localId, song.id));
-    expect(harness.router.state.uri.path, '/playlist');
+    expect(find.byType(LibraryPlaylistScreen), findsOneWidget);
     expect(find.text(song.title).hitTestable(), findsWidgets);
     expect(find.text('添加歌曲'), findsNothing);
     expect(tester.takeException(), isNull);
