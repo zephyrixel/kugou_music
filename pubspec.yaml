@@ -97,14 +97,6 @@ msix_config:
   capabilities: internetClient
   install_certificate: false
 
-flutter_launcher_icons:
-  android: ic_launcher
-  ios: false
-  image_path: assets/branding/app_icon.png
-  adaptive_icon_background: "#020719"
-  adaptive_icon_foreground: assets/branding/app_icon.png
-  adaptive_icon_foreground_inset: 16
-
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 

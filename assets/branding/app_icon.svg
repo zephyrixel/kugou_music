@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+  <title>KGMusic — Pulse Note</title>
+  <defs>
+    <linearGradient id="coral" gradientUnits="userSpaceOnUse" x1="19" y1="1" x2="76" y2="100">
+      <stop offset="0" stop-color="#ff735f"/>
+      <stop offset=".46" stop-color="#eb3656"/>
+      <stop offset="1" stop-color="#a90e4d"/>
+    </linearGradient>
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="50" y1="1" x2="50" y2="100">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".30"/>
+      <stop offset=".40" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#590026" stop-opacity=".25"/>
+    </linearGradient>
+  </defs>
+  <path id="tile" fill="url(#coral)" stroke="url(#rim)" stroke-width="0.75" d="M50 1 C68.7 1 78.6 1.2 86.3 6 C95.9 12 99 21.1 99 39 L99 61 C99 78.9 95.9 88 86.3 94 C78.6 98.8 68.7 99 50 99 C31.3 99 21.4 98.8 13.7 94 C4.1 88 1 78.9 1 61 L1 39 C1 21.1 4.1 12 13.7 6 C21.4 1.2 31.3 1 50 1 Z"/>
+  <path id="note" fill="#fff9f3" d="M42.2 59.2 L42.2 29.6 C42.2 26.3 44.6 24.1 47.5 24.1 C51.6 24.1 54.6 26.9 58.2 31.3 C62.1 36 65.9 39.3 71.5 39.8 C73.5 40 75 41.5 75 43.6 C75 45.8 73.2 47.3 70.8 47.3 C63.8 47.3 57.9 44.5 52.7 39.6 L52.7 62.7 C52.7 71.7 45.6 77 36.8 77 C29.7 77 25 73.2 25 67.8 C25 62.6 30.2 58.5 37.2 58.5 C39 58.5 40.6 58.7 42.2 59.2 Z"/>
+</svg>
