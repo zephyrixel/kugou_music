@@ -9,7 +9,12 @@ verify_certificate() {
   : "${APKSIGNER:?missing APKSIGNER}"
   local file="$1" sig observed
   sig="$("$APKSIGNER" verify --print-certs "$file")" || return 1
-  observed="$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}' <<<"$sig")"
+  # SDK 37 lists certificates per signature scheme. The same certificate may
+  # appear once per scheme, but different certificates must still fail closed.
+  observed="$(awk '
+    /^(Signer #[0-9]+ certificate|V[0-9]+(\.[0-9]+)? Signer( #[0-9]+)?: certificate) SHA-256 digest:/ {
+      print tolower($NF)
+    }' <<<"$sig" | sort -u)"
   if [[ "$observed" != "$trusted" ]]; then
     echo "Wrong or unreadable signing certificate for ${file##*/}; the expected signer is $trusted." >&2
     if [[ "$observed" =~ ^[0-9a-f]{64}$ ]]; then

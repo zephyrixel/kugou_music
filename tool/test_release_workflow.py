@@ -138,6 +138,17 @@ class ReleaseGates(unittest.TestCase):
         result = self.run_gate("verify_release_apk.sh", "--certificate", self.temp / "old.apk")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_build_tools_37_lists_one_certificate_per_scheme(self):
+        pairs = [((CERT, CERT), 0), ((CERT, "0" * 64), 1)]
+        for (v2, v3), expected in pairs:
+            with self.subTest(v2=v2, v3=v3):
+                self.env["APKSIGNER"] = str(self.script(
+                    "apksigner",
+                    f'echo "V2 Signer: certificate SHA-256 digest: {v2}"\n'
+                    f'echo "V3.1 Signer: certificate SHA-256 digest: {v3}"'))
+                result = self.run_gate("verify_release_apk.sh", "--certificate", self.temp / "old.apk")
+                self.assertEqual(result.returncode, expected, result.stderr)
+
     def test_android_signature_abi_and_upgrade_code(self):
         result = self.android()
         self.assertEqual(result.returncode, 0, result.stderr)
