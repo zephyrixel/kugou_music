@@ -12,7 +12,12 @@ class PlayerMediaBuilder extends StatelessWidget {
   });
 
   final MusicAudioHandler handler;
-  final Widget Function(BuildContext context, MediaItem? item, bool preparing)
+  final Widget Function(
+    BuildContext context,
+    MediaItem? item,
+    bool preparing,
+    PlaybackIssue? issue,
+  )
   builder;
 
   @override
@@ -24,14 +29,19 @@ class PlayerMediaBuilder extends StatelessWidget {
     builder: (context, _) => StreamBuilder<PlaybackQualityState>(
       stream: handler.qualityStateStream,
       initialData: handler.qualityState,
-      builder: (context, _) {
-        final item = handler.mediaItem.value;
-        return builder(
-          context,
-          item,
-          item == null && handler.qualityState.switching,
-        );
-      },
+      builder: (context, _) => StreamBuilder<PlaybackIssue?>(
+        stream: handler.playbackIssueStream,
+        initialData: handler.playbackIssue,
+        builder: (context, _) {
+          final item = handler.mediaItem.value;
+          return builder(
+            context,
+            item,
+            item == null && handler.qualityState.switching,
+            handler.playbackIssue,
+          );
+        },
+      ),
     ),
   );
 }

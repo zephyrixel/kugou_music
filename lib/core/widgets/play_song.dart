@@ -5,7 +5,7 @@ import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 
-/// Play [song], optionally with a queue. Surfaces failures via SnackBar.
+/// Start an item. The playback owner reports recoverable issues in the player.
 Future<void> playSong(
   BuildContext context,
   WidgetRef ref,
@@ -14,16 +14,17 @@ Future<void> playSong(
   PlaybackQueueRequest? queueRequest,
   PlaybackOrder? startOrder,
 }) async {
+  final handler = ref.read(audioHandlerProvider);
   try {
-    await ref
-        .read(audioHandlerProvider)
-        .playSong(
-          song,
-          queueSongs: queue,
-          queueRequest: queueRequest,
-          startOrder: startOrder,
-        );
+    await handler.playSong(
+      song,
+      queueSongs: queue,
+      queueRequest: queueRequest,
+      startOrder: startOrder,
+    );
   } catch (_) {
-    if (context.mounted) showAppError(context, '暂时无法播放这首歌曲，请稍后重试');
+    if (context.mounted && handler.playbackIssue?.song.id != song.id) {
+      showAppError(context, '暂时无法播放这首歌曲，请稍后重试');
+    }
   }
 }

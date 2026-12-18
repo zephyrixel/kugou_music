@@ -65,6 +65,27 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
   Stream<Duration> get bufferedPositionStream => const Stream.empty();
   @override
   Stream<String?> get messages => const Stream.empty();
+  final _issues = StreamController<PlaybackIssue?>.broadcast();
+  PlaybackIssue? _issue;
+  int issueRetries = 0;
+
+  @override
+  PlaybackIssue? get playbackIssue => _issue;
+  @override
+  Stream<PlaybackIssue?> get playbackIssueStream => _issues.stream;
+
+  void setPlaybackIssue(PlaybackIssue? issue) {
+    _issue = issue;
+    _issues.add(issue);
+  }
+
+  @override
+  Future<void> retryPlaybackIssue(PlaybackIssue issue) async {
+    if (!identical(issue, _issue) || !issue.canRetry) return;
+    issueRetries++;
+    setPlaybackIssue(null);
+  }
+
   PlaybackQualityState _qualityState = const PlaybackQualityState(
     requested: AudioQuality.standard,
   );
@@ -145,6 +166,7 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
     await playbackState.close();
     await _volumes.close();
     await _quality.close();
+    await _issues.close();
   }
 
   @override

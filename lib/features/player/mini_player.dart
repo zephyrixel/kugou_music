@@ -25,7 +25,7 @@ class MiniPlayer extends ConsumerWidget {
     final handler = ref.watch(audioHandlerProvider);
     return PlayerMediaBuilder(
       handler: handler,
-      builder: (context, item, preparing) {
+      builder: (context, item, preparing, _) {
         if (item == null && !preparing) return const SizedBox.shrink();
         final hasTracks = item != null && handler.songs.isNotEmpty;
         final nextVisibility =

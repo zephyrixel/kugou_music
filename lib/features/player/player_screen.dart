@@ -10,6 +10,7 @@ import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/features/player/player_artwork_frame.dart';
 import 'package:kgmusic/features/player/player_backdrop.dart';
 import 'package:kgmusic/features/player/player_control_deck.dart';
+import 'package:kgmusic/features/player/player_issue_notice.dart';
 import 'package:kgmusic/features/player/player_media_builder.dart';
 import 'package:kgmusic/features/player/player_pane.dart';
 import 'package:kgmusic/features/player/player_visual.dart';
@@ -52,7 +53,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
           ),
           body: PlayerMediaBuilder(
             handler: handler,
-            builder: (context, item, preparing) {
+            builder: (context, item, preparing, issue) {
               final hasPlayer = item != null || preparing;
               final colors = KgColors.of(context);
               final source = playerArtworkSource(context, item);
@@ -70,10 +71,21 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                       _PlayerContent(
                         handler: handler,
                         item: item,
+                        issue: issue,
                         frames: frames,
                         requestedArtwork: source,
                         pane: item == null ? PlayerPane.artwork : _pane,
                         onPaneChanged: (pane) => setState(() => _pane = pane),
+                      )
+                    else if (issue case final failure?)
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: PlayerIssueNotice(
+                            handler: handler,
+                            issue: failure,
+                          ),
+                        ),
                       )
                     else
                       const Center(child: Text('暂无正在播放的歌曲')),
@@ -124,6 +136,7 @@ class _PlayerContent extends StatelessWidget {
   const _PlayerContent({
     required this.handler,
     required this.item,
+    required this.issue,
     required this.frames,
     required this.requestedArtwork,
     required this.pane,
@@ -131,6 +144,7 @@ class _PlayerContent extends StatelessWidget {
   });
   final MusicAudioHandler handler;
   final MediaItem? item;
+  final PlaybackIssue? issue;
   final PlayerArtworkFrames frames;
   final ImageProvider<Object>? requestedArtwork;
   final PlayerPane pane;
@@ -207,7 +221,11 @@ class _PlayerContent extends StatelessWidget {
                     showTrackHeading:
                         pane == PlayerPane.artwork || lyricsBesideArtwork,
                   ),
-                  _PlayerMessageBanner(handler: handler),
+                  if (issue case final failure?) ...[
+                    const SizedBox(height: 4),
+                    PlayerIssueNotice(handler: handler, issue: failure),
+                  ] else
+                    _PlayerMessageBanner(handler: handler),
                 ],
               ),
             ),

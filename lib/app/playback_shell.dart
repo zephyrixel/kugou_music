@@ -11,6 +11,7 @@ import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
+import 'package:kgmusic/features/player/player_issue_notice.dart';
 import 'package:kgmusic/features/player/player_media_builder.dart';
 
 /// Lives on the root shell route, outside its nested content navigator. This
@@ -80,6 +81,7 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
     super.dispose();
   }
 
+  final _playerFootprintKey = GlobalKey();
   double _playerHeight = KgNavigation.miniPlayerHeight;
   bool _measurementPending = false;
 
@@ -94,7 +96,7 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
       _measurementPending = false;
       if (!mounted) return;
       widget.dockAnchor?.measure();
-      final height = _playerKey.currentContext?.size?.height;
+      final height = _playerFootprintKey.currentContext?.size?.height;
       if (height != null &&
           height > 0 &&
           (height - _playerHeight).abs() > 0.5) {
@@ -125,8 +127,8 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
         final rtl = Directionality.of(context) == TextDirection.rtl;
         return PlayerMediaBuilder(
           handler: handler,
-          builder: (context, item, preparing) {
-            final hasPlayer = item != null || preparing;
+          builder: (context, item, preparing, issue) {
+            final hasPlayer = item != null || preparing || issue != null;
             final visible = hasPlayer && (!keyboard || searchHandoff);
             // Keep feedback above the nested navigation bar even before a song
             // is selected. Zero width reserves geometry without intercepting
@@ -134,12 +136,13 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
             final navigationSpace = !keyboard && hasTabs
                 ? SizedBox(width: 0, height: layout.height)
                 : null;
-            final canMinimize = visible && hasTabs && !keyboard;
+            final canMinimize =
+                visible && hasTabs && !keyboard && issue == null;
             return AnimatedBuilder(
               animation: _navigationDensity,
               builder: (context, _) {
                 if (!keyboard) _measurePlayer();
-                final density = visible && hasTabs
+                final density = visible && hasTabs && issue == null
                     ? _navigationDensity.value.clamp(0.0, 1.0)
                     : 0.0;
                 final reserved =
@@ -195,9 +198,25 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
                                     child: DockKeyboardTransition(
                                       visibility: chromeVisibility ?? 1,
                                       blocksInput: keyboard,
-                                      child: MiniPlayer(
-                                        key: _playerKey,
-                                        density: density,
+                                      child: Column(
+                                        key: _playerFootprintKey,
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          if (issue != null)
+                                            PlayerIssueNotice(
+                                              handler: handler,
+                                              issue: issue,
+                                            ),
+                                          if (issue != null &&
+                                              (item != null || preparing))
+                                            const SizedBox(height: 6),
+                                          MiniPlayer(
+                                            key: _playerKey,
+                                            density: density,
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
