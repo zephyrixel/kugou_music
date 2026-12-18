@@ -5,6 +5,7 @@ import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_thumb.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/song.dart';
+import 'package:kgmusic/features/player/seek_lens_track.dart';
 
 class PlaybackProgressBar extends StatefulWidget {
   const PlaybackProgressBar({
@@ -69,6 +70,8 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
                   .toDouble()
                   .clamp(0, max)
                   .toDouble();
+              final useLens = widget.compactTrack && max > 1;
+              final reducedMotion = MediaQuery.disableAnimationsOf(context);
               final visiblePosition = Duration(milliseconds: value.round());
               return Column(
                 children: [
@@ -80,15 +83,33 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
                       builder: (context, emphasis, child) => SliderTheme(
                         data: SliderTheme.of(context).copyWith(
                           trackHeight: widget.compactTrack
-                              ? 5 + emphasis * 3
+                              ? 5 +
+                                    (useLens && reducedMotion
+                                        ? 0
+                                        : emphasis * 3)
                               : 3 + emphasis,
+                          trackShape: useLens
+                              ? SeekLensTrack(
+                                  lift: reducedMotion ? 0 : emphasis,
+                                )
+                              : null,
+                          overlayColor: useLens
+                              ? WidgetStateColor.resolveWith(
+                                  (states) =>
+                                      states.contains(WidgetState.focused)
+                                      ? KgColors.of(context).focus
+                                      : Colors.transparent,
+                                )
+                              : null,
                           activeTrackColor: widget.compactTrack
                               ? KgColors.of(context).textPrimary
                               : null,
                           thumbColor: widget.compactTrack
                               ? KgColors.of(context).textPrimary
                               : null,
-                          thumbShape: widget.compactTrack
+                          thumbShape: useLens
+                              ? SliderComponentShape.noThumb
+                              : widget.compactTrack
                               ? KgLiquidThumb(
                                   reduced: MediaQuery.disableAnimationsOf(
                                     context,
