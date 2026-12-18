@@ -28,6 +28,45 @@ class LibraryStore {
           .watch()
           .map((rows) => rows.map(_playlistFromRow).toList(growable: false));
 
+  Stream<List<String>> watchPinnedPlaylistIds(int userId) =>
+      (database.select(database.libraryPins)
+            ..where((row) => row.userId.equals(userId))
+            ..orderBy([(row) => OrderingTerm.asc(row.position)]))
+          .watch()
+          .map((rows) => rows.map((row) => row.playlistLocalId).toList());
+
+  Future<void> setPlaylistPinned(
+    int userId,
+    String localId, {
+    required bool pinned,
+  }) => database.transaction(() async {
+    final pins = database.libraryPins;
+    if (!pinned) {
+      await (database.delete(pins)..where(
+            (row) =>
+                row.userId.equals(userId) & row.playlistLocalId.equals(localId),
+          ))
+          .go();
+      return;
+    }
+    final latest =
+        await (database.select(pins)
+              ..where((row) => row.userId.equals(userId))
+              ..orderBy([(row) => OrderingTerm.desc(row.position)])
+              ..limit(1))
+            .getSingleOrNull();
+    await database
+        .into(pins)
+        .insert(
+          LibraryPinsCompanion.insert(
+            userId: userId,
+            playlistLocalId: localId,
+            position: (latest?.position ?? -1) + 1,
+          ),
+          mode: InsertMode.insertOrIgnore,
+        );
+  });
+
   Stream<List<Song>> watchFavoriteSongs() {
     final query = database.select(database.storedPlaylistTracks).join([
       innerJoin(
@@ -274,6 +313,7 @@ class LibraryStore {
     }
 
     for (final removedId in removed) {
+      await setPlaylistPinned(userId, removedId, pinned: false);
       await (database.delete(
         database.storedPlaylistTracks,
       )..where((track) => track.playlistLocalId.equals(removedId))).go();

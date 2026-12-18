@@ -2197,6 +2197,275 @@ class StoredPlaylistsCompanion extends UpdateCompanion<StoredPlaylist> {
   }
 }
 
+class $LibraryPinsTable extends LibraryPins
+    with TableInfo<$LibraryPinsTable, LibraryPin> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LibraryPinsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<int> userId = GeneratedColumn<int>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _playlistLocalIdMeta = const VerificationMeta(
+    'playlistLocalId',
+  );
+  @override
+  late final GeneratedColumn<String> playlistLocalId = GeneratedColumn<String>(
+    'playlist_local_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [userId, playlistLocalId, position];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'library_pins';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LibraryPin> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('playlist_local_id')) {
+      context.handle(
+        _playlistLocalIdMeta,
+        playlistLocalId.isAcceptableOrUnknown(
+          data['playlist_local_id']!,
+          _playlistLocalIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_playlistLocalIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {userId, playlistLocalId};
+  @override
+  LibraryPin map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LibraryPin(
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}user_id'],
+      )!,
+      playlistLocalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}playlist_local_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+    );
+  }
+
+  @override
+  $LibraryPinsTable createAlias(String alias) {
+    return $LibraryPinsTable(attachedDatabase, alias);
+  }
+}
+
+class LibraryPin extends DataClass implements Insertable<LibraryPin> {
+  final int userId;
+  final String playlistLocalId;
+  final int position;
+  const LibraryPin({
+    required this.userId,
+    required this.playlistLocalId,
+    required this.position,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['user_id'] = Variable<int>(userId);
+    map['playlist_local_id'] = Variable<String>(playlistLocalId);
+    map['position'] = Variable<int>(position);
+    return map;
+  }
+
+  LibraryPinsCompanion toCompanion(bool nullToAbsent) {
+    return LibraryPinsCompanion(
+      userId: Value(userId),
+      playlistLocalId: Value(playlistLocalId),
+      position: Value(position),
+    );
+  }
+
+  factory LibraryPin.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LibraryPin(
+      userId: serializer.fromJson<int>(json['userId']),
+      playlistLocalId: serializer.fromJson<String>(json['playlistLocalId']),
+      position: serializer.fromJson<int>(json['position']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'userId': serializer.toJson<int>(userId),
+      'playlistLocalId': serializer.toJson<String>(playlistLocalId),
+      'position': serializer.toJson<int>(position),
+    };
+  }
+
+  LibraryPin copyWith({int? userId, String? playlistLocalId, int? position}) =>
+      LibraryPin(
+        userId: userId ?? this.userId,
+        playlistLocalId: playlistLocalId ?? this.playlistLocalId,
+        position: position ?? this.position,
+      );
+  LibraryPin copyWithCompanion(LibraryPinsCompanion data) {
+    return LibraryPin(
+      userId: data.userId.present ? data.userId.value : this.userId,
+      playlistLocalId: data.playlistLocalId.present
+          ? data.playlistLocalId.value
+          : this.playlistLocalId,
+      position: data.position.present ? data.position.value : this.position,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LibraryPin(')
+          ..write('userId: $userId, ')
+          ..write('playlistLocalId: $playlistLocalId, ')
+          ..write('position: $position')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(userId, playlistLocalId, position);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LibraryPin &&
+          other.userId == this.userId &&
+          other.playlistLocalId == this.playlistLocalId &&
+          other.position == this.position);
+}
+
+class LibraryPinsCompanion extends UpdateCompanion<LibraryPin> {
+  final Value<int> userId;
+  final Value<String> playlistLocalId;
+  final Value<int> position;
+  final Value<int> rowid;
+  const LibraryPinsCompanion({
+    this.userId = const Value.absent(),
+    this.playlistLocalId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LibraryPinsCompanion.insert({
+    required int userId,
+    required String playlistLocalId,
+    required int position,
+    this.rowid = const Value.absent(),
+  }) : userId = Value(userId),
+       playlistLocalId = Value(playlistLocalId),
+       position = Value(position);
+  static Insertable<LibraryPin> custom({
+    Expression<int>? userId,
+    Expression<String>? playlistLocalId,
+    Expression<int>? position,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (userId != null) 'user_id': userId,
+      if (playlistLocalId != null) 'playlist_local_id': playlistLocalId,
+      if (position != null) 'position': position,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LibraryPinsCompanion copyWith({
+    Value<int>? userId,
+    Value<String>? playlistLocalId,
+    Value<int>? position,
+    Value<int>? rowid,
+  }) {
+    return LibraryPinsCompanion(
+      userId: userId ?? this.userId,
+      playlistLocalId: playlistLocalId ?? this.playlistLocalId,
+      position: position ?? this.position,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (userId.present) {
+      map['user_id'] = Variable<int>(userId.value);
+    }
+    if (playlistLocalId.present) {
+      map['playlist_local_id'] = Variable<String>(playlistLocalId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LibraryPinsCompanion(')
+          ..write('userId: $userId, ')
+          ..write('playlistLocalId: $playlistLocalId, ')
+          ..write('position: $position, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $StoredPlaylistTracksTable extends StoredPlaylistTracks
     with TableInfo<$StoredPlaylistTracksTable, StoredPlaylistTrack> {
   @override
@@ -6202,6 +6471,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $StoredPlaylistsTable storedPlaylists = $StoredPlaylistsTable(
     this,
   );
+  late final $LibraryPinsTable libraryPins = $LibraryPinsTable(this);
   late final $StoredPlaylistTracksTable storedPlaylistTracks =
       $StoredPlaylistTracksTable(this);
   late final $LibrarySyncStatesTable librarySyncStates =
@@ -6227,6 +6497,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     storedSongs,
     storedPlaylists,
+    libraryPins,
     storedPlaylistTracks,
     librarySyncStates,
     storedRecommendationProfiles,
@@ -7207,6 +7478,170 @@ typedef $$StoredPlaylistsTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $StoredPlaylistsTable, StoredPlaylist>,
       ),
       StoredPlaylist,
+      PrefetchHooks Function()
+    >;
+typedef $$LibraryPinsTableCreateCompanionBuilder =
+    LibraryPinsCompanion Function({
+      required int userId,
+      required String playlistLocalId,
+      required int position,
+      Value<int> rowid,
+    });
+typedef $$LibraryPinsTableUpdateCompanionBuilder =
+    LibraryPinsCompanion Function({
+      Value<int> userId,
+      Value<String> playlistLocalId,
+      Value<int> position,
+      Value<int> rowid,
+    });
+
+class $$LibraryPinsTableFilterComposer
+    extends Composer<_$AppDatabase, $LibraryPinsTable> {
+  $$LibraryPinsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get playlistLocalId => $composableBuilder(
+    column: $table.playlistLocalId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LibraryPinsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LibraryPinsTable> {
+  $$LibraryPinsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get playlistLocalId => $composableBuilder(
+    column: $table.playlistLocalId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LibraryPinsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LibraryPinsTable> {
+  $$LibraryPinsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get playlistLocalId => $composableBuilder(
+    column: $table.playlistLocalId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+}
+
+class $$LibraryPinsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LibraryPinsTable,
+          LibraryPin,
+          $$LibraryPinsTableFilterComposer,
+          $$LibraryPinsTableOrderingComposer,
+          $$LibraryPinsTableAnnotationComposer,
+          $$LibraryPinsTableCreateCompanionBuilder,
+          $$LibraryPinsTableUpdateCompanionBuilder,
+          (
+            LibraryPin,
+            BaseReferences<_$AppDatabase, $LibraryPinsTable, LibraryPin>,
+          ),
+          LibraryPin,
+          PrefetchHooks Function()
+        > {
+  $$LibraryPinsTableTableManager(_$AppDatabase db, $LibraryPinsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LibraryPinsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LibraryPinsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LibraryPinsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> userId = const Value.absent(),
+                Value<String> playlistLocalId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LibraryPinsCompanion(
+                userId: userId,
+                playlistLocalId: playlistLocalId,
+                position: position,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int userId,
+                required String playlistLocalId,
+                required int position,
+                Value<int> rowid = const Value.absent(),
+              }) => LibraryPinsCompanion.insert(
+                userId: userId,
+                playlistLocalId: playlistLocalId,
+                position: position,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LibraryPinsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LibraryPinsTable,
+      LibraryPin,
+      $$LibraryPinsTableFilterComposer,
+      $$LibraryPinsTableOrderingComposer,
+      $$LibraryPinsTableAnnotationComposer,
+      $$LibraryPinsTableCreateCompanionBuilder,
+      $$LibraryPinsTableUpdateCompanionBuilder,
+      (
+        LibraryPin,
+        BaseReferences<_$AppDatabase, $LibraryPinsTable, LibraryPin>,
+      ),
+      LibraryPin,
       PrefetchHooks Function()
     >;
 typedef $$StoredPlaylistTracksTableCreateCompanionBuilder =
@@ -9805,6 +10240,8 @@ class $AppDatabaseManager {
       $$StoredSongsTableTableManager(_db, _db.storedSongs);
   $$StoredPlaylistsTableTableManager get storedPlaylists =>
       $$StoredPlaylistsTableTableManager(_db, _db.storedPlaylists);
+  $$LibraryPinsTableTableManager get libraryPins =>
+      $$LibraryPinsTableTableManager(_db, _db.libraryPins);
   $$StoredPlaylistTracksTableTableManager get storedPlaylistTracks =>
       $$StoredPlaylistTracksTableTableManager(_db, _db.storedPlaylistTracks);
   $$LibrarySyncStatesTableTableManager get librarySyncStates =>

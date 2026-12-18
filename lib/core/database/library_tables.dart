@@ -56,6 +56,17 @@ class StoredPlaylists extends Table {
   Set<Column<Object>> get primaryKey => {localId};
 }
 
+/// A device-local preference. No foreign key to the single-account catalog,
+/// which is rebuilt when the active account changes.
+class LibraryPins extends Table {
+  IntColumn get userId => integer()();
+  TextColumn get playlistLocalId => text()();
+  IntColumn get position => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {userId, playlistLocalId};
+}
+
 class StoredPlaylistTracks extends Table {
   TextColumn get playlistLocalId => text()();
   TextColumn get songId => text()();

@@ -1,11 +1,62 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/library/library_store.dart';
 import 'package:kgmusic/core/models/song.dart';
+import 'package:kgmusic/core/models/playlist.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 void main() {
+  test(
+    'schema 10 upgrades without losing playlists and keeps account pins',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('kg-pins-');
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/library.sqlite');
+      const playlist = Playlist(
+        localId: 'remote:174',
+        listId: 174,
+        name: 'Original',
+        isPrivate: false,
+        isMyFavorite: false,
+        isDefaultCollect: false,
+      );
+      var database = AppDatabase.forTesting(NativeDatabase(file));
+      var store = LibraryStore(database);
+      await store.replaceLibrary(userId: 7, playlists: [playlist], history: []);
+      await database.customStatement('DROP TABLE library_pins');
+      await database.customStatement('PRAGMA user_version = 10');
+      await database.close();
+
+      database = AppDatabase.forTesting(NativeDatabase(file));
+      store = LibraryStore(database);
+      addTearDown(() => database.close());
+      expect((await store.watchPlaylists().first).single.name, 'Original');
+      expect(await store.watchPinnedPlaylistIds(7).first, isEmpty);
+      await store.setPlaylistPinned(7, 'remote:174', pinned: true);
+      await store.setPlaylistPinned(7, 'remote:23', pinned: true);
+      await store.setPlaylistPinned(7, 'remote:174', pinned: true);
+      await store.setPlaylistPinned(8, 'remote:174', pinned: true);
+      await store.clearLibrary();
+      await database.clearResponseCache();
+      await database.close();
+
+      database = AppDatabase.forTesting(NativeDatabase(file));
+      store = LibraryStore(database);
+      expect(await store.watchPinnedPlaylistIds(7).first, [
+        'remote:174',
+        'remote:23',
+      ]);
+      expect(await store.watchPinnedPlaylistIds(8).first, ['remote:174']);
+      await store.replaceLibrary(userId: 7, playlists: [playlist], history: []);
+      await store.replaceLibrary(userId: 7, playlists: [], history: []);
+      expect(await store.watchPinnedPlaylistIds(7).first, ['remote:23']);
+      expect(await store.watchPinnedPlaylistIds(8).first, ['remote:174']);
+    },
+  );
+
   test('response cache is account scoped and clearable', () async {
     final database = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(database.close);

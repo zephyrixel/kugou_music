@@ -32,6 +32,7 @@ class StoredPlaybackQueues extends Table {
   tables: [
     StoredSongs,
     StoredPlaylists,
+    LibraryPins,
     StoredPlaylistTracks,
     LibrarySyncStates,
     StoredRecommendationProfiles,
@@ -53,7 +54,7 @@ class AppDatabase extends _$AppDatabase {
   final DateTime Function() now;
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   DateTime? _lastResponsePruneAt;
   int _responseWritesSincePrune = 0;
@@ -146,6 +147,7 @@ class AppDatabase extends _$AppDatabase {
         await migrator.createTable(downloadMembers);
         await _createDownloadIndexes();
       }
+      if (from < 11) await migrator.createTable(libraryPins);
     },
     beforeOpen: (details) async {
       // createAll() does not emit the indexes declared below.

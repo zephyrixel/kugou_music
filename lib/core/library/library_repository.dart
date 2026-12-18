@@ -57,6 +57,27 @@ class LibraryRepository {
   DateTime Function() get now => _now;
 
   Stream<List<Playlist>> watchPlaylists() => _store.watchPlaylists();
+  Stream<List<String>> watchPinnedPlaylistIds(int userId) =>
+      _store.watchPinnedPlaylistIds(userId);
+
+  Future<void> setPlaylistPinned(
+    int userId,
+    String localId, {
+    required bool pinned,
+  }) {
+    final generation = _generation;
+    bool isCurrent() => ready && _isCurrent(generation, userId);
+    return _write(isCurrent, () async {
+      if (pinned) {
+        final playlist = await _store.playlist(localId);
+        if (playlist == null || playlist.isMyFavorite) {
+          throw StateError('歌单不存在');
+        }
+      }
+      await _store.setPlaylistPinned(userId, localId, pinned: pinned);
+    });
+  }
+
   Stream<List<Song>> watchFavorites() => _store.watchFavoriteSongs();
   Stream<Set<String>> watchFavoriteIds() => _store.watchFavoriteSongIds();
   Stream<List<HistoryEntry>> watchHistory() => _store.watchHistory();
@@ -653,21 +674,28 @@ class LibraryRepository {
     }
   });
 
-  Future<void> deletePlaylist(String localId) => _mutate(
-    localId,
-    (isCurrent) => _trackLoader.duringWrite(localId, () async {
-      final playlist = await _store.playlist(localId);
-      if (!isCurrent() || playlist == null || playlist.isSystem) return;
-      final listId = playlist.listId;
-      if (listId != null) {
-        await _remote.deletePlaylist(
-          listId: listId,
-          collected: playlist.isCollected,
-        );
-      }
-      await _write(isCurrent, () => _store.deletePlaylistLocal(localId));
-    }),
-  );
+  Future<void> deletePlaylist(String localId) async {
+    final userId = _userId;
+    if (userId == null) throw const StaleSessionException();
+    return _mutate(
+      localId,
+      (isCurrent) => _trackLoader.duringWrite(localId, () async {
+        final playlist = await _store.playlist(localId);
+        if (!isCurrent() || playlist == null || playlist.isSystem) return;
+        final listId = playlist.listId;
+        if (listId != null) {
+          await _remote.deletePlaylist(
+            listId: listId,
+            collected: playlist.isCollected,
+          );
+        }
+        await _write(isCurrent, () async {
+          await _store.deletePlaylistLocal(localId);
+          await _store.setPlaylistPinned(userId, localId, pinned: false);
+        });
+      }),
+    );
+  }
 
   Future<void> recordPlayed(Song song) async {
     final userId = _userId;
