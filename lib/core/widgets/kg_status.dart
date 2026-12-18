@@ -4,6 +4,8 @@ import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 
+export 'package:kgmusic/core/widgets/app_notice.dart';
+
 class KgBusyIndicator extends StatelessWidget {
   const KgBusyIndicator({super.key, this.size = 18, this.color});
 
@@ -310,77 +312,5 @@ class _StatusIcon extends StatelessWidget {
       color: KgColors.of(context).surface,
     ),
     child: Icon(icon, color: KgColors.of(context).textMuted, size: 30),
-  );
-}
-
-void showAppError(BuildContext context, String message) =>
-    _showAppNotice(context, message, isError: true);
-
-void showAppErrorWithMessenger(
-  GlobalKey<ScaffoldMessengerState> messengerKey,
-  String message,
-) {
-  final messenger = messengerKey.currentState;
-  final context = messengerKey.currentContext;
-  if (messenger == null || context == null) return;
-  _showSnackBar(context, messenger, message, isError: true);
-}
-
-void showAppMessage(BuildContext context, String message) =>
-    _showAppNotice(context, message, isError: false);
-
-void _showAppNotice(
-  BuildContext context,
-  String message, {
-  required bool isError,
-}) {
-  if (!context.mounted) return;
-  _showSnackBar(
-    context,
-    ScaffoldMessenger.of(context),
-    message,
-    isError: isError,
-  );
-}
-
-void _showSnackBar(
-  BuildContext context,
-  ScaffoldMessengerState messenger,
-  String message, {
-  required bool isError,
-}) {
-  final colors = KgColors.of(context);
-  messenger.showSnackBar(
-    SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: colors.elevatedHigh,
-      elevation: 2,
-      shape: RoundedSuperellipseBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: colors.borderHighlight),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-      content: Row(
-        children: [
-          Icon(
-            isError
-                ? CupertinoIcons.exclamationmark_circle
-                : CupertinoIcons.info_circle,
-            color: isError ? colors.error : colors.textMuted,
-            size: 19,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(message, style: TextStyle(color: colors.textPrimary)),
-          ),
-        ],
-      ),
-    ),
-    snackBarAnimationStyle: MediaQuery.maybeDisableAnimationsOf(context) == true
-        ? AnimationStyle.noAnimation
-        : const AnimationStyle(
-            duration: KgMotion.fast,
-            reverseDuration: KgMotion.fast,
-          ),
   );
 }

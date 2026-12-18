@@ -10,6 +10,7 @@ import 'package:kgmusic/app/app_router.dart';
 import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/app/notification_navigation_controller.dart';
 import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/core/widgets/app_notice.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_scroll_behavior.dart';
@@ -33,6 +34,7 @@ class _KgMusicAppState extends ConsumerState<KgMusicApp> {
     super.initState();
     final auth = ref.read(authControllerProvider);
     _router = createAppRouter(auth);
+    _router.routerDelegate.addListener(_clearNoticeOnNavigation);
     _notificationNavigationController = NotificationNavigationController(
       router: _router,
       hasMediaItem: () =>
@@ -50,8 +52,14 @@ class _KgMusicAppState extends ConsumerState<KgMusicApp> {
   void dispose() {
     unawaited(_notificationClickSubscription?.cancel());
     _notificationNavigationController.dispose();
+    _router.routerDelegate.removeListener(_clearNoticeOnNavigation);
     _router.dispose();
     super.dispose();
+  }
+
+  void _clearNoticeOnNavigation() {
+    final messenger = _scaffoldMessengerKey.currentState;
+    if (messenger != null) expireAppNoticeBeforeNextFrame(messenger);
   }
 
   @override
