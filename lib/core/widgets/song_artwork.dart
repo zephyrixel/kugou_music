@@ -6,6 +6,7 @@ import 'package:kgmusic/core/cache/artwork_cache.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/song.dart';
+import 'package:kgmusic/core/widgets/artwork_first_frame.dart';
 
 class SongArtwork extends StatelessWidget {
   const SongArtwork({
@@ -18,6 +19,7 @@ class SongArtwork extends StatelessWidget {
     this.decodePixelSize,
     this.filterQuality = FilterQuality.low,
     this.placeholderIcon = Icons.album_outlined,
+    this.revealFirstFrame = false,
   });
 
   final String? url;
@@ -30,6 +32,7 @@ class SongArtwork extends StatelessWidget {
   final int? decodePixelSize;
   final FilterQuality filterQuality;
   final IconData placeholderIcon;
+  final bool revealFirstFrame;
 
   @override
   Widget build(BuildContext context) {
@@ -66,6 +69,13 @@ class SongArtwork extends StatelessWidget {
     final localUri = Uri.tryParse(url ?? '');
     if (localUri?.scheme == 'file') {
       final file = File.fromUri(localUri!);
+      if (revealFirstFrame) {
+        return _reveal(
+          context,
+          ResizeImage.resizeIfNeeded(requestedSize, null, FileImage(file)),
+          placeholder,
+        );
+      }
       return _frame(
         context,
         Image.file(
@@ -82,11 +92,27 @@ class SongArtwork extends StatelessWidget {
       );
     }
     if (imageUrl == null) return _frame(context, placeholder);
-    final cacheKey = ArtworkCacheService.instance.cacheKey(
+    final cache = ArtworkCacheService.instance;
+    final cacheKey = cache.cacheKey(
       url: imageUrl,
       cacheId: cacheId,
       pixelSize: pixelSize,
     );
+    if (revealFirstFrame) {
+      return _reveal(
+        context,
+        ResizeImage.resizeIfNeeded(
+          requestedSize,
+          null,
+          CachedNetworkImageProvider(
+            imageUrl,
+            cacheKey: cacheKey,
+            cacheManager: cache.manager,
+          ),
+        ),
+        placeholder,
+      );
+    }
     return _frame(
       context,
       CachedNetworkImage(
@@ -95,7 +121,7 @@ class SongArtwork extends StatelessWidget {
         width: size,
         height: displayHeight ?? size,
         fit: BoxFit.cover,
-        cacheManager: ArtworkCacheService.instance.manager,
+        cacheManager: cache.manager,
         cacheKey: cacheKey,
         // Memory-only resize. maxWidth/HeightDiskCache would store a second,
         // PNG re-encoded copy per size against the object-count cap.
@@ -108,6 +134,23 @@ class SongArtwork extends StatelessWidget {
       ),
     );
   }
+
+  Widget _reveal(
+    BuildContext context,
+    ImageProvider<Object> source,
+    Widget placeholder,
+  ) => _frame(
+    context,
+    SizedBox(
+      width: size,
+      height: displayHeight ?? size,
+      child: ArtworkFirstFrame(
+        source: source,
+        placeholder: placeholder,
+        filterQuality: filterQuality,
+      ),
+    ),
+  );
 
   Widget _frame(BuildContext context, Widget child) => DecoratedBox(
     position: DecorationPosition.foreground,

@@ -1,11 +1,11 @@
-import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/features/player/player_artwork_frame.dart';
+
+import 'support/controlled_artwork.dart';
 
 void main() {
   late PlayerArtworkFrames painted;
@@ -24,7 +24,9 @@ void main() {
           painted = frames;
           return frames.paint(
             (image) => ColoredBox(
-              color: (image as _TestSource?)?.color ?? const Color(0xFF303033),
+              color:
+                  (image as ControlledArtwork?)?.color ??
+                  const Color(0xFF303033),
               child: const SizedBox.expand(),
             ),
             opaque: true,
@@ -37,7 +39,7 @@ void main() {
   testWidgets('neutral stays until a decoded frame and fades without a dip', (
     tester,
   ) async {
-    final source = _TestSource(const Color(0xFF80A0C0));
+    final source = ControlledArtwork(const Color(0xFF80A0C0));
     final boundary = GlobalKey();
     await tester.pumpWidget(surface(null, boundary: boundary));
     final initial = await _sample(tester, boundary);
@@ -68,10 +70,10 @@ void main() {
   testWidgets('superseded frames cannot replace the visible or queued cover', (
     tester,
   ) async {
-    final a = _TestSource(Colors.red);
-    final obsolete = _TestSource(Colors.orange);
-    final b = _TestSource(Colors.green);
-    final c = _TestSource(Colors.blue);
+    final a = ControlledArtwork(Colors.red);
+    final obsolete = ControlledArtwork(Colors.orange);
+    final b = ControlledArtwork(Colors.green);
+    final c = ControlledArtwork(Colors.blue);
     await tester.pumpWidget(surface(a));
     a.complete();
     await tester.pumpAndSettle();
@@ -103,7 +105,7 @@ void main() {
   testWidgets('an already-decoded cover is ready on the first route frame', (
     tester,
   ) async {
-    final source = _TestSource(Colors.red);
+    final source = ControlledArtwork(Colors.red);
     await tester.pumpWidget(surface(source));
     source.complete();
     await tester.pumpAndSettle();
@@ -116,8 +118,8 @@ void main() {
   testWidgets(
     'reduced motion uses ready art immediately, errors return to neutral',
     (tester) async {
-      final a = _TestSource(Colors.red);
-      final failed = _TestSource(Colors.orange);
+      final a = ControlledArtwork(Colors.red);
+      final failed = ControlledArtwork(Colors.orange);
       await tester.pumpWidget(surface(a, reduced: true));
       a.complete();
       await tester.pump();
@@ -156,32 +158,4 @@ Future<({int r, int g, int b})> _sample(WidgetTester tester, Key key) async {
     }
   });
   return sample!;
-}
-
-class _TestSource extends ImageProvider<_TestSource> {
-  _TestSource(this.color);
-  final Color color;
-  final _decoded = Completer<ImageInfo>();
-
-  @override
-  Future<_TestSource> obtainKey(ImageConfiguration configuration) =>
-      SynchronousFuture(this);
-
-  @override
-  ImageStreamCompleter loadImage(
-    _TestSource key,
-    ImageDecoderCallback decode,
-  ) => OneFrameImageStreamCompleter(_decoded.future);
-
-  void complete() {
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    canvas.drawColor(color, BlendMode.src);
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(2, 2);
-    picture.dispose();
-    _decoded.complete(ImageInfo(image: image));
-  }
-
-  void fail() => _decoded.completeError(StateError('No decoded cover'));
 }

@@ -136,6 +136,7 @@ class _DiscoverySongRows extends StatelessWidget {
                         height: rowHeight,
                         child: PlaybackSongTile(
                           song: songs[group * rows + row],
+                          revealArtwork: true,
                           onTap: () => onPlay(songs[group * rows + row]),
                         ),
                       ),

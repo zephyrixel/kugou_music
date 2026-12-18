@@ -126,8 +126,14 @@ class _RecentlyPlayedShelf extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final history = ref.watch(historyEntriesProvider).value ?? const [];
-    final songs = history
+    final history = ref.watch(historyEntriesProvider);
+    if (history.isLoading && !history.hasValue) {
+      return const Padding(
+        padding: EdgeInsets.only(top: KgSpacing.section),
+        child: HomeSongShelfSkeleton(title: '最近播放'),
+      );
+    }
+    final songs = (history.value ?? const [])
         .take(8)
         .map((entry) => entry.song)
         .toList(growable: false);

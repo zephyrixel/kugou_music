@@ -28,6 +28,7 @@ class PlaybackSongTile extends ConsumerWidget {
     this.index,
     this.trailing,
     this.variant,
+    this.revealArtwork = false,
   });
 
   final Song song;
@@ -35,6 +36,7 @@ class PlaybackSongTile extends ConsumerWidget {
   final int? index;
   final Widget? trailing;
   final SongTileVariant? variant;
+  final bool revealArtwork;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -48,6 +50,7 @@ class PlaybackSongTile extends ConsumerWidget {
       index: index,
       trailing: trailing,
       variant: variant,
+      revealArtwork: revealArtwork,
       playback: !current
           ? SongTilePlayback.none
           : playing

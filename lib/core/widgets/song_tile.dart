@@ -16,6 +16,7 @@ class SongTile extends StatelessWidget {
     this.index,
     this.trailing,
     this.variant,
+    this.revealArtwork = false,
     this.playback = SongTilePlayback.none,
   });
 
@@ -24,6 +25,7 @@ class SongTile extends StatelessWidget {
   final int? index;
   final Widget? trailing;
   final SongTileVariant? variant;
+  final bool revealArtwork;
   final SongTilePlayback playback;
 
   @override
@@ -68,6 +70,7 @@ class SongTile extends StatelessWidget {
                 SongTileVariant.artwork => SongArtwork(
                   url: song.artworkUrl,
                   cacheId: 'song:${song.id}',
+                  revealFirstFrame: revealArtwork,
                 ),
                 SongTileVariant.indexed => SizedBox(
                   width: 32,

@@ -46,6 +46,7 @@ class DailyRecommendationHero extends StatelessWidget {
         final image = SongArtwork(
           url: song?.artworkUrl,
           cacheId: 'song:${song?.id ?? 'daily'}',
+          revealFirstFrame: true,
           size: imageWidth,
           displayHeight: (imageWidth * 0.61).clamp(144, 244),
           radius: 12,

@@ -67,7 +67,9 @@ class HomeSongShelf extends StatelessWidget {
 }
 
 class HomeSongShelfSkeleton extends StatelessWidget {
-  const HomeSongShelfSkeleton({super.key});
+  const HomeSongShelfSkeleton({super.key, this.title});
+
+  final String? title;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -78,7 +80,13 @@ class HomeSongShelfSkeleton extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const KgSkeleton(width: 180, height: 24, radius: KgRadii.small),
+          if (title case final name?)
+            KgSectionHeader(
+              title: name,
+              action: const SizedBox.square(dimension: 48),
+            )
+          else
+            const KgSkeleton(width: 180, height: 24, radius: KgRadii.small),
           const SizedBox(height: KgSpacing.md),
           SizedBox(
             height: _shelfHeight(context, cardWidth),
@@ -146,6 +154,7 @@ class _HomeSongCard extends StatelessWidget {
               SongArtwork(
                 url: song.artworkUrl,
                 cacheId: 'song:${song.id}',
+                revealFirstFrame: true,
                 size: width,
                 radius: KgRadii.medium,
               ),

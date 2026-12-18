@@ -55,6 +55,7 @@ class UiAppHarness {
     bool reduceMotion = true,
     ThemeData? theme,
     Stream<LibraryPlaylistWindow>? playlistWindow,
+    Stream<List<HistoryEntry>>? history,
     DownloadManager? downloads,
     Widget Function(BuildContext, Widget)? builder,
   }) => ProviderScope(
@@ -86,10 +87,16 @@ class UiAppHarness {
         ),
       ),
       historyEntriesProvider.overrideWith(
-        (ref) => Stream.value([
-          for (final song in handler.songs.take(4))
-            HistoryEntry(song: song, playedAt: DateTime(2026), playCount: 1),
-        ]),
+        (ref) =>
+            history ??
+            Stream.value([
+              for (final song in handler.songs.take(4))
+                HistoryEntry(
+                  song: song,
+                  playedAt: DateTime(2026),
+                  playCount: 1,
+                ),
+            ]),
       ),
       favoriteSongsProvider.overrideWith((ref) => Stream.value(handler.songs)),
       libraryPlaylistsProvider.overrideWith((ref) => Stream.value(playlists)),
