@@ -79,15 +79,7 @@ jobs:
           PRERELEASE: ${{ needs.validation.outputs.prerelease }}
         run: |
           set -euo pipefail
-          RELEASE_ID="$(bash tool/release_draft.sh find)"
-          if [[ -z "$RELEASE_ID" ]]; then
-            flags=(--verify-tag --draft --generate-notes)
-            if [[ "$PRERELEASE" == true ]]; then flags+=(--prerelease --latest=false); fi
-            gh release create "$RELEASE_TAG" "${flags[@]}" --title "KGMusic $RELEASE_TAG"
-            RELEASE_ID="$(bash tool/release_draft.sh find)"
-          fi
-          export RELEASE_ID
-          bash tool/release_draft.sh check
+          RELEASE_ID="$(bash tool/release_draft.sh prepare)"
           printf 'release_id=%s\n' "$RELEASE_ID" >> "$GITHUB_OUTPUT"
 
   android:

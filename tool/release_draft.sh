@@ -13,23 +13,48 @@ if [[ "$actual" != "$TARGET_COMMIT" ]]; then
   exit 1
 fi
 
+find_release_id() {
+  gh api --paginate -X GET "$endpoint" -f per_page=100 |
+    jq -s -r --arg tag "$RELEASE_TAG" '
+      [.[][] | select(.tag_name == $tag)] |
+      if length == 0 then empty elif length == 1 then .[0].id
+      else error("More than one release uses this tag") end'
+}
+
+read_draft() {
+  : "${RELEASE_ID:?missing RELEASE_ID}"
+  local release delay
+  for delay in 0.5 1 2; do
+    if release="$(gh api "$endpoint/$RELEASE_ID" 2>/dev/null)"; then break; fi
+    sleep "$delay"
+  done
+  if [[ -z "$release" ]]; then release="$(gh api "$endpoint/$RELEASE_ID")"; fi
+  if ! jq -e --arg id "$RELEASE_ID" --arg tag "$RELEASE_TAG" --argjson prerelease "$PRERELEASE" '
+      (.id|tostring) == $id and .tag_name == $tag and .draft == true and .prerelease == $prerelease
+    ' <<<"$release" >/dev/null; then
+    echo 'The matching release is not a draft. Refusing to overwrite published or different assets.' >&2
+    return 1
+  fi
+  printf '%s\n' "$release"
+}
+
 case "${1:-}" in
-  find)
-    gh api --paginate -X GET "$endpoint" -f per_page=100 |
-      jq -s -r --arg tag "$RELEASE_TAG" '
-        [.[][] | select(.tag_name == $tag)] |
-        if length == 0 then empty elif length == 1 then .[0].id
-        else error("More than one release uses this tag") end'
+  find) find_release_id;;
+  prepare)
+    RELEASE_ID="$(find_release_id)"
+    if [[ -z "$RELEASE_ID" ]]; then
+      # A just-created draft can be absent from the list for a while. Its
+      # creation response contains the authoritative ID; do not re-list.
+      RELEASE_ID="$(gh api --method POST "$endpoint" \
+        -f tag_name="$RELEASE_TAG" -f target_commitish="$TARGET_COMMIT" \
+        -f name="KGMusic $RELEASE_TAG" -F draft=true -F prerelease="$PRERELEASE" \
+        -F generate_release_notes=true --jq .id)"
+    fi
+    read_draft >/dev/null
+    printf '%s\n' "$RELEASE_ID"
     ;;
   check|complete)
-    : "${RELEASE_ID:?missing RELEASE_ID}"
-    release="$(gh api "$endpoint/$RELEASE_ID")"
-    if ! jq -e --arg id "$RELEASE_ID" --arg tag "$RELEASE_TAG" --argjson prerelease "$PRERELEASE" '
-        (.id|tostring) == $id and .tag_name == $tag and .draft == true and .prerelease == $prerelease
-      ' <<<"$release" >/dev/null; then
-      echo 'The matching release is not a draft. Refusing to overwrite published or different assets.' >&2
-      exit 1
-    fi
+    release="$(read_draft)"
     if [[ "$1" == complete ]]; then
       : "${ANDROID_SHA256:?missing ANDROID_SHA256}" "${WINDOWS_SHA256:?missing WINDOWS_SHA256}"
       if ! jq -e --arg android "KGMusic-${RELEASE_TAG}-android-arm64-v8a.apk" \
@@ -45,5 +70,5 @@ case "${1:-}" in
       fi
     fi
     ;;
-  *) echo 'Usage: release_draft.sh find|check|complete' >&2; exit 2;;
+  *) echo 'Usage: release_draft.sh find|prepare|check|complete' >&2; exit 2;;
 esac

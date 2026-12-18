@@ -88,6 +88,18 @@ class ReleaseGates(unittest.TestCase):
         self.env["TARGET_COMMIT"] = "0" * 40
         self.assertNotEqual(self.run_gate("release_draft.sh", "complete").returncode, 0)
 
+    def test_uses_new_draft_response_id_without_relisting(self):
+        self.draft()
+        path = self.temp / "release.json"
+        self.script("gh",
+                    'if [ "$2" = "--paginate" ]; then echo "[]"; '
+                    'elif [ "$2" = "--method" ]; then '
+                    '[ "$3" = POST ]; [ "$4" = repos/fixture/app/releases ]; '
+                    f'echo 42; else cat "{path}"; fi')
+        result = self.run_gate("release_draft.sh", "prepare")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "42")
+
     def test_refuse_public_wrong_release_or_prerelease_mismatch(self):
         for override in ({"draft": False}, {"id": 43}, {"tag_name": "v2.0.0"}, {"prerelease": False}):
             with self.subTest(override=override):
