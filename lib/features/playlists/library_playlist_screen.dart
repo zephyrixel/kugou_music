@@ -30,13 +30,12 @@ class _LibraryPlaylistScreenState extends ConsumerState<LibraryPlaylistScreen> {
   @override
   void initState() {
     super.initState();
-    _pager =
-        LibraryPlaylistPager(
-            repository: ref.read(libraryRepositoryProvider),
-            localId: widget.playlist.localId!,
-          )
-          ..addListener(_onPagerChanged)
-          ..attach();
+    _pager = LibraryPlaylistPager(
+      repository: ref.read(libraryRepositoryProvider),
+      localId: widget.playlist.localId!,
+    );
+    _pager.addListener(_onPagerChanged);
+    _pager.attach();
     _scrollController.addListener(_onScroll);
   }
 
