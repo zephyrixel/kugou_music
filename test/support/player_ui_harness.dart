@@ -117,6 +117,25 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
   @override
   Stream<PlaybackQueueState?> get queueStateStream => const Stream.empty();
 
+  @override
+  PlaybackQueueEditTarget get queueEditTarget => (queue: this, account: null);
+
+  @override
+  bool supportsQueuePlacement(PlaybackQueuePlacement placement) => true;
+
+  final queueEdits = <(Song, PlaybackQueuePlacement)>[];
+
+  @override
+  Future<PlaybackQueueEditResult> insertQueueSong(
+    Song song,
+    PlaybackQueuePlacement placement, {
+    required PlaybackQueueEditTarget target,
+  }) async {
+    if (queueEditTarget != target) return PlaybackQueueEditResult.stale;
+    queueEdits.add((song, placement));
+    return PlaybackQueueEditResult.changed;
+  }
+
   Duration? lastSeek;
   int playCalls = 0;
   int pauseCalls = 0;

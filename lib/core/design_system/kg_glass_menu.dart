@@ -17,6 +17,7 @@ class KgGlassMenuItem<T> {
     this.icon,
     this.enabled = true,
     this.destructive = false,
+    this.startsGroup = false,
   });
 
   final T value;
@@ -25,6 +26,7 @@ class KgGlassMenuItem<T> {
   final IconData? icon;
   final bool enabled;
   final bool destructive;
+  final bool startsGroup;
 }
 
 /// Open from a control or from a small physical contact rect on a list row.
@@ -269,9 +271,17 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
               hasIcon: item.icon != null,
             ),
         ];
+        bool dividerBefore(int index) => index > 0 && items[index].startsGroup;
+        const dividerHeight = 11.0;
+        final separators = List.generate(
+          items.length,
+          dividerBefore,
+        ).where((value) => value).length;
         final height = math.min(
           usable.height,
-          12.0 + rowHeights.fold<double>(0, (sum, item) => sum + item),
+          12.0 +
+              separators * dividerHeight +
+              rowHeights.fold<double>(0, (sum, item) => sum + item),
         );
         final below =
             anchor.top + height <= usable.bottom ||
@@ -316,7 +326,15 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
                 primary: false,
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 children: [
-                  for (var index = 0; index < items.length; index++)
+                  for (var index = 0; index < items.length; index++) ...[
+                    if (dividerBefore(index))
+                      Divider(
+                        height: dividerHeight,
+                        thickness: 1,
+                        indent: 12,
+                        endIndent: 12,
+                        color: colors.borderSubtle,
+                      ),
                     SizedBox(
                       height: rowHeights[index],
                       child: _buildRow(
@@ -327,6 +345,7 @@ class _AnchoredGlassMenu<T> extends StatelessWidget {
                         autofocus: autoFocus == index,
                       ),
                     ),
+                  ],
                 ],
               ),
             ),

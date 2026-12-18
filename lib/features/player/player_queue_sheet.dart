@@ -6,6 +6,7 @@ import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/features/player/player_command.dart';
+import 'package:kgmusic/features/player/queue_song_picker.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
@@ -49,7 +50,12 @@ class _PlayerQueuePanelState extends ConsumerState<PlayerQueuePanel> {
       initialData: handler.queueState,
       builder: (context, snapshot) {
         final state = snapshot.data;
-        if (state == null) return const Center(child: Text('当前没有播放队列'));
+        if (state == null) {
+          return KgEmptyView(
+            '当前没有播放队列',
+            action: _addSongsButton(context, handler),
+          );
+        }
         return Column(
           children: [
             _QueueHeader(
@@ -142,6 +148,8 @@ class _QueueHeader extends StatelessWidget {
                     : inline
                     ? '待播清单'
                     : '播放队列',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
@@ -165,12 +173,20 @@ class _QueueHeader extends StatelessWidget {
                     : Icons.history_rounded,
               ),
             ),
+            if (!history &&
+                handler.supportsQueuePlacement(PlaybackQueuePlacement.end))
+              IconButton(
+                tooltip: '添加歌曲',
+                onPressed: () => showQueueSongPicker(context, handler),
+                icon: const Icon(Icons.add_rounded),
+              ),
             if (!history)
-              TextButton(
+              IconButton(
+                tooltip: '清空待播',
                 onPressed: state.songs.length > state.currentIndex + 1
                     ? handler.clearUpcoming
                     : null,
-                child: const Text('清空待播'),
+                icon: const Icon(Icons.clear_all_rounded),
               ),
           ],
         ),
@@ -241,15 +257,20 @@ class _QueueSongs extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
       buildDefaultDragHandles: false,
       footer: state.hasMore || state.loadingMore
-          ? Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-              child: TextButton.icon(
-                onPressed: state.loadingMore ? null : handler.loadMoreQueue,
-                icon: state.loadingMore
-                    ? const KgBusyIndicator(size: 16)
-                    : const Icon(Icons.expand_more_rounded),
-                label: Text(state.loadingMore ? '正在加载' : '加载更多歌曲'),
-              ),
+          ? TextButton.icon(
+              onPressed: state.loadingMore
+                  ? null
+                  : () async {
+                      try {
+                        await handler.loadMoreQueue();
+                      } catch (_) {
+                        // The inline queue state already displays this error.
+                      }
+                    },
+              icon: state.loadingMore
+                  ? const KgBusyIndicator(size: 16)
+                  : const Icon(Icons.expand_more_rounded),
+              label: Text(state.loadingMore ? '正在加载' : '加载更多歌曲'),
             )
           : null,
       itemCount: count,
@@ -324,6 +345,7 @@ class _QueueSongs extends StatelessWidget {
                     label: '从队列移除',
                     icon: Icons.remove_circle_outline_rounded,
                     destructive: true,
+                    startsGroup: true,
                   ),
                 ],
                 icon: const Icon(Icons.more_horiz_rounded, size: 20),
@@ -345,6 +367,15 @@ class _QueueSongs extends StatelessWidget {
     );
   }
 }
+
+Widget? _addSongsButton(BuildContext context, MusicAudioHandler handler) =>
+    handler.supportsQueuePlacement(PlaybackQueuePlacement.end)
+    ? TextButton.icon(
+        onPressed: () => showQueueSongPicker(context, handler),
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('添加歌曲'),
+      )
+    : null;
 
 enum _QueueAction { up, down, remove }
 

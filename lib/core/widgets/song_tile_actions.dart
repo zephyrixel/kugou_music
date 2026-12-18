@@ -7,6 +7,7 @@ import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/add_to_playlist_button.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_favorite_button.dart';
+import 'package:kgmusic/core/widgets/queue_song_actions.dart';
 import 'package:kgmusic/features/downloads/song_download_actions.dart';
 
 enum _SongAction { favorite, addToPlaylist, remove }
@@ -29,9 +30,12 @@ class SongTileActions extends ConsumerWidget {
     final favorite = ref.watch(songIsFavoriteProvider(song.id));
     final liked = favorite.value ?? false;
     final ready = ref.watch(libraryReadyProvider);
-    final items = <KgGlassMenuItem<Enum>>[
+    final handler = ref.watch(audioHandlerProvider);
+    List<KgGlassMenuItem<Object>> items() => [
+      ...queueSongActions(handler, song),
       KgGlassMenuItem(
         value: _SongAction.favorite,
+        startsGroup: true,
         enabled: !favorite.isLoading && ready,
         label: liked ? '取消喜欢' : '添加到我喜欢',
         icon: liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
@@ -49,11 +53,14 @@ class SongTileActions extends ConsumerWidget {
           label: '从当前歌单移除',
           icon: Icons.remove_circle_outline_rounded,
           destructive: true,
+          startsGroup: true,
         ),
     ];
 
-    Future<void> select(Enum action) async {
+    Future<void> select(Object action) async {
       switch (action) {
+        case QueueSongAction():
+          await runQueueSongAction(context, handler, song, action);
         case SongDownloadAction():
           await runSongDownloadAction(context, ref, song, action);
         case _SongAction.favorite:
@@ -76,7 +83,7 @@ class SongTileActions extends ConsumerWidget {
     Future<void> openAt(Offset point) async {
       final action = await showKgGlassMenu(
         context,
-        items: items,
+        items: items(),
         globalAnchor: Rect.fromCenter(center: point, width: 36, height: 36),
       );
       if (context.mounted && action != null) await select(action);
@@ -94,7 +101,7 @@ class SongTileActions extends ConsumerWidget {
             iconSize: 20,
             icon: const Icon(Icons.more_horiz_rounded),
             onSelected: select,
-            itemBuilder: (context) => items,
+            itemBuilder: (context) => items(),
           ),
         ),
       ),

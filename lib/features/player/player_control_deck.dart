@@ -257,6 +257,7 @@ class PlayerTrackHeading extends ConsumerWidget {
               ...downloadActions,
               if (handler.isRecommendationQueue)
                 const KgGlassMenuItem(
+                  startsGroup: true,
                   value: _SongAction.dislike,
                   label: '不感兴趣',
                   icon: Icons.thumb_down_off_alt_rounded,

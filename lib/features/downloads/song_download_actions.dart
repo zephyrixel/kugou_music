@@ -78,7 +78,12 @@ List<KgGlassMenuItem<Enum>> songDownloadActions(WidgetRef ref, Song song) {
     _ => (SongDownloadAction.manage, '查看下载进度', Icons.file_download_outlined),
   };
   return [
-    KgGlassMenuItem(value: primary.$1, label: primary.$2, icon: primary.$3),
+    KgGlassMenuItem(
+      value: primary.$1,
+      label: primary.$2,
+      icon: primary.$3,
+      startsGroup: true,
+    ),
     KgGlassMenuItem(
       value: SongDownloadAction.chooseQuality,
       label: '下载为…',
