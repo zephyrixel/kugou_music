@@ -80,6 +80,51 @@ void main() {
   );
 
   test(
+    'a committed login survives failure to save the refresh timestamp',
+    () async {
+      sdk.onLogin = session.update;
+      storage.failRefreshTimestampWrite = true;
+      await auth.initialize();
+
+      expect(await auth.login('13800138000', '123456'), isTrue);
+      expect(auth.status, AuthStatus.authenticated);
+      expect(auth.snapshot.userId, account.userId);
+      expect(auth.message, isNull);
+      await library.syncNow();
+    },
+  );
+
+  test('local session-save failure is not presented as a bad code', () async {
+    await auth.initialize();
+    sdk.loginError = const SessionPersistenceException();
+    expect(await auth.login('13800138000', '123456'), isFalse);
+    expect(auth.authenticated, isFalse);
+    expect(auth.message, contains('本机'));
+    expect(auth.message, isNot(contains('验证码')));
+
+    sdk.loginError = const MusicSdkException('mock code rejected');
+    expect(await auth.login('13800138000', '123456'), isFalse);
+    expect(auth.message, contains('验证码'));
+  });
+
+  test(
+    'a slow refresh timestamp does not delay login or survive logout',
+    () async {
+      storage.refreshTimestampGate = Completer<void>();
+      await auth.initialize();
+      expect(await auth.login('13800138000', '123456'), isTrue);
+      expect(auth.status, AuthStatus.authenticated);
+
+      final logout = auth.logout();
+      expect(auth.status, AuthStatus.signingOut);
+      storage.refreshTimestampGate!.complete();
+      await logout;
+      expect(auth.status, AuthStatus.guest);
+      expect(storage.values[AuthStorageKeys.lastRefreshAt], isNull);
+    },
+  );
+
+  test(
     'expiration from any SDK request clears the account only once',
     () async {
       sdk.current = account;
@@ -145,6 +190,8 @@ const account = AuthSnapshot(
 
 class _AuthSdk implements AuthSdk {
   AuthSnapshot current = AccountSession.guest;
+  void Function(AuthSnapshot)? onLogin;
+  MusicSdkException? loginError;
   Completer<AuthSnapshot>? refreshGate;
   final refreshStarted = Completer<void>();
   var logouts = 0;
@@ -156,8 +203,13 @@ class _AuthSdk implements AuthSdk {
   @override
   Future<void> sendSmsCode(String mobile) async {}
   @override
-  Future<AuthSnapshot> loginBySms(String mobile, String code) async =>
-      current = account;
+  Future<AuthSnapshot> loginBySms(String mobile, String code) async {
+    if (loginError case final error?) throw error;
+    current = account;
+    onLogin?.call(current);
+    return current;
+  }
+
   @override
   Future<AuthSnapshot> refreshLogin() {
     if (!refreshStarted.isCompleted) refreshStarted.complete();
@@ -197,6 +249,8 @@ class _Remote implements LibraryRemote {
 
 class _Storage extends FlutterSecureStorage {
   final values = <String, String>{};
+  bool failRefreshTimestampWrite = false;
+  Completer<void>? refreshTimestampGate;
   @override
   Future<String?> read({
     required String key,
@@ -218,6 +272,10 @@ class _Storage extends FlutterSecureStorage {
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
   }) async {
+    if (key == AuthStorageKeys.lastRefreshAt) {
+      if (refreshTimestampGate case final gate?) await gate.future;
+      if (failRefreshTimestampWrite) throw StateError('metadata write failed');
+    }
     if (value == null) {
       values.remove(key);
     } else {

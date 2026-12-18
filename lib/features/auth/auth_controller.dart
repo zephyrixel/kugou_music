@@ -50,6 +50,7 @@ class AuthController extends ChangeNotifier with WidgetsBindingObserver {
   Timer? _countdownTimer;
   StreamSubscription<void>? _expirationSubscription;
   Future<void>? _clearing;
+  Future<void> _refreshStampWrite = Future<void>.value();
   bool _disposed = false;
   bool _initialized = false;
   bool _registeringDevice = false;
@@ -152,12 +153,15 @@ class AuthController extends ChangeNotifier with WidgetsBindingObserver {
     _notify();
     try {
       final result = await _sdk.loginBySms(mobile, code);
-      if (!_current(generation)) return false;
+      // The native SDK publishes the committed snapshot itself. Accept only
+      // that exact snapshot, never a login that finished after logout/relogin.
+      if (!_current(generation) &&
+          !(_current(generation + 1) && identical(snapshot, result))) {
+        return false;
+      }
       if (!result.authenticated || result.userId == null) {
         throw const MusicSdkException('登录信息不完整');
       }
-      await _markRefreshed();
-      if (!_current(generation)) return false;
       session.update(result);
       _countdownTimer?.cancel();
       resendSeconds = 0;
@@ -166,6 +170,7 @@ class AuthController extends ChangeNotifier with WidgetsBindingObserver {
         _lastFingerprintAttempt = _database.now();
         message = '登录成功，设备安全验证将在稍后重试。';
       }
+      _markRefreshed();
       _notify();
       _startLibrary();
       return true;
@@ -173,7 +178,14 @@ class AuthController extends ChangeNotifier with WidgetsBindingObserver {
       if (!_current(generation)) return false;
       AppLog.warn('短信登录失败', target: 'auth', error: error);
       status = AuthStatus.failure;
-      message = '登录失败，请检查手机号和验证码后重试。';
+      message = switch (error) {
+        SessionPersistenceException() => error.message,
+        MusicSdkException(:final responseUnconfirmed, :final retryable)
+            when responseUnconfirmed || retryable =>
+          '暂时无法确认登录结果，请稍后重试。',
+        MusicSdkException() => '验证未通过，请检查手机号和验证码。',
+        _ => '暂时无法登录，请稍后重试。',
+      };
       _notify();
       return false;
     }
@@ -186,6 +198,8 @@ class AuthController extends ChangeNotifier with WidgetsBindingObserver {
     status = AuthStatus.refreshing;
     _notify();
     try {
+      await _refreshStampWrite;
+      if (!_current(generation)) return;
       final raw = await _storage.read(key: AuthStorageKeys.lastRefreshAt);
       if (!_current(generation)) return;
       final last = raw == null ? null : DateTime.tryParse(raw);
@@ -197,7 +211,7 @@ class AuthController extends ChangeNotifier with WidgetsBindingObserver {
           return;
         }
         session.update(refreshed);
-        await _markRefreshed();
+        _markRefreshed();
       }
       if (!_current(generation)) return;
       message = null;
@@ -289,9 +303,10 @@ class AuthController extends ChangeNotifier with WidgetsBindingObserver {
             clean(_sdk.logout),
           ]);
           await clean(() => _storage.delete(key: AuthStorageKeys.sessionV2));
-          await clean(
-            () => _storage.delete(key: AuthStorageKeys.lastRefreshAt),
-          );
+          await clean(() async {
+            await _refreshStampWrite;
+            await _storage.delete(key: AuthStorageKeys.lastRefreshAt);
+          });
           await clean(() => _database.clearAccountCache());
           await clean(PlaybackQueueStore(_database).clearAll);
           status = expired ? AuthStatus.expired : AuthStatus.guest;
@@ -332,15 +347,18 @@ class AuthController extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _markRefreshed() async {
-    try {
-      await _storage.write(
-        key: AuthStorageKeys.lastRefreshAt,
-        value: _database.now().toUtc().toIso8601String(),
-      );
-    } catch (error) {
-      AppLog.warn('保存登录刷新时间失败', target: 'auth', error: error);
-    }
+  void _markRefreshed() {
+    final timestamp = _database.now().toUtc().toIso8601String();
+    _refreshStampWrite = _refreshStampWrite.then((_) async {
+      try {
+        await _storage.write(
+          key: AuthStorageKeys.lastRefreshAt,
+          value: timestamp,
+        );
+      } catch (error) {
+        AppLog.warn('保存登录刷新时间失败', target: 'auth', error: error);
+      }
+    });
   }
 
   Future<AuthStartupNotice?> _takeStartupNotice() async {

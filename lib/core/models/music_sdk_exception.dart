@@ -25,3 +25,9 @@ class MusicSdkException implements Exception {
 class StaleSessionException extends MusicSdkException {
   const StaleSessionException() : super('账号已切换，请重试');
 }
+
+/// The service did not reject the credentials: this device could not safely
+/// commit or clear the local session.
+class SessionPersistenceException extends MusicSdkException {
+  const SessionPersistenceException() : super('本机无法安全保存登录信息，请检查设备存储后重试。');
+}

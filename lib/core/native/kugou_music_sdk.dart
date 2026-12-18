@@ -39,7 +39,9 @@ class KugouMusicSdk implements MusicSdk, LyricsSdk {
   final void Function()? onSessionPersistenceFailure;
   bool _closed = false;
   final Set<Future<void>> _inFlight = {};
+  Future<void>? _authCommit;
   Future<void>? _logoutOperation;
+  bool _sessionNeedsReset = false;
 
   Future<void> close() async {
     _closed = true;
@@ -94,15 +96,14 @@ class KugouMusicSdk implements MusicSdk, LyricsSdk {
   }
 
   @override
-  Future<AuthSnapshot> loginBySms(String mobile, String code) => _guard(
+  Future<AuthSnapshot> loginBySms(String mobile, String code) => _authenticate(
     () async => _auth(await bridge.loginBySms(mobile: mobile, code: code)),
-    criticalSessionWrite: true,
   );
 
   @override
-  Future<AuthSnapshot> refreshLogin() => _guard(
+  Future<AuthSnapshot> refreshLogin() => _authenticate(
     () async => _auth(await bridge.refreshLogin()),
-    criticalSessionWrite: true,
+    refreshing: true,
   );
 
   @override
@@ -132,11 +133,17 @@ class KugouMusicSdk implements MusicSdk, LyricsSdk {
 
   Future<void> _finishLogout(List<Future<void>> admitted) async {
     await Future.wait(admitted);
+    await _resetSession();
+  }
+
+  Future<void> _resetSession() async {
+    _sessionNeedsReset = true;
     try {
       await bridge.logout();
     } finally {
       await _sessions.delete();
     }
+    _sessionNeedsReset = false;
   }
 
   @override
@@ -596,47 +603,132 @@ class KugouMusicSdk implements MusicSdk, LyricsSdk {
     () => bridge.removeSongFromPlaylist(listId: listId, fileId: fileId),
   );
 
-  Future<T> _guard<T>(
-    Future<T> Function() action, {
-    bool criticalSessionWrite = false,
+  Future<AuthSnapshot> _authenticate(
+    Future<AuthSnapshot> Function() action, {
+    bool refreshing = false,
   }) {
-    if (_closed || _logoutOperation != null) {
+    if (_closed || _logoutOperation != null || _authCommit != null) {
       return Future.error(const StaleSessionException());
     }
-    final result = _execute(action, criticalSessionWrite: criticalSessionWrite);
-    late final Future<void> settled;
-    settled = result
-        .then<void>((_) {}, onError: (Object _, StackTrace _) {})
-        .whenComplete(() => _inFlight.remove(settled));
-    _inFlight.add(settled);
-    return result;
-  }
-
-  Future<T> _execute<T>(
-    Future<T> Function() action, {
-    bool criticalSessionWrite = false,
-  }) async {
     final generation = accountSession.generation;
-    try {
-      final value = await action();
-      if (!accountSession.isCurrent(generation)) {
-        throw const StaleSessionException();
+    final admitted = _inFlight.toList(growable: false);
+    final result = () async {
+      // The bridge mutates its native session before exporting it. Exclude
+      // normal SDK requests and their snapshot writes until this commit settles.
+      await Future.wait(admitted);
+      _requireCurrent(generation);
+      if (_sessionNeedsReset) {
+        await _resetAfterAuthFailure(generation);
+        if (_sessionNeedsReset) throw const SessionPersistenceException();
+      }
+      _requireCurrent(generation);
+      final snapshot = await _execute(action, generation, persist: false);
+      if (!snapshot.authenticated ||
+          snapshot.userId == null ||
+          (refreshing && snapshot.userId != accountSession.userId)) {
+        await _resetAfterAuthFailure(generation);
+        throw const MusicSdkException('登录信息不完整', authenticationRequired: true);
       }
       try {
         await _persistSession(generation);
-      } catch (error) {
-        AppLog.warn('安全保存登录信息失败', target: 'native.session', error: error);
-        if (criticalSessionWrite) rethrow;
-        onSessionPersistenceFailure?.call();
+      } catch (error, stackTrace) {
+        _requireCurrent(generation);
+        AppLog.warn(
+          '安全保存登录信息失败 (${error.runtimeType})',
+          target: 'native.session',
+        );
+        await _resetAfterAuthFailure(generation);
+        Error.throwWithStackTrace(
+          const SessionPersistenceException(),
+          stackTrace,
+        );
       }
-      if (!accountSession.isCurrent(generation)) {
-        throw const StaleSessionException();
+      _requireCurrent(generation);
+      accountSession.update(snapshot);
+      return snapshot;
+    }();
+    late final Future<void> settled;
+    settled = _track(
+      result,
+      after: () {
+        if (identical(_authCommit, settled)) _authCommit = null;
+      },
+    );
+    _authCommit = settled;
+    return result;
+  }
+
+  Future<void> _resetAfterAuthFailure(int generation) async {
+    _requireCurrent(generation);
+    try {
+      // Calling the public logout here would wait for this commit itself.
+      await _resetSession();
+    } catch (error) {
+      AppLog.warn(
+        '清理未提交的登录信息失败 (${error.runtimeType})',
+        target: 'native.session',
+      );
+    }
+    if (accountSession.isCurrent(generation)) accountSession.expire();
+  }
+
+  Future<T> _guard<T>(Future<T> Function() action) {
+    if (_closed || _logoutOperation != null) {
+      return Future.error(const StaleSessionException());
+    }
+    final generation = accountSession.generation;
+    final authCommit = _authCommit;
+    final result = () async {
+      if (authCommit != null) await authCommit;
+      _requireCurrent(generation);
+      if (_sessionNeedsReset) throw const SessionPersistenceException();
+      return _execute(action, generation);
+    }();
+    _track(result);
+    return result;
+  }
+
+  Future<void> _track<T>(Future<T> result, {void Function()? after}) {
+    late final Future<void> settled;
+    settled = result
+        .then<void>((_) {}, onError: (Object _, StackTrace _) {})
+        .whenComplete(() {
+          _inFlight.remove(settled);
+          after?.call();
+        });
+    _inFlight.add(settled);
+    return settled;
+  }
+
+  void _requireCurrent(int generation) {
+    if (!accountSession.isCurrent(generation)) {
+      throw const StaleSessionException();
+    }
+  }
+
+  Future<T> _execute<T>(
+    Future<T> Function() action,
+    int generation, {
+    bool persist = true,
+  }) async {
+    try {
+      final value = await action();
+      _requireCurrent(generation);
+      if (persist) {
+        try {
+          await _persistSession(generation);
+        } catch (error) {
+          AppLog.warn(
+            '安全保存会话失败 (${error.runtimeType})',
+            target: 'native.session',
+          );
+          onSessionPersistenceFailure?.call();
+        }
+        _requireCurrent(generation);
       }
       return value;
     } on bridge.BridgeError catch (error, stackTrace) {
-      if (!accountSession.isCurrent(generation)) {
-        throw const StaleSessionException();
-      }
+      _requireCurrent(generation);
       _logBridgeError(error, stackTrace);
       final exception = MusicSdkException(
         error.message,
@@ -653,7 +745,7 @@ class KugouMusicSdk implements MusicSdk, LyricsSdk {
       );
       if (exception.expired || exception.authenticationRequired) {
         accountSession.expire();
-      } else {
+      } else if (persist) {
         try {
           await _persistSession(generation);
         } catch (_) {
