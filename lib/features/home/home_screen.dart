@@ -8,8 +8,10 @@ import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
+import 'package:kgmusic/core/widgets/kg_scroll_edge.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/play_song.dart';
+import 'package:kgmusic/features/account/account_avatar_button.dart';
 import 'package:kgmusic/features/home/discover_sections.dart';
 import 'package:kgmusic/features/home/home_discovery.dart';
 import 'package:kgmusic/features/home/home_discovery_section.dart';
@@ -31,10 +33,14 @@ class HomeScreen extends ConsumerWidget {
             key: const PageStorageKey('discover-scroll'),
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
+              const KgLargeTitleSliver(
+                title: '首页',
+                actions: [AccountAvatarButton()],
+              ),
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(
                   KgSpacing.lg,
-                  KgSpacing.xl,
+                  KgSpacing.xs,
                   KgSpacing.lg,
                   KgSpacing.section,
                 ),
@@ -42,8 +48,6 @@ class HomeScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const DiscoverHeader(),
-                      const SizedBox(height: KgSpacing.lg),
                       DailyRecommendationHero(
                         songs: songs,
                         loading: recommendations.isLoading && songs.isEmpty,

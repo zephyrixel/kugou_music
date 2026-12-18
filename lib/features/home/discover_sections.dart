@@ -4,19 +4,6 @@ import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
-import 'package:kgmusic/core/widgets/kg_layout.dart';
-import 'package:kgmusic/features/account/account_avatar_button.dart';
-
-class DiscoverHeader extends StatelessWidget {
-  const DiscoverHeader({super.key});
-
-  @override
-  Widget build(BuildContext context) => const KgPageHeader(
-    title: '首页',
-    padding: EdgeInsets.zero,
-    actions: [AccountAvatarButton()],
-  );
-}
 
 class DailyRecommendationHero extends StatelessWidget {
   const DailyRecommendationHero({

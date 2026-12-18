@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/features/account/account_avatar_button.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
+import 'package:kgmusic/core/widgets/kg_scroll_edge.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/features/home/home_discovery.dart';
 import 'package:kgmusic/features/home/home_discovery_section.dart';
@@ -18,8 +19,9 @@ class DiscoverScreen extends StatelessWidget {
       child: CustomScrollView(
         key: const PageStorageKey('discovery-catalog'),
         slivers: [
-          const SliverToBoxAdapter(
-            child: KgPageHeader(title: '发现', actions: [AccountAvatarButton()]),
+          const KgLargeTitleSliver(
+            title: '发现',
+            actions: [AccountAvatarButton()],
           ),
           SliverList.builder(
             itemCount: homeDiscoveryCardIds.length,
