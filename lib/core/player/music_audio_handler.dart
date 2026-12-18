@@ -219,6 +219,57 @@ class MusicAudioHandler extends BaseAudioHandler
   bool get isRecommendationQueue =>
       _queueRequest?.source is RecommendationFeedbackSource;
 
+  PlaybackQueueEditTarget get queueEditTarget =>
+      (queue: _queueController.identity, account: accountSession?.generation);
+
+  bool supportsQueuePlacement(PlaybackQueuePlacement placement) {
+    if (_disposed ||
+        _queueRequest?.origin.kind == PlaybackQueueOriginKind.downloads ||
+        isRecommendationQueue) {
+      return false;
+    }
+    // These modes do not advance to the adjacent slot automatically.
+    return placement == PlaybackQueuePlacement.end ||
+        (_order != PlaybackOrder.repeatOne && _order != PlaybackOrder.shuffle);
+  }
+
+  Future<PlaybackQueueEditResult> insertQueueSong(
+    Song song,
+    PlaybackQueuePlacement placement, {
+    required PlaybackQueueEditTarget target,
+  }) async {
+    var result = PlaybackQueueEditResult.unchanged;
+    if (_qualityState.switching) return PlaybackQueueEditResult.busy;
+    await _serializeSourceChange(() async {
+      if (queueEditTarget != target || _disposed) {
+        result = PlaybackQueueEditResult.stale;
+        return;
+      }
+      if (_qualityState.switching) {
+        result = PlaybackQueueEditResult.busy;
+        return;
+      }
+      if (!supportsQueuePlacement(placement)) {
+        result = PlaybackQueueEditResult.unsupported;
+        return;
+      }
+      final empty = _songs.isEmpty;
+      if (!_queueController.insert(song, placement)) return;
+      if (empty) {
+        // Make the paused selection reachable from the mini-player while
+        // leaving the engine untouched until the user explicitly plays it.
+        _setRestoredPosition(Duration.zero);
+        mediaItem.add(_toMediaItem(song));
+      }
+      _publishMediaQueue();
+      _emitQueueState();
+      _publishSystemPlaybackState();
+      unawaited(_persistQueue());
+      result = PlaybackQueueEditResult.changed;
+    });
+    return result;
+  }
+
   Future<void> _configureSession() async {
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());

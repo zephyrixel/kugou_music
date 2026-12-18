@@ -11,6 +11,10 @@ extension PlaybackOrderInfo on PlaybackOrder {
   };
 }
 
+enum PlaybackQueuePlacement { next, end }
+
+enum PlaybackQueueEditResult { changed, unchanged, busy, stale, unsupported }
+
 enum PlaybackQueueOriginKind {
   snapshot,
   dailyRecommendations,

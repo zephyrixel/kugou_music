@@ -21,6 +21,23 @@ void main() {
     expect(controller.clearUpcoming(), isFalse);
   });
 
+  test('play next moves only an upcoming duplicate and preserves history', () {
+    final controller = PlaybackQueueController();
+    controller.commit(
+      const [songA, songB, songC, songD],
+      1,
+      replacingQueue: true,
+    );
+
+    expect(controller.insert(songA, PlaybackQueuePlacement.next), isFalse);
+    expect(controller.insert(songB, PlaybackQueuePlacement.next), isFalse);
+    expect(controller.insert(songD, PlaybackQueuePlacement.end), isFalse);
+    expect(controller.insert(songD, PlaybackQueuePlacement.next), isTrue);
+    expect(controller.songs, const [songA, songB, songD, songC]);
+    expect(controller.currentIndex, 1);
+    expect(controller.insert(songD, PlaybackQueuePlacement.next), isFalse);
+  });
+
   test('shuffle visits every non-current song once before exhaustion', () {
     final controller = PlaybackQueueController(random: Random(7));
     controller.commit(const [songA, songB, songC], 0, replacingQueue: true);

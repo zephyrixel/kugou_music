@@ -384,6 +384,187 @@ void main() {
     },
   );
 
+  test('explicit queue edits preserve playback during paging', () async {
+    final sdk = _FakePlayerSdk();
+    final player = _FakeAudioPlayer();
+    final handler = _handler(sdk, player, []);
+    addTearDown(player.close);
+    addTearDown(handler.dispose);
+    final source = _QueueSource()..gate = Completer<PlaybackQueuePage>();
+    await handler.playSong(
+      songA,
+      queueRequest: PlaybackQueueRequest(
+        origin: const PlaybackQueueOrigin(
+          kind: PlaybackQueueOriginKind.search,
+          title: 'Search',
+        ),
+        songs: const [songA, songB],
+        source: source,
+        hasMore: true,
+      ),
+    );
+    await handler.seek(const Duration(seconds: 43));
+    final target = handler.queueEditTarget;
+    final paging = handler.loadMoreQueue();
+
+    expect(
+      await handler.insertQueueSong(
+        songC,
+        PlaybackQueuePlacement.next,
+        target: target,
+      ),
+      PlaybackQueueEditResult.changed,
+    );
+    expect(
+      await handler.insertQueueSong(
+        songC,
+        PlaybackQueuePlacement.end,
+        target: target,
+      ),
+      PlaybackQueueEditResult.unchanged,
+    );
+    expect(handler.mediaItem.value?.id, songA.id);
+    expect(handler.position, const Duration(seconds: 43));
+    expect(sdk.requestedQualities, hasLength(1));
+    source.gate!.complete(
+      const PlaybackQueuePage(
+        page: 1,
+        pageSize: 3,
+        songs: [songC, songD],
+        hasMore: false,
+      ),
+    );
+    await paging;
+    expect(handler.songs.map((song) => song.id), ['a', 'c', 'b', 'd']);
+
+    await handler.skipToNext();
+    expect(handler.mediaItem.value?.id, songC.id);
+  });
+
+  test('queue edit cannot cross an in-flight track or a new account', () async {
+    const account = AuthSnapshot(
+      authenticated: true,
+      fingerprintRegistered: true,
+      userId: 1,
+    );
+    final session = AccountSession()..update(account);
+    final sdk = _FakePlayerSdk();
+    final player = _FakeAudioPlayer();
+    final handler = _handler(sdk, player, [], accountSession: session);
+    addTearDown(session.dispose);
+    addTearDown(player.close);
+    addTearDown(handler.dispose);
+    await handler.playSong(songA, queueSongs: const [songA, songB]);
+    final target = handler.queueEditTarget;
+    sdk.controlled = true;
+    final skip = handler.skipToNext();
+    await sdk.waitForResolution(songB);
+    expect(
+      await handler.insertQueueSong(
+        songC,
+        PlaybackQueuePlacement.next,
+        target: target,
+      ),
+      PlaybackQueueEditResult.busy,
+    );
+    sdk.complete(songB, AudioQuality.standard);
+    await skip;
+    session.invalidate();
+    session.update(account);
+    expect(
+      await handler.insertQueueSong(
+        songC,
+        PlaybackQueuePlacement.next,
+        target: target,
+      ),
+      PlaybackQueueEditResult.stale,
+    );
+    expect(handler.songs, const [songA, songB]);
+  });
+
+  test(
+    'first queued song is available for Play without starting automatically',
+    () async {
+      final sdk = _FakePlayerSdk();
+      final player = _FakeAudioPlayer();
+      final handler = _handler(sdk, player, []);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      expect(
+        await handler.insertQueueSong(
+          songA,
+          PlaybackQueuePlacement.end,
+          target: handler.queueEditTarget,
+        ),
+        PlaybackQueueEditResult.changed,
+      );
+      expect(handler.songs, const [songA]);
+      expect(handler.mediaItem.value?.id, songA.id);
+      expect(sdk.requestedQualities, isEmpty);
+      expect(player.playing, isFalse);
+
+      await handler.play();
+      expect(player.playing, isTrue);
+      expect(sdk.requestedQualities, hasLength(1));
+      await handler.setPlaybackOrder(PlaybackOrder.shuffle);
+      expect(
+        handler.supportsQueuePlacement(PlaybackQueuePlacement.next),
+        isFalse,
+      );
+      expect(
+        handler.supportsQueuePlacement(PlaybackQueuePlacement.end),
+        isTrue,
+      );
+    },
+  );
+
+  test('a manually assembled queue restores without autoplay', () async {
+    final database = AppDatabase.forTesting(NativeDatabase.memory());
+    final store = PlaybackQueueStore(database);
+    addTearDown(database.close);
+
+    MusicAudioHandler create(_FakePlayerSdk sdk, _FakeAudioPlayer player) =>
+        MusicAudioHandler(
+          sdk,
+          (_) async {},
+          _FakeAudioCache(),
+          queueStore: store,
+          player: player,
+          configureSession: () async {},
+          observeLifecycle: false,
+        );
+    final initialPlayer = _FakeAudioPlayer();
+    addTearDown(initialPlayer.close);
+    final first = create(_FakePlayerSdk(), initialPlayer);
+    addTearDown(first.dispose);
+    await first.insertQueueSong(
+      songA,
+      PlaybackQueuePlacement.end,
+      target: first.queueEditTarget,
+    );
+    await first.insertQueueSong(
+      songB,
+      PlaybackQueuePlacement.end,
+      target: first.queueEditTarget,
+    );
+    await first.dispose();
+
+    final sdk = _FakePlayerSdk();
+    final player = _FakeAudioPlayer();
+    addTearDown(player.close);
+    final restored = create(sdk, player);
+    addTearDown(restored.dispose);
+    await restored.queue.firstWhere((queue) => queue.isNotEmpty);
+    expect(restored.songs.map((song) => (song.id, song.hashes.standard)), [
+      (songA.id, songA.hashes.standard),
+      (songB.id, songB.hashes.standard),
+    ]);
+    expect(restored.mediaItem.value?.id, songA.id);
+    expect(restored.position, Duration.zero);
+    expect(sdk.requestedQualities, isEmpty);
+    expect(player.playing, isFalse);
+  });
+
   test('clearing the old source cannot wipe the next play command', () async {
     final player = _FakeAudioPlayer();
     final handler = _handler(_FakePlayerSdk(), player, []);
@@ -1380,6 +1561,17 @@ const songB = Song(
   id: 'b',
   title: 'B',
   hashes: AudioHashes(standard: 'b', high: 'b-high'),
+);
+
+const songC = Song(
+  id: 'c',
+  title: 'C',
+  hashes: AudioHashes(standard: 'c'),
+);
+const songD = Song(
+  id: 'd',
+  title: 'D',
+  hashes: AudioHashes(standard: 'd'),
 );
 
 class _QueueSource implements PlaybackQueueSource {

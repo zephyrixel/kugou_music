@@ -72,6 +72,32 @@ class PlaybackQueueController {
     }
   }
 
+  /// User insertions move an upcoming duplicate for 'next', never
+  /// duplicate or reposition the current song or tracks in history.
+  bool insert(Song song, PlaybackQueuePlacement placement) {
+    final existing = _songs.indexWhere((item) => item.id == song.id);
+    final next = _currentIndex + 1;
+    if (existing >= 0 &&
+        (placement == PlaybackQueuePlacement.end || existing <= next)) {
+      return false;
+    }
+    if (_songs.isEmpty) {
+      replace(PlaybackQueueRequest.snapshot(title: '播放队列', songs: [song]), 0);
+      return true;
+    }
+    final updated = [..._songs];
+    if (existing >= 0) updated.removeAt(existing);
+    updated.insert(
+      placement == PlaybackQueuePlacement.next ? next : updated.length,
+      song,
+    );
+    _songs = List.unmodifiable(updated);
+    if (existing < 0 && _order == PlaybackOrder.shuffle) {
+      _shuffleRemaining.add(song.id);
+    }
+    return true;
+  }
+
   bool append(List<Song> pageSongs) {
     final known = _songs.map((song) => song.id).toSet()
       ..addAll(_request?.excludedSongIds ?? const {});

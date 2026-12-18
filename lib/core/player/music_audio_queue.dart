@@ -1,5 +1,8 @@
 part of 'music_audio_handler.dart';
 
+/// A menu or picker must not update a different queue or account while open.
+typedef PlaybackQueueEditTarget = ({Object? queue, int? account});
+
 extension MusicAudioQueueCommands on MusicAudioHandler {
   void _maybePrefetchQueue() {
     _prefetchTimer?.cancel();
