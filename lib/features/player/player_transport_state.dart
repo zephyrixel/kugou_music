@@ -2,15 +2,14 @@ import 'package:audio_service/audio_service.dart';
 
 /// The progress indicator does not disable playback commands.
 class PlayerTransportState {
-  PlayerTransportState(PlaybackState state)
-    : buffering =
-          state.processingState == AudioProcessingState.buffering ||
-          state.processingState == AudioProcessingState.loading,
-      playing = state.playing;
+  const PlayerTransportState(this.state);
 
-  final bool buffering;
-  final bool playing;
+  final PlaybackState state;
 
-  bool get pauseAction => playing || buffering;
-  String get actionLabel => pauseAction ? '暂停' : '播放';
+  String? get activityLabel => switch (state.processingState) {
+    AudioProcessingState.loading => '正在加载音频',
+    AudioProcessingState.buffering => '正在缓冲',
+    _ => null,
+  };
+  bool get pauseAction => state.playing || activityLabel != null;
 }

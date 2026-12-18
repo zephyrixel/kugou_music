@@ -16,10 +16,12 @@ class PlayerPlaybackControls extends StatelessWidget {
     super.key,
     required this.handler,
     required this.compact,
+    this.preparing = false,
   });
 
   final MusicAudioHandler handler;
   final bool compact;
+  final bool preparing;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<PlaybackState>(
@@ -30,7 +32,7 @@ class PlayerPlaybackControls extends StatelessWidget {
         snapshot.data ?? handler.playbackState.value,
       );
       final foreground = KgColors.of(context).textPrimary;
-      final hasQueue = handler.songs.isNotEmpty;
+      final hasQueue = !preparing && handler.songs.isNotEmpty;
       return Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
@@ -40,25 +42,13 @@ class PlayerPlaybackControls extends StatelessWidget {
             onPressed: hasQueue ? handler.skipToPrevious : null,
             icon: Icon(Icons.fast_rewind_rounded, size: compact ? 31 : 38),
           ),
-          IconButton(
-            tooltip: transport.actionLabel,
-            style: IconButton.styleFrom(
-              minimumSize: Size.square(compact ? 56 : 68),
-              foregroundColor: foreground,
-            ),
-            onPressed: transport.pauseAction ? handler.pause : handler.play,
-            icon: transport.buffering
-                ? KgBusyIndicator(size: compact ? 26 : 32, color: foreground)
-                : AnimatedSwitcher(
-                    duration: KgMotion.resolve(context, KgMotion.fast),
-                    child: Icon(
-                      transport.playing
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      key: ValueKey(transport.playing),
-                      size: compact ? 42 : 54,
-                    ),
-                  ),
+          PlayerPlayPauseButton(
+            handler: handler,
+            transport: transport,
+            glyphSize: compact ? 42 : 54,
+            minimumSize: compact ? 56 : 68,
+            color: foreground,
+            preparing: preparing,
           ),
           IconButton(
             tooltip: '下一首',
@@ -67,6 +57,85 @@ class PlayerPlaybackControls extends StatelessWidget {
             icon: Icon(Icons.fast_forward_rounded, size: compact ? 31 : 38),
           ),
         ],
+      );
+    },
+  );
+}
+
+/// The transport glyph is an action, not the loading indicator. Both surfaces
+/// keep one stable target while state feedback is presented separately.
+class PlayerPlayPauseButton extends StatelessWidget {
+  const PlayerPlayPauseButton({
+    super.key,
+    required this.handler,
+    required this.transport,
+    required this.glyphSize,
+    this.minimumSize,
+    this.color,
+    this.preparing = false,
+  });
+
+  final MusicAudioHandler handler;
+  final PlayerTransportState transport;
+  final double glyphSize;
+  final double? minimumSize;
+  final Color? color;
+  final bool preparing;
+
+  @override
+  Widget build(BuildContext context) {
+    final pause = !preparing && transport.pauseAction;
+    final supportLabel = preparing ? '正在准备歌曲' : transport.activityLabel;
+    return Semantics(
+      value: supportLabel,
+      child: IconButton(
+        tooltip: pause ? '暂停' : '播放',
+        style: IconButton.styleFrom(
+          minimumSize: minimumSize == null ? null : Size.square(minimumSize!),
+          foregroundColor: color,
+        ),
+        onPressed: preparing ? null : (pause ? handler.pause : handler.play),
+        icon: SizedBox.square(
+          dimension: glyphSize,
+          child: AnimatedSwitcher(
+            duration: KgMotion.resolve(context, KgMotion.fast),
+            child: Icon(
+              pause ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              key: ValueKey(pause),
+              size: glyphSize,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class PlayerBufferingNotice extends StatelessWidget {
+  const PlayerBufferingNotice({super.key, required this.handler});
+
+  final MusicAudioHandler handler;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<PlaybackState>(
+    stream: handler.playbackState,
+    initialData: handler.playbackState.value,
+    builder: (context, snapshot) {
+      final state = snapshot.data ?? handler.playbackState.value;
+      final label = PlayerTransportState(state).activityLabel;
+      return AnimatedSwitcher(
+        duration: KgMotion.resolve(context, KgMotion.fast),
+        child: label == null
+            ? const SizedBox.shrink()
+            : Text(
+                label,
+                key: ValueKey(label),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: KgColors.of(context).textMuted,
+                ),
+              ),
       );
     },
   );

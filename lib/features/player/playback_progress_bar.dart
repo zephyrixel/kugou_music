@@ -17,16 +17,20 @@ class PlaybackProgressBar extends StatefulWidget {
     this.initialPosition = Duration.zero,
     this.initialBufferedPosition = Duration.zero,
     this.compactTrack = false,
+    this.placeholder = false,
+    this.status,
   });
 
-  final Stream<Duration?> durationStream;
-  final Stream<Duration> positionStream;
+  final Stream<Duration?>? durationStream;
+  final Stream<Duration>? positionStream;
   final Future<void> Function(Duration position) onSeek;
   final Stream<Duration>? bufferedPositionStream;
   final Duration? initialDuration;
   final Duration initialPosition;
   final Duration initialBufferedPosition;
   final bool compactTrack;
+  final bool placeholder;
+  final Widget? status;
 
   @override
   State<PlaybackProgressBar> createState() => _PlaybackProgressBarState();
@@ -136,7 +140,11 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        formatDuration(_dragging ? visiblePosition : position),
+                        widget.placeholder
+                            ? '–:––'
+                            : formatDuration(
+                                _dragging ? visiblePosition : position,
+                              ),
                         style: TextStyle(
                           fontSize: 12,
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -145,8 +153,12 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
                               : Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
+                      if (widget.status case final status?)
+                        Expanded(child: Center(child: status)),
                       Text(
-                        widget.compactTrack
+                        widget.placeholder
+                            ? '–:––'
+                            : widget.compactTrack
                             ? '−${formatDuration(Duration(milliseconds: (max - value).round()))}'
                             : formatDuration(duration),
                         style: TextStyle(

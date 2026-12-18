@@ -12,6 +12,7 @@ import 'package:kgmusic/core/widgets/song_favorite_button.dart';
 import 'package:kgmusic/features/downloads/song_download_actions.dart';
 import 'package:kgmusic/features/player/playback_progress_bar.dart';
 import 'package:kgmusic/features/player/player_metadata_swap.dart';
+import 'package:kgmusic/features/player/player_media_builder.dart';
 import 'package:kgmusic/features/player/player_pane.dart';
 import 'package:kgmusic/features/player/player_playback_controls.dart';
 import 'package:kgmusic/features/player/player_quality_selector.dart';
@@ -29,71 +30,85 @@ class PlayerControlDeck extends StatelessWidget {
   });
 
   final MusicAudioHandler handler;
-  final MediaItem item;
+  final MediaItem? item;
   final Song? song;
   final PlayerPane pane;
   final ValueChanged<PlayerPane> onPaneChanged;
   final bool compact;
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      if (pane == PlayerPane.artwork)
-        PlayerTrackHeading(
+  Widget build(BuildContext context) {
+    final item = this.item;
+    final preparing = item == null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (pane == PlayerPane.artwork)
+          PlayerTrackHeading(
+            handler: handler,
+            item: item,
+            song: song,
+            compact: compact,
+          ),
+        RepaintBoundary(
+          child: PlaybackProgressBar(
+            key: ValueKey(item?.id),
+            durationStream: preparing ? null : handler.durationStream,
+            positionStream: preparing ? null : handler.positionStream,
+            bufferedPositionStream: preparing
+                ? null
+                : handler.bufferedPositionStream,
+            initialDuration: item?.duration,
+            initialPosition: preparing ? Duration.zero : handler.position,
+            initialBufferedPosition: preparing
+                ? Duration.zero
+                : handler.playbackState.value.bufferedPosition,
+            compactTrack: true,
+            placeholder: preparing,
+            status: preparing ? null : PlayerBufferingNotice(handler: handler),
+            onSeek: (position) async {
+              if (item != null && handler.mediaItem.value?.id == item.id) {
+                await handler.seek(position);
+              }
+            },
+          ),
+        ),
+        SizedBox(height: compact ? 12 : 22),
+        PlayerPlaybackControls(
           handler: handler,
-          item: item,
-          song: song,
           compact: compact,
+          preparing: preparing,
         ),
-      RepaintBoundary(
-        child: PlaybackProgressBar(
-          key: ValueKey(item.id),
-          durationStream: handler.durationStream,
-          positionStream: handler.positionStream,
-          bufferedPositionStream: handler.bufferedPositionStream,
-          initialDuration: item.duration,
-          initialPosition: handler.position,
-          initialBufferedPosition: handler.playbackState.value.bufferedPosition,
-          compactTrack: true,
-          onSeek: (position) async {
-            if (handler.mediaItem.value?.id == item.id) {
-              await handler.seek(position);
-            }
-          },
-        ),
-      ),
-      SizedBox(height: compact ? 12 : 22),
-      PlayerPlaybackControls(handler: handler, compact: compact),
-      SizedBox(height: compact ? 6 : 22),
-      PlayerVolumeSlider(handler: handler),
-      SizedBox(height: compact ? 3 : 12),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _PaneButton(
-            tooltip: '歌词',
-            icon: Icons.lyrics_outlined,
-            active: pane == PlayerPane.lyrics,
-            onPressed: () => _toggle(PlayerPane.lyrics),
-          ),
-          if (song case final playable?)
-            PlayerQualitySelector(
-              handler: handler,
-              song: playable,
-              iconOnly: true,
+        SizedBox(height: compact ? 6 : 22),
+        PlayerVolumeSlider(handler: handler),
+        SizedBox(height: compact ? 3 : 12),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _PaneButton(
+              tooltip: '歌词',
+              icon: Icons.lyrics_outlined,
+              active: pane == PlayerPane.lyrics,
+              onPressed: preparing ? null : () => _toggle(PlayerPane.lyrics),
             ),
-          _PaneButton(
-            tooltip: '播放队列',
-            icon: Icons.format_list_bulleted_rounded,
-            active: pane == PlayerPane.queue,
-            onPressed: () => _toggle(PlayerPane.queue),
-          ),
-        ],
-      ),
-    ],
-  );
+            if (song case final playable?)
+              PlayerQualitySelector(
+                handler: handler,
+                song: playable,
+                iconOnly: true,
+              ),
+            _PaneButton(
+              tooltip: '播放队列',
+              icon: Icons.format_list_bulleted_rounded,
+              active: pane == PlayerPane.queue,
+              onPressed: preparing ? null : () => _toggle(PlayerPane.queue),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
   void _toggle(PlayerPane next) =>
       onPaneChanged(pane == next ? PlayerPane.artwork : next);
@@ -110,7 +125,7 @@ class _PaneButton extends StatelessWidget {
   final String tooltip;
   final IconData icon;
   final bool active;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +144,7 @@ class _PaneButton extends StatelessWidget {
 }
 
 /// The same title and actions stay available when showing cover, lyrics or
-/// play-next. The presentation follows the committed media item only.
+/// play-next. A first load reserves the same text geometry as a committed item.
 class PlayerTrackHeading extends ConsumerWidget {
   const PlayerTrackHeading({
     super.key,
@@ -141,13 +156,14 @@ class PlayerTrackHeading extends ConsumerWidget {
   });
 
   final MusicAudioHandler handler;
-  final MediaItem item;
+  final MediaItem? item;
   final Song? song;
   final bool compact;
   final Widget? leading;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final item = this.item;
     final colors = KgColors.of(context);
     final downloadActions = song == null
         ? const <KgGlassMenuItem<Enum>>[]
@@ -160,37 +176,46 @@ class PlayerTrackHeading extends ConsumerWidget {
           const SizedBox(width: 12),
         ],
         Expanded(
-          child: TrackSwipe(
-            onPrevious: handler.skipToPrevious,
-            onNext: handler.skipToNext,
-            child: PlayerMetadataSwap(
-              child: Column(
-                key: ValueKey(item.id),
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.title,
-                    maxLines: largeText ? 3 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: compact ? 18 : 24,
-                      height: 1.15,
-                      color: colors.textPrimary,
-                      fontWeight: FontWeight.w700,
+          child: IgnorePointer(
+            ignoring: item == null,
+            child: TrackSwipe(
+              onPrevious: handler.skipToPrevious,
+              onNext: handler.skipToNext,
+              child: PlayerMetadataSwap(
+                child: Column(
+                  key: ValueKey(item?.id),
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      liveRegion: item == null,
+                      child: Text(
+                        item?.title ?? playerLoadingTitle,
+                        maxLines: largeText ? 3 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: compact ? 18 : 24,
+                          height: 1.15,
+                          color: colors.textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    item.artist ?? '未知歌手',
-                    maxLines: largeText ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: compact ? 14 : 19,
-                      color: colors.textMuted,
+                    const SizedBox(height: 3),
+                    ExcludeSemantics(
+                      excluding: item == null,
+                      child: Text(
+                        item == null ? ' ' : (item.artist ?? '未知歌手'),
+                        maxLines: largeText ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: compact ? 14 : 19,
+                          color: colors.textMuted,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
@@ -9,6 +8,7 @@ import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
+import 'package:kgmusic/features/player/player_media_builder.dart';
 
 /// Lives on the root shell route, outside its nested content navigator. This
 /// keeps one player alive across details and puts its Hero on the same navigator
@@ -88,11 +88,10 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
             ? KgNavigation.barHeightOf(context)
             : 0.0;
         final safeArea = MediaQuery.viewPaddingOf(context);
-        return StreamBuilder<MediaItem?>(
-          stream: handler.mediaItem,
-          initialData: handler.mediaItem.value,
-          builder: (context, snapshot) {
-            final visible = snapshot.data != null && !keyboard;
+        return PlayerMediaBuilder(
+          handler: handler,
+          builder: (context, item, preparing) {
+            final visible = (item != null || preparing) && !keyboard;
             // Keep feedback above the nested navigation bar even before a song
             // is selected. Zero width reserves geometry without intercepting
             // touches or exposing an empty player to accessibility services.

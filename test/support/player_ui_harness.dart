@@ -65,11 +65,23 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
   Stream<Duration> get bufferedPositionStream => const Stream.empty();
   @override
   Stream<String?> get messages => const Stream.empty();
+  PlaybackQualityState _qualityState = const PlaybackQualityState(
+    requested: AudioQuality.standard,
+  );
+  final _quality = StreamController<PlaybackQualityState>.broadcast();
+
+  void setSourcePreparing(bool value) {
+    _qualityState = PlaybackQualityState(
+      requested: AudioQuality.standard,
+      switching: value,
+    );
+    _quality.add(_qualityState);
+  }
+
   @override
-  PlaybackQualityState get qualityState =>
-      const PlaybackQualityState(requested: AudioQuality.standard);
+  PlaybackQualityState get qualityState => _qualityState;
   @override
-  Stream<PlaybackQualityState> get qualityStateStream => const Stream.empty();
+  Stream<PlaybackQualityState> get qualityStateStream => _quality.stream;
   @override
   PlaybackQueueState get queueState => PlaybackQueueState(
     origin: const PlaybackQueueOrigin(
@@ -132,6 +144,7 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
     await mediaItem.close();
     await playbackState.close();
     await _volumes.close();
+    await _quality.close();
   }
 
   @override

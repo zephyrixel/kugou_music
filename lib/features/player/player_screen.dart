@@ -9,6 +9,7 @@ import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/features/player/player_backdrop.dart';
 import 'package:kgmusic/features/player/player_control_deck.dart';
+import 'package:kgmusic/features/player/player_media_builder.dart';
 import 'package:kgmusic/features/player/player_pane.dart';
 import 'package:kgmusic/features/player/player_visual.dart';
 
@@ -48,23 +49,31 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
             centerTitle: true,
             title: const _PlayerGrabber(),
           ),
-          body: StreamBuilder<MediaItem?>(
-            stream: handler.mediaItem,
-            initialData: handler.mediaItem.value,
-            builder: (context, snapshot) {
-              final item = snapshot.data;
+          body: PlayerMediaBuilder(
+            handler: handler,
+            builder: (context, item, preparing) {
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (item case final playing?) ...[
-                    PlayerBackdrop(handler: handler, item: playing),
+                  AnimatedSwitcher(
+                    duration: KgMotion.resolve(context, KgMotion.medium),
+                    child: item != null
+                        ? PlayerBackdrop(handler: handler, item: item)
+                        : ColoredBox(
+                            color: preparing
+                                ? KgColors.of(context).elevatedHigh
+                                : KgColors.of(context).background,
+                            child: const SizedBox.expand(),
+                          ),
+                  ),
+                  if (item != null || preparing)
                     _PlayerContent(
                       handler: handler,
-                      item: playing,
-                      pane: _pane,
+                      item: item,
+                      pane: item == null ? PlayerPane.artwork : _pane,
                       onPaneChanged: (pane) => setState(() => _pane = pane),
-                    ),
-                  ] else
+                    )
+                  else
                     const Center(child: Text('暂无正在播放的歌曲')),
                 ],
               );
@@ -116,18 +125,19 @@ class _PlayerContent extends StatelessWidget {
     required this.onPaneChanged,
   });
   final MusicAudioHandler handler;
-  final MediaItem item;
+  final MediaItem? item;
   final PlayerPane pane;
   final ValueChanged<PlayerPane> onPaneChanged;
 
   @override
   Widget build(BuildContext context) {
     final safe = MediaQuery.viewPaddingOf(context);
+    final item = this.item;
     final index = handler.currentIndex;
     final current = index >= 0 && index < handler.songs.length
         ? handler.songs[index]
         : null;
-    final song = current?.id == item.id ? current : null;
+    final song = current?.id == item?.id ? current : null;
     final textLarge = MediaQuery.textScalerOf(context).scale(14) > 21;
     return SafeArea(
       top: false,
@@ -138,12 +148,17 @@ class _PlayerContent extends StatelessWidget {
               constraints.maxWidth > constraints.maxHeight;
           final roomy = constraints.maxHeight >= 680 && !textLarge;
           final immersive = !wide && roomy && pane == PlayerPane.artwork;
-          final visual = PlayerVisual(
-            handler: handler,
-            item: item,
-            song: song,
-            pane: pane,
-            immersive: immersive,
+          final visual = AnimatedSwitcher(
+            duration: KgMotion.resolve(context, KgMotion.medium),
+            child: item == null
+                ? const SizedBox.expand()
+                : PlayerVisual(
+                    handler: handler,
+                    item: item,
+                    song: song,
+                    pane: pane,
+                    immersive: immersive,
+                  ),
           );
           final controls = PlayerTransitionControls(
             child: Padding(

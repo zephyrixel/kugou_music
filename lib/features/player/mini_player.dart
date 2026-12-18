@@ -7,9 +7,10 @@ import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
-import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/player/player_metadata_swap.dart';
+import 'package:kgmusic/features/player/player_media_builder.dart';
+import 'package:kgmusic/features/player/player_playback_controls.dart';
 import 'package:kgmusic/features/player/player_queue_sheet.dart';
 import 'package:kgmusic/features/player/player_transport_state.dart';
 import 'package:kgmusic/features/player/track_swipe.dart';
@@ -22,13 +23,11 @@ class MiniPlayer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final handler = ref.watch(audioHandlerProvider);
-    return StreamBuilder<MediaItem?>(
-      stream: handler.mediaItem,
-      initialData: handler.mediaItem.value,
-      builder: (context, snapshot) {
-        final item = snapshot.data;
-        if (item == null) return const SizedBox.shrink();
-        final hasTracks = handler.songs.isNotEmpty;
+    return PlayerMediaBuilder(
+      handler: handler,
+      builder: (context, item, preparing) {
+        if (item == null && !preparing) return const SizedBox.shrink();
+        final hasTracks = item != null && handler.songs.isNotEmpty;
         final nextVisibility =
             1 - const Interval(0.20, 0.72).transform(density.clamp(0.0, 1.0));
         final nextInteractive = nextVisibility >= 0.86;
@@ -50,7 +49,18 @@ class MiniPlayer extends ConsumerWidget {
                       58 + 52 * nextVisibility,
                       4,
                     ),
-                    child: _MiniTrackInfo(item: item),
+                    child: item == null
+                        ? Align(
+                            alignment: Alignment.centerLeft,
+                            heightFactor: 1,
+                            child: Text(
+                              playerLoadingTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                          )
+                        : _MiniTrackInfo(item: item),
                   ),
                 ),
               ),
@@ -60,7 +70,9 @@ class MiniPlayer extends ConsumerWidget {
                   onNext: handler.skipToNext,
                   child: Semantics(
                     button: true,
-                    label: '打开播放器，${item.title}，${item.artist ?? '未知歌手'}',
+                    label: item == null
+                        ? '打开播放器，正在准备歌曲'
+                        : '打开播放器，${item.title}，${item.artist ?? '未知歌手'}',
                     child: InkWell(
                       key: const ValueKey('mini-player-open'),
                       customBorder: const StadiumBorder(),
@@ -79,7 +91,10 @@ class MiniPlayer extends ConsumerWidget {
                   children: [
                     SizedBox.square(
                       dimension: 48,
-                      child: _MiniTransport(handler: handler),
+                      child: _MiniTransport(
+                        handler: handler,
+                        preparing: preparing,
+                      ),
                     ),
                     if (nextVisibility > 0)
                       ClipRect(
@@ -95,7 +110,7 @@ class MiniPlayer extends ConsumerWidget {
                                 child: Opacity(
                                   opacity: nextVisibility,
                                   child: Semantics(
-                                    hint: '长按打开播放队列',
+                                    hint: preparing ? null : '长按打开播放队列',
                                     child: SizedBox.square(
                                       dimension: 48,
                                       child: IconButton(
@@ -103,10 +118,12 @@ class MiniPlayer extends ConsumerWidget {
                                         onPressed: hasTracks
                                             ? handler.skipToNext
                                             : null,
-                                        onLongPress: () => showPlayerQueueSheet(
-                                          context,
-                                          handler,
-                                        ),
+                                        onLongPress: preparing
+                                            ? null
+                                            : () => showPlayerQueueSheet(
+                                                context,
+                                                handler,
+                                              ),
                                         icon: const Icon(
                                           Icons.fast_forward_rounded,
                                           size: 24,
@@ -191,8 +208,9 @@ class _MiniTrackInfo extends StatelessWidget {
 }
 
 class _MiniTransport extends StatelessWidget {
-  const _MiniTransport({required this.handler});
+  const _MiniTransport({required this.handler, required this.preparing});
   final MusicAudioHandler handler;
+  final bool preparing;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<PlaybackState>(
@@ -202,21 +220,11 @@ class _MiniTransport extends StatelessWidget {
       final transport = PlayerTransportState(
         snapshot.data ?? handler.playbackState.value,
       );
-      return IconButton(
-        tooltip: transport.actionLabel,
-        onPressed: transport.pauseAction ? handler.pause : handler.play,
-        icon: transport.buffering
-            ? const KgBusyIndicator(size: 18)
-            : AnimatedSwitcher(
-                duration: KgMotion.resolve(context, KgMotion.fast),
-                child: Icon(
-                  transport.playing
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                  key: ValueKey(transport.playing),
-                  size: 28,
-                ),
-              ),
+      return PlayerPlayPauseButton(
+        handler: handler,
+        transport: transport,
+        glyphSize: 28,
+        preparing: preparing,
       );
     },
   );
