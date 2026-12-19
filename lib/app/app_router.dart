@@ -22,6 +22,7 @@ import 'package:kgmusic/features/library/library_screen.dart';
 import 'package:kgmusic/features/downloads/downloads_screen.dart';
 import 'package:kgmusic/features/logging/log_settings_screen.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
+import 'package:kgmusic/features/player/player_status_bar.dart';
 import 'package:kgmusic/features/playlists/playlist_detail_screen.dart';
 import 'package:kgmusic/features/search/search_screen.dart';
 import 'package:kgmusic/features/settings/settings_screen.dart';
@@ -185,7 +186,7 @@ GoRouter _router(AuthController auth, PlayerDockAnchor dock) => GoRouter(
         reduceMotion: MediaQuery.disableAnimationsOf(context),
         dockFrame: state.extra,
         dockAnchor: dock,
-        child: const PlayerScreen(),
+        child: const PlayerStatusBar(child: PlayerScreen()),
       ),
     ),
   ],

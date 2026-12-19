@@ -2,6 +2,7 @@ package com.zephyrixel.kgmusic
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.Display
@@ -10,9 +11,12 @@ import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : AudioServiceActivity() {
+    private val playerStatusBar = PlayerStatusBar(this)
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         DeviceProfileChannel.register(this, flutterEngine)
+        playerStatusBar.attach(flutterEngine)
         if (!flutterEngine.plugins.has(DownloadRuntimeChannel::class.java)) {
             flutterEngine.plugins.add(DownloadRuntimeChannel())
         }
@@ -32,6 +36,32 @@ class MainActivity : AudioServiceActivity() {
     override fun onResume() {
         super.onResume()
         preferHighestRefreshRate()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        playerStatusBar.setForeground(true)
+    }
+
+    override fun onPause() {
+        playerStatusBar.setForeground(false)
+        super.onPause()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        playerStatusBar.update()
+    }
+
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode)
+        playerStatusBar.update()
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        playerStatusBar.detach()
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun preferHighestRefreshRate() {
