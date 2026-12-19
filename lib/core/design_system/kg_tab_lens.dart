@@ -114,6 +114,7 @@ class _KgTabLensState extends State<KgTabLens> {
         key: const ValueKey('tab-lens-refraction'),
         shader: backdrop,
         bend: lift * 0.46,
+        bodyFrostRadius: 0,
         radius: 999,
         rim: lift * 0.34,
         strength: lift * widget.visibility,
@@ -202,6 +203,8 @@ class _RefractedGlyphs extends CustomPainter {
       ..setFloat(9, accent?.b ?? 0)
       ..setFloat(10, accent?.a ?? 0)
       ..setFloat(11, visibility)
+      ..setFloat(12, labels.width.toDouble())
+      ..setFloat(13, labels.height.toDouble())
       ..setImageSampler(0, labels);
     canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
   }

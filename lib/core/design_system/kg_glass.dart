@@ -20,7 +20,7 @@ enum KgGlassRole {
     this.lightTint,
     this.darkTint,
     this.rim, {
-    this.bodyFrostRadius = 0,
+    this.bodyFrostRadius,
   });
 
   final double bend;
@@ -31,8 +31,8 @@ enum KgGlassRole {
   final double rim;
 
   /// Clear chrome reconstructs nearby texels in the shader using this dp radius.
-  /// A nonzero radius replaces rather than stacks with [frostSigma].
-  final double bodyFrostRadius;
+  /// This replaces rather than stacks with [frostSigma].
+  final double? bodyFrostRadius;
 }
 
 /// Independently clipped material for floating chrome, never a scrolling cell.

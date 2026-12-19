@@ -99,7 +99,7 @@ void main() {
               final rawEnd = (188 * dpr).round() - start;
               expect(stroke[rawLeft - 1], greaterThan(15), reason: reason);
               expect(stroke[rawEnd], greaterThan(15), reason: reason);
-              if (role.bodyFrostRadius > 0) {
+              if (role.bodyFrostRadius != null) {
                 expect(peak, inInclusiveRange(115, 175), reason: reason);
               }
               for (final side in [-1, 1]) {
@@ -124,7 +124,7 @@ void main() {
               );
               final edgePeak = edge.reduce(math.max);
               expect(edgePeak, greaterThan(35), reason: '$reason edge=$edge');
-              if (role.bodyFrostRadius > 0) {
+              if (role.bodyFrostRadius != null) {
                 expect(
                   edgePeak,
                   greaterThan(125),

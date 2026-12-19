@@ -13,7 +13,7 @@ class KgGlassBackdrop extends SingleChildRenderObjectWidget {
     required this.radius,
     required this.bend,
     this.frost,
-    this.bodyFrostRadius = 0,
+    this.bodyFrostRadius,
     required this.rim,
     required this.strength,
     required super.child,
@@ -24,7 +24,10 @@ class KgGlassBackdrop extends SingleChildRenderObjectWidget {
   final double radius;
   final double bend;
   final ui.ImageFilter? frost;
-  final double bodyFrostRadius;
+
+  /// Null uses the renderer's sampling. Zero reconstructs fractional texels
+  /// without frost; a positive radius softly integrates the interior.
+  final double? bodyFrostRadius;
   final double rim;
   final double strength;
 
@@ -60,7 +63,7 @@ typedef _GlassUniforms = ({
   double radius,
   double bend,
   ui.ImageFilter? frost,
-  double bodyFrostRadius,
+  double? bodyFrostRadius,
   double rim,
   double strength,
 });
@@ -140,7 +143,7 @@ class _RenderGlassBackdrop extends RenderProxyBox {
       ..setFloat(17, u.bend)
       ..setFloat(18, u.rim)
       ..setFloat(19, u.strength)
-      ..setFloat(20, u.bodyFrostRadius);
+      ..setFloat(20, u.bodyFrostRadius ?? -1);
     final lens = ui.ImageFilter.shader(out);
     final frost = u.frost;
     // Refract the original viewport first. A pre-blurred input has different

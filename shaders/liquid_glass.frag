@@ -79,7 +79,7 @@ void main() {
   // Reconstruct the background once and keep the rim clearer than the
   // body. Lighting afterward keeps the rim from being blurred with the image.
   vec4 glass;
-  if (uBodyFrostRadius > 0.0) {
+  if (uBodyFrostRadius >= 0.0) {
     float viewScale = length(uShapeToView.xz);
     float bodyRadius = clamp(uBodyFrostRadius * viewScale, 0.5, 1.97);
     glass = sampleGlass(q, mix(bodyRadius, 0.5, edge));
