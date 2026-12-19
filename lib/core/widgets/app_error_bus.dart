@@ -43,7 +43,7 @@ class _AppErrorListenerState extends State<AppErrorListener> {
     _subscription?.cancel();
     _subscription = widget.bus.messages.listen((message) {
       if (!mounted) return;
-      showAppErrorWithMessenger(
+      showAppNoticeWithMessenger(
         widget.messengerKey,
         message,
         overlay: widget.navigatorKey.currentState?.overlay,

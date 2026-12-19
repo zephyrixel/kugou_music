@@ -133,7 +133,9 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
         return PlayerMediaBuilder(
           handler: handler,
           builder: (context, item, preparing, issue) {
-            final hasPlayer = item != null || preparing || issue != null;
+            final initialFailure = item == null && !preparing ? issue : null;
+            final hasPlayer =
+                item != null || preparing || initialFailure != null;
             final visible = hasPlayer && (!keyboard || searchHandoff);
             // Keep feedback above the nested navigation bar even before a song
             // is selected. Zero width reserves geometry without intercepting
@@ -142,12 +144,12 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
                 ? SizedBox(width: 0, height: layout.height)
                 : null;
             final canMinimize =
-                visible && hasTabs && !keyboard && issue == null;
+                visible && hasTabs && !keyboard && initialFailure == null;
             return AnimatedBuilder(
               animation: _navigationDensity,
               builder: (context, _) {
                 if (!keyboard) _measurePlayer();
-                final density = visible && hasTabs && issue == null
+                final density = visible && hasTabs && initialFailure == null
                     ? _navigationDensity.value.clamp(0.0, 1.0)
                     : 0.0;
                 final reserved =
@@ -200,29 +202,19 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
                                     return false;
                                   },
                                   child: SizeChangedLayoutNotifier(
+                                    key: _playerFootprintKey,
                                     child: DockKeyboardTransition(
                                       visibility: chromeVisibility ?? 1,
                                       blocksInput: keyboard,
-                                      child: Column(
-                                        key: _playerFootprintKey,
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          if (issue != null)
-                                            PlayerIssueNotice(
+                                      child: initialFailure != null
+                                          ? PlayerIssueNotice(
                                               handler: handler,
-                                              issue: issue,
+                                              issue: initialFailure,
+                                            )
+                                          : MiniPlayer(
+                                              key: _playerKey,
+                                              density: density,
                                             ),
-                                          if (issue != null &&
-                                              (item != null || preparing))
-                                            const SizedBox(height: 6),
-                                          MiniPlayer(
-                                            key: _playerKey,
-                                            density: density,
-                                          ),
-                                        ],
-                                      ),
                                     ),
                                   ),
                                 ),

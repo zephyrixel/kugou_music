@@ -209,6 +209,7 @@ class _PlayerContent extends StatelessWidget {
             song: song,
             compact: split || !roomy,
             leading: leading,
+            issue: issue,
           );
           PlayerVisual visual(PlayerPane target) => PlayerVisual(
             handler: handler,
@@ -237,15 +238,6 @@ class _PlayerContent extends StatelessWidget {
                 pane: pane,
                 onPaneChanged: onPaneChanged,
                 compact: !roomy,
-                feedback: issue == null
-                    ? _PlayerMessageBanner(handler: handler)
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: PlayerIssueNotice(
-                          handler: handler,
-                          issue: issue,
-                        ),
-                      ),
               ),
             ),
           );
@@ -351,29 +343,4 @@ class _PlayerContent extends StatelessWidget {
       ),
     );
   }
-}
-
-class _PlayerMessageBanner extends StatelessWidget {
-  const _PlayerMessageBanner({required this.handler});
-  final MusicAudioHandler handler;
-
-  @override
-  Widget build(BuildContext context) => StreamBuilder<String?>(
-    stream: handler.messages,
-    builder: (context, snapshot) {
-      final message = snapshot.data;
-      if (message == null || message.isEmpty) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.only(top: KgSpacing.xs),
-        child: Text(
-          message,
-          style: TextStyle(
-            fontSize: 12,
-            height: 1.4,
-            color: KgColors.of(context).warning,
-          ),
-        ),
-      );
-    },
-  );
 }

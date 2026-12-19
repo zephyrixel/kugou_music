@@ -10,10 +10,20 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 final _activeNotices = Expando<_Notice>('app notice');
 
 class _Notice {
-  _Notice(this.message, this.isError, {required this.routeScoped});
+  _Notice(
+    this.message,
+    this.isError, {
+    required this.routeScoped,
+    this.identity,
+    this.onRetry,
+    this.topOffset = 12,
+  });
   final String message;
   final bool isError;
   bool routeScoped;
+  final Object? identity;
+  final VoidCallback? onRetry;
+  final double topOffset;
   late final OverlayEntry entry;
 
   void dismiss() {
@@ -28,10 +38,14 @@ void showAppError(BuildContext context, String message) =>
 void showAppMessage(BuildContext context, String message) =>
     _showFromRoute(context, message, isError: false);
 
-void showAppErrorWithMessenger(
+void showAppNoticeWithMessenger(
   GlobalKey<ScaffoldMessengerState> messengerKey,
   String message, {
   required OverlayState? overlay,
+  bool isError = true,
+  Object? identity,
+  VoidCallback? onRetry,
+  double topOffset = 12,
 }) {
   final messenger = messengerKey.currentState;
   final context = messengerKey.currentContext;
@@ -41,14 +55,20 @@ void showAppErrorWithMessenger(
     overlay,
     messenger,
     message,
-    isError: true,
+    isError: isError,
     routeScoped: false,
+    identity: identity,
+    onRetry: onRetry,
+    topOffset: topOffset,
   );
 }
 
-void clearAppNotice(ScaffoldMessengerState messenger) {
+void clearAppNotice(ScaffoldMessengerState messenger, {Object? identity}) {
   final notice = _activeNotices[messenger];
-  if (notice == null) return;
+  if (notice == null ||
+      (identity != null && !identical(notice.identity, identity))) {
+    return;
+  }
   _activeNotices[messenger] = null;
   notice.dismiss();
 }
@@ -98,11 +118,16 @@ void _showNotice(
   String message, {
   required bool isError,
   required bool routeScoped,
+  Object? identity,
+  VoidCallback? onRetry,
+  double topOffset = 12,
 }) {
   final previous = _activeNotices[messenger];
   if (previous != null) {
     if (previous.isError && !isError) return;
-    if (previous.message == message && previous.isError == isError) {
+    if (previous.message == message &&
+        previous.isError == isError &&
+        identical(previous.identity, identity)) {
       // A matching system error still outlives its originating screen.
       // Keep the existing visual item and its original dismissal timer.
       if (!routeScoped) previous.routeScoped = false;
@@ -110,7 +135,14 @@ void _showNotice(
     }
   }
   clearAppNotice(messenger);
-  final notice = _Notice(message, isError, routeScoped: routeScoped);
+  final notice = _Notice(
+    message,
+    isError,
+    routeScoped: routeScoped,
+    identity: identity,
+    onRetry: onRetry,
+    topOffset: topOffset,
+  );
   final themes = routeScoped
       ? InheritedTheme.capture(from: context, to: overlay.context)
       : null;
@@ -139,7 +171,7 @@ Widget _noticeContent(
 ) => PositionedDirectional(
   start: 16,
   end: 16,
-  top: MediaQuery.paddingOf(context).top + 12,
+  top: MediaQuery.paddingOf(context).top + notice.topOffset,
   child: Align(
     alignment: Alignment.topCenter,
     child: glass.GlassToast(
@@ -155,8 +187,13 @@ Widget _noticeContent(
       ),
       action: notice.isError
           ? glass.GlassToastAction(
-              label: MaterialLocalizations.of(context).closeButtonTooltip,
-              onPressed: dismiss,
+              label: notice.onRetry != null
+                  ? '重试'
+                  : MaterialLocalizations.of(context).closeButtonTooltip,
+              onPressed: () {
+                dismiss();
+                notice.onRetry?.call();
+              },
             )
           : null,
       dismissible: false,

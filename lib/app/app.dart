@@ -11,11 +11,13 @@ import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/app/notification_navigation_controller.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/widgets/app_notice.dart';
+import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_scroll_behavior.dart';
 import 'package:kgmusic/core/widgets/app_error_bus.dart';
 import 'package:kgmusic/features/player/player_command.dart';
+import 'package:kgmusic/features/player/player_issue_notice.dart';
 
 class KgMusicApp extends ConsumerStatefulWidget {
   const KgMusicApp({super.key});
@@ -29,6 +31,9 @@ class _KgMusicAppState extends ConsumerState<KgMusicApp> {
   late final GoRouter _router;
   ({ValueKey<String>? key, Uri uri})? _noticePage;
   StreamSubscription<bool>? _notificationClickSubscription;
+  StreamSubscription<PlaybackIssue?>? _playbackIssueSubscription;
+  StreamSubscription<String?>? _playbackMessageSubscription;
+  PlaybackIssue? _announcedIssue;
   late final NotificationNavigationController _notificationNavigationController;
 
   @override
@@ -48,15 +53,66 @@ class _KgMusicAppState extends ConsumerState<KgMusicApp> {
         .listen((_) {
           _notificationNavigationController.openNotificationTarget();
         });
+    final handler = ref.read(audioHandlerProvider);
+    _playbackIssueSubscription = handler.playbackIssueStream.listen((issue) {
+      if (!mounted || !identical(handler.playbackIssue, issue)) return;
+      _presentPlaybackIssue(handler, issue);
+    });
+    _playbackMessageSubscription = handler.messages.listen((message) {
+      if (!mounted || message == null || !_playerIsOpen) return;
+      if (ref.read(authControllerProvider).authenticated) {
+        showAppNoticeWithMessenger(
+          _scaffoldMessengerKey,
+          message,
+          overlay: _router.routerDelegate.navigatorKey.currentState?.overlay,
+          isError: false,
+          topOffset: 56,
+        );
+      }
+    });
   }
 
   @override
   void dispose() {
     unawaited(_notificationClickSubscription?.cancel());
+    unawaited(_playbackIssueSubscription?.cancel());
+    unawaited(_playbackMessageSubscription?.cancel());
     _notificationNavigationController.dispose();
     _router.routerDelegate.removeListener(_clearNoticeOnNavigation);
     _router.dispose();
     super.dispose();
+  }
+
+  bool get _playerIsOpen =>
+      _router.routerDelegate.currentConfiguration.isNotEmpty &&
+      _router.routerDelegate.state.matchedLocation == '/player';
+
+  void _presentPlaybackIssue(MusicAudioHandler handler, PlaybackIssue? issue) {
+    final previous = _announcedIssue;
+    if (identical(previous, issue)) return;
+    _announcedIssue = null;
+    final messenger = _scaffoldMessengerKey.currentState;
+    if (previous != null && messenger != null) {
+      clearAppNotice(messenger, identity: previous);
+    }
+    // First-source failures use an empty-state recovery action, not a second
+    // announcement. When a song exists, the toast doesn't take its place.
+    if (issue == null ||
+        handler.mediaItem.value == null ||
+        !ref.read(authControllerProvider).authenticated) {
+      return;
+    }
+    _announcedIssue = issue;
+    showAppNoticeWithMessenger(
+      _scaffoldMessengerKey,
+      '${issue.song.title}：${playbackIssueExplanation(issue.kind)}',
+      overlay: _router.routerDelegate.navigatorKey.currentState?.overlay,
+      identity: issue,
+      topOffset: 56,
+      onRetry: issue.canRetry
+          ? () => unawaited(handler.retryPlaybackIssue(issue))
+          : null,
+    );
   }
 
   void _clearNoticeOnNavigation() {
@@ -72,7 +128,17 @@ class _KgMusicAppState extends ConsumerState<KgMusicApp> {
     if (_noticePage == page) return;
     _noticePage = page;
     final messenger = _scaffoldMessengerKey.currentState;
-    if (messenger != null) expireAppNoticeBeforeNextFrame(messenger);
+    if (messenger == null) return;
+    expireAppNoticeBeforeNextFrame(messenger);
+    if (page.uri.path == '/login' || page.uri.path == '/launch') {
+      final issue = _announcedIssue;
+      _announcedIssue = null;
+      if (issue != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (messenger.mounted) clearAppNotice(messenger, identity: issue);
+        });
+      }
+    }
   }
 
   @override

@@ -1,4 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kgmusic/app/app.dart';
+import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/core/models/song.dart';
+import 'package:kgmusic/core/widgets/app_error_bus.dart';
+import 'package:kgmusic/features/player/player_issue_notice.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
@@ -34,50 +41,97 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'same issue survives expanding and can be resolved in the player',
-    (tester) async {
-      final app = await UiAppHarness.create();
-      addTearDown(app.dispose);
-      final handler = app.handler;
-      await tester.pumpWidget(app.app());
-      await tester.pumpAndSettle();
-      final mini = find.byKey(const ValueKey('mini-player-open'));
-      handler.setPlaybackIssue(
-        PlaybackIssue(PlaybackIssueKind.loadFailed, handler.songs.first),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('歌曲加载失败').hitTestable(), findsOneWidget);
-      expect(mini.hitTestable(), findsOneWidget);
-      await tester.tap(mini);
-      await tester.pumpAndSettle();
-      final feedback = find.descendant(
-        of: find.byType(PlayerScreen),
-        matching: find.text('歌曲加载失败'),
-      );
-      expect(feedback.hitTestable(), findsOneWidget);
-      final retry = find.byKey(const ValueKey('retry-playback-issue'));
-      await tester.tap(retry.hitTestable());
-      await tester.pumpAndSettle();
-      expect(handler.issueRetries, 1);
-      expect(feedback, findsNothing);
-      expect(retry.hitTestable(), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('an upstream denial is visible without offering blind retry', (
+  testWidgets('failed next song uses a single toast and a durable menu retry', (
     tester,
   ) async {
     final app = await UiAppHarness.create();
     addTearDown(app.dispose);
-    final handler = app.handler;
-    await tester.pumpWidget(app.app());
-    handler.setPlaybackIssue(
-      PlaybackIssue(PlaybackIssueKind.denied, handler.songs.first),
+    final bus = AppErrorBus();
+    addTearDown(bus.dispose);
+    const failed = Song(
+      id: 'failed',
+      title: '下一首',
+      hashes: AudioHashes(standard: 'failed'),
+    );
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 792);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      app.app(
+        rootWidget: ProviderScope(
+          overrides: [appErrorBusProvider.overrideWithValue(bus)],
+          child: const KgMusicApp(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('当前账号无法播放完整歌曲').hitTestable(), findsOneWidget);
-    expect(find.byKey(const ValueKey('retry-playback-issue')), findsNothing);
+    final mini = find.byKey(const ValueKey('mini-player-open'));
+    final initialMini = tester.getRect(mini);
+    final issue = PlaybackIssue(PlaybackIssueKind.loadFailed, failed);
+    app.handler.setPlaybackIssue(issue);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(mini), initialMini);
+    final toast = find.byType(GlassToast);
+    expect(toast, findsOneWidget);
+    expect(find.text('下一首：歌曲加载失败'), findsOneWidget);
+
+    await tester.tap(mini);
+    await tester.pumpAndSettle();
+    final player = find.byType(PlayerScreen);
+    final play = find.descendant(of: player, matching: find.byTooltip('播放'));
+    final queue = find.descendant(of: player, matching: find.byTooltip('播放队列'));
+    final layout = [tester.getRect(play), tester.getRect(queue)];
+    expect(toast, findsOneWidget);
+    expect(find.byType(PlayerIssueNotice), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(toast, findsNothing);
+    expect([tester.getRect(play), tester.getRect(queue)], layout);
+
+    await tester.tap(find.byTooltip('更多播放操作'));
+    await tester.pumpAndSettle();
+    final retry = find.text('重试《下一首》');
+    expect(retry, findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(app.handler.issueRetries, 1);
+    expect(app.handler.playbackIssue, isNull);
+    expect([tester.getRect(play), tester.getRect(queue)], layout);
+    expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'new denial replaces old retry without changing current playback',
+    (tester) async {
+      final app = await UiAppHarness.create();
+      addTearDown(app.dispose);
+      final bus = AppErrorBus();
+      addTearDown(bus.dispose);
+      await tester.pumpWidget(
+        app.app(
+          rootWidget: ProviderScope(
+            overrides: [appErrorBusProvider.overrideWithValue(bus)],
+            child: const KgMusicApp(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final song = app.handler.songs.first;
+      app.handler.setPlaybackIssue(
+        PlaybackIssue(PlaybackIssueKind.loadFailed, song),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('重试'), findsOneWidget);
+      app.handler.setPlaybackIssue(
+        PlaybackIssue(PlaybackIssueKind.denied, song),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(GlassToast), findsOneWidget);
+      expect(find.text('${song.title}：当前账号无法播放完整歌曲'), findsOneWidget);
+      expect(find.text('重试'), findsNothing);
+      expect(app.handler.mediaItem.value?.id, song.id);
+      expect(app.handler.issueRetries, 0);
+    },
+  );
 }

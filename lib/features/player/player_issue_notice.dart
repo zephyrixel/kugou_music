@@ -4,6 +4,14 @@ import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 
+String playbackIssueExplanation(PlaybackIssueKind kind) => switch (kind) {
+  PlaybackIssueKind.denied => '当前账号无法播放完整歌曲',
+  PlaybackIssueKind.unavailable => '这首歌曲暂不可用',
+  PlaybackIssueKind.downloadedFileMissing => '找不到本机的离线文件',
+  PlaybackIssueKind.loadFailed => '歌曲加载失败',
+  PlaybackIssueKind.startFailed => '播放未能开始',
+};
+
 class PlayerIssueNotice extends StatelessWidget {
   const PlayerIssueNotice({
     super.key,
@@ -17,13 +25,7 @@ class PlayerIssueNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KgColors.of(context);
-    final explanation = switch (issue.kind) {
-      PlaybackIssueKind.denied => '当前账号无法播放完整歌曲',
-      PlaybackIssueKind.unavailable => '这首歌曲暂不可用',
-      PlaybackIssueKind.downloadedFileMissing => '找不到本机的离线文件',
-      PlaybackIssueKind.loadFailed => '歌曲加载失败',
-      PlaybackIssueKind.startFailed => '播放未能开始',
-    };
+    final explanation = playbackIssueExplanation(issue.kind);
     final title = issue.song.title;
     return DecoratedBox(
       decoration: ShapeDecoration(

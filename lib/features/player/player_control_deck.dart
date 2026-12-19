@@ -30,7 +30,6 @@ class PlayerControlDeck extends StatelessWidget {
     required this.pane,
     required this.onPaneChanged,
     required this.compact,
-    required this.feedback,
   });
 
   final MusicAudioHandler handler;
@@ -39,7 +38,6 @@ class PlayerControlDeck extends StatelessWidget {
   final PlayerPane pane;
   final ValueChanged<PlayerPane> onPaneChanged;
   final bool compact;
-  final Widget feedback;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +91,6 @@ class PlayerControlDeck extends StatelessWidget {
                 ),
                 SizedBox(height: compact ? 6 : 22),
                 PlayerVolumeSlider(handler: handler),
-                feedback,
               ],
             ),
           ),
@@ -183,6 +180,7 @@ class PlayerTrackHeading extends ConsumerWidget {
     required this.song,
     required this.compact,
     this.leading,
+    this.issue,
   });
 
   final MusicAudioHandler handler;
@@ -190,14 +188,17 @@ class PlayerTrackHeading extends ConsumerWidget {
   final Song? song;
   final bool compact;
   final Widget? leading;
+  final PlaybackIssue? issue;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final item = this.item;
     final colors = KgColors.of(context);
-    final downloadActions = song == null
+    final playable = song;
+    final issue = this.issue;
+    final downloadActions = playable == null
         ? const <KgGlassMenuItem<Enum>>[]
-        : songDownloadActions(ref, song!);
+        : songDownloadActions(ref, playable);
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
     return Row(
       children: [
@@ -250,48 +251,61 @@ class PlayerTrackHeading extends ConsumerWidget {
             ),
           ),
         ),
-        if (song case final playable?) ...[
+        if (playable != null)
           SongFavoriteButton(
             song: playable,
             compact: true,
             activeIcon: Icons.star_rounded,
             inactiveIcon: Icons.star_border_rounded,
           ),
-          KgGlassMenuButton<Enum>(
+        if (item != null)
+          KgGlassMenuButton<Object>(
             key: const ValueKey('player-song-menu'),
             tooltip: '更多播放操作',
             onSelected: (action) async {
-              if (action case SongDownloadAction download) {
-                await runSongDownloadAction(context, ref, playable, download);
-              } else if (action == _SongAction.playlist) {
-                await showAddToPlaylist(context, ref, playable);
-              } else {
-                try {
-                  await handler.dislikeCurrent();
-                } catch (_) {
-                  if (context.mounted) showAppError(context, '操作失败，请重试');
+              if (action case final PlaybackIssue failure) {
+                await handler.retryPlaybackIssue(failure);
+              } else if (playable != null) {
+                if (action case SongDownloadAction download) {
+                  await runSongDownloadAction(context, ref, playable, download);
+                } else if (action == _SongAction.playlist) {
+                  await showAddToPlaylist(context, ref, playable);
+                } else if (action == _SongAction.dislike) {
+                  try {
+                    await handler.dislikeCurrent();
+                  } catch (_) {
+                    if (context.mounted) showAppError(context, '操作失败，请重试');
+                  }
                 }
               }
             },
             itemBuilder: (_) => [
-              KgGlassMenuItem(
-                value: _SongAction.playlist,
-                enabled: ref.read(libraryReadyProvider),
-                label: '添加到歌单',
-                icon: Icons.playlist_add_rounded,
-              ),
-              ...downloadActions,
-              if (handler.isRecommendationQueue)
-                const KgGlassMenuItem(
-                  startsGroup: true,
-                  value: _SongAction.dislike,
-                  label: '不感兴趣',
-                  icon: Icons.thumb_down_off_alt_rounded,
+              if (issue != null && issue.canRetry)
+                KgGlassMenuItem(
+                  value: issue,
+                  label: '重试《${issue.song.title}》',
+                  icon: Icons.refresh_rounded,
                 ),
+              if (playable != null) ...[
+                KgGlassMenuItem(
+                  startsGroup: issue?.canRetry ?? false,
+                  value: _SongAction.playlist,
+                  enabled: ref.read(libraryReadyProvider),
+                  label: '添加到歌单',
+                  icon: Icons.playlist_add_rounded,
+                ),
+                ...downloadActions,
+                if (handler.isRecommendationQueue)
+                  const KgGlassMenuItem(
+                    startsGroup: true,
+                    value: _SongAction.dislike,
+                    label: '不感兴趣',
+                    icon: Icons.thumb_down_off_alt_rounded,
+                  ),
+              ],
             ],
             icon: const Icon(Icons.more_horiz_rounded),
           ),
-        ],
       ],
     );
   }
