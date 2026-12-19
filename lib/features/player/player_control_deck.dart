@@ -30,6 +30,7 @@ class PlayerControlDeck extends StatelessWidget {
     required this.onPaneChanged,
     required this.compact,
     required this.showTrackHeading,
+    required this.feedback,
   });
 
   final MusicAudioHandler handler;
@@ -39,6 +40,7 @@ class PlayerControlDeck extends StatelessWidget {
   final ValueChanged<PlayerPane> onPaneChanged;
   final bool compact;
   final bool showTrackHeading;
+  final Widget feedback;
 
   @override
   Widget build(BuildContext context) {
@@ -48,44 +50,61 @@ class PlayerControlDeck extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showTrackHeading)
-          PlayerTrackHeading(
-            handler: handler,
-            item: item,
-            song: song,
-            compact: compact,
-          ),
-        RepaintBoundary(
-          child: PlaybackProgressBar(
-            key: ValueKey(item?.id),
-            durationStream: preparing ? null : handler.durationStream,
-            positionStream: preparing ? null : handler.positionStream,
-            bufferedPositionStream: preparing
-                ? null
-                : handler.bufferedPositionStream,
-            initialDuration: item?.duration,
-            initialPosition: preparing ? Duration.zero : handler.position,
-            initialBufferedPosition: preparing
-                ? Duration.zero
-                : handler.playbackState.value.bufferedPosition,
-            compactTrack: true,
-            placeholder: preparing,
-            status: preparing ? null : PlayerBufferingNotice(handler: handler),
-            onSeek: (position) async {
-              if (item != null && handler.mediaItem.value?.id == item.id) {
-                await handler.seek(position);
-              }
-            },
+        Flexible(
+          child: SingleChildScrollView(
+            primary: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showTrackHeading)
+                  PlayerTrackHeading(
+                    handler: handler,
+                    item: item,
+                    song: song,
+                    compact: compact,
+                  ),
+                RepaintBoundary(
+                  child: PlaybackProgressBar(
+                    key: ValueKey(item?.id),
+                    durationStream: preparing ? null : handler.durationStream,
+                    positionStream: preparing ? null : handler.positionStream,
+                    bufferedPositionStream: preparing
+                        ? null
+                        : handler.bufferedPositionStream,
+                    initialDuration: item?.duration,
+                    initialPosition: preparing
+                        ? Duration.zero
+                        : handler.position,
+                    initialBufferedPosition: preparing
+                        ? Duration.zero
+                        : handler.playbackState.value.bufferedPosition,
+                    compactTrack: true,
+                    placeholder: preparing,
+                    status: preparing
+                        ? null
+                        : PlayerBufferingNotice(handler: handler),
+                    onSeek: (position) async {
+                      if (item != null &&
+                          handler.mediaItem.value?.id == item.id) {
+                        await handler.seek(position);
+                      }
+                    },
+                  ),
+                ),
+                SizedBox(height: compact ? 12 : 22),
+                PlayerPlaybackControls(
+                  handler: handler,
+                  compact: compact,
+                  preparing: preparing,
+                ),
+                SizedBox(height: compact ? 6 : 22),
+                PlayerVolumeSlider(handler: handler),
+                feedback,
+              ],
+            ),
           ),
         ),
-        SizedBox(height: compact ? 12 : 22),
-        PlayerPlaybackControls(
-          handler: handler,
-          compact: compact,
-          preparing: preparing,
-        ),
-        SizedBox(height: compact ? 6 : 22),
-        PlayerVolumeSlider(handler: handler),
         SizedBox(height: compact ? 3 : 12),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,

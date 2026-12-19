@@ -135,6 +135,81 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('landscape lyrics keep full pane action targets', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    final harness = await UiAppHarness.create();
+    addTearDown(harness.dispose);
+    await tester.pumpWidget(harness.app());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mini-player-open')));
+    await tester.pumpAndSettle();
+    expect(harness.router.routerDelegate.state.uri.path, '/player');
+
+    final player = find.byType(PlayerScreen);
+    Finder inside(Finder finder) =>
+        find.descendant(of: player, matching: finder);
+    Finder control(String tooltip) => inside(find.byTooltip(tooltip));
+    final lyrics = inside(find.byType(LyricsPanel));
+    final queue = inside(find.byType(PlayerQueuePanel));
+    final lyricsButton = control('歌词');
+    final qualityButton = control('切换播放音质');
+    final queueButton = control('播放队列');
+    await tester.tap(lyricsButton);
+    await tester.pumpAndSettle();
+    expect(lyrics, findsOneWidget);
+
+    for (final (size, inset, scale, split) in [
+      (const Size(844, 390), FakeViewPadding.zero, 1.0, true),
+      (
+        const Size(844, 390),
+        const FakeViewPadding(left: 44, right: 44, bottom: 21),
+        1.0,
+        true,
+      ),
+      (const Size(780, 360), FakeViewPadding.zero, 1.0, true),
+      (const Size(844, 320), FakeViewPadding.zero, 1.0, false),
+      (const Size(844, 390), FakeViewPadding.zero, 2.0, false),
+    ]) {
+      tester.view.physicalSize = size;
+      tester.view.padding = inset;
+      tester.view.viewPadding = inset;
+      await tester.pumpWidget(harness.app(textScale: scale));
+      await tester.pumpAndSettle();
+      if (!split) {
+        await tester.ensureVisible(queueButton);
+        await tester.pumpAndSettle();
+      }
+      for (final button in [lyricsButton, qualityButton, queueButton]) {
+        final bounds = tester.getRect(button);
+        expect(bounds.height, greaterThanOrEqualTo(48));
+        expect(bounds.bottom, lessThanOrEqualTo(size.height - inset.bottom));
+        for (final dy in [-0.95, 0.0, 0.95]) {
+          expect(button.hitTestable(at: Alignment(0, dy)), findsOneWidget);
+        }
+      }
+      expect(lyrics, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    await tester.tap(qualityButton);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('glass-popup-bubble')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.tap(queueButton);
+    await tester.pumpAndSettle();
+    expect(queue, findsOneWidget);
+    await tester.ensureVisible(lyricsButton);
+    await tester.tap(lyricsButton);
+    await tester.pumpAndSettle();
+    expect(lyrics, findsOneWidget);
+  });
+
   testWidgets(
     'short landscape and large text keep readable lyrics and controls',
     (tester) async {

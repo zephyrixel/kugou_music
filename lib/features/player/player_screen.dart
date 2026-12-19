@@ -164,6 +164,7 @@ class _PlayerContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final safe = MediaQuery.viewPaddingOf(context);
     final item = this.item;
+    final issue = this.issue;
     final index = handler.currentIndex;
     final current = index >= 0 && index < handler.songs.length
         ? handler.songs[index]
@@ -219,24 +220,23 @@ class _PlayerContent extends StatelessWidget {
                 wide ? 18 : 26,
                 roomy ? 18 : 8,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PlayerControlDeck(
-                    handler: handler,
-                    item: item,
-                    song: song,
-                    pane: pane,
-                    onPaneChanged: onPaneChanged,
-                    compact: !roomy,
-                    showTrackHeading: pane == PlayerPane.artwork,
-                  ),
-                  if (issue case final failure?) ...[
-                    const SizedBox(height: 4),
-                    PlayerIssueNotice(handler: handler, issue: failure),
-                  ] else
-                    _PlayerMessageBanner(handler: handler),
-                ],
+              child: PlayerControlDeck(
+                handler: handler,
+                item: item,
+                song: song,
+                pane: pane,
+                onPaneChanged: onPaneChanged,
+                compact: !roomy,
+                showTrackHeading: pane == PlayerPane.artwork,
+                feedback: issue == null
+                    ? _PlayerMessageBanner(handler: handler)
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: PlayerIssueNotice(
+                          handler: handler,
+                          issue: issue,
+                        ),
+                      ),
               ),
             ),
           );
@@ -244,10 +244,6 @@ class _PlayerContent extends StatelessWidget {
             final controlsWidth = (constraints.maxWidth * 0.43).clamp(
               280.0,
               510.0,
-            );
-            final scrollableControls = SingleChildScrollView(
-              primary: false,
-              child: controls,
             );
             return Padding(
               padding: EdgeInsets.fromLTRB(
@@ -269,13 +265,15 @@ class _PlayerContent extends StatelessWidget {
                                   artworkInset: compactLyrics ? 6 : 19,
                                 ),
                               ),
-                              // A long error message must not displace the cover.
+                              // Only the transport scrolls when this column is
+                              // short; the pane actions keep their full height.
                               ConstrainedBox(
                                 constraints: BoxConstraints(
                                   maxHeight:
-                                      wideHeight - (compactLyrics ? 108 : 162),
+                                      wideHeight -
+                                      (compactLyrics ? wideHeight * 0.31 : 162),
                                 ),
-                                child: scrollableControls,
+                                child: controls,
                               ),
                             ],
                           ),
@@ -287,7 +285,7 @@ class _PlayerContent extends StatelessWidget {
                         Expanded(child: visual),
                         SizedBox(
                           width: controlsWidth,
-                          child: Center(child: scrollableControls),
+                          child: Center(child: controls),
                         ),
                       ],
               ),
