@@ -14,6 +14,8 @@ import 'package:kgmusic/features/home/discover_sections.dart';
 import 'package:kgmusic/features/home/home_song_shelf.dart';
 import 'package:kgmusic/features/playlists/playlist_header.dart';
 
+import 'support/ui_app_harness.dart';
+
 void main() {
   const song = Song(
     id: 'song:responsive',
@@ -65,7 +67,7 @@ void main() {
     );
     Song? selected;
     await tester.pumpWidget(
-      _testApp(
+      await _testShelfApp(
         Scaffold(
           body: DailyRecommendationHero(
             songs: const [song, second],
@@ -100,7 +102,7 @@ void main() {
     Song? selected;
 
     await tester.pumpWidget(
-      _testApp(
+      await _testShelfApp(
         Scaffold(
           body: Padding(
             padding: const EdgeInsets.all(16),
@@ -132,7 +134,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      _testApp(
+      await _testShelfApp(
         Directionality(
           textDirection: TextDirection.rtl,
           child: Scaffold(
@@ -498,3 +500,9 @@ void _noop() {}
 
 Widget _testApp(Widget child) =>
     MaterialApp(theme: buildKgTheme(), home: child);
+
+Future<Widget> _testShelfApp(Widget child) async {
+  final harness = await UiAppHarness.create();
+  addTearDown(harness.dispose);
+  return harness.app(rootWidget: _testApp(child));
+}
