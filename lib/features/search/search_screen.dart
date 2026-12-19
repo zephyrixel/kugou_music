@@ -227,7 +227,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           final mobileHandoff = PlaybackInsets.mobileSearchHandoffOf(context);
           final typeface = kgTextFieldTypeface(context);
           final search = glass.GlassTextField(
-            selectionControls: kgTextSelectionControls,
             textStyle: typeface,
             placeholderStyle: typeface,
             controller: _controller,

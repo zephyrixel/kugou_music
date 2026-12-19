@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
-import 'package:kgmusic/core/widgets/kg_text_editing.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/logging/app_log_entry.dart';
@@ -37,7 +36,6 @@ class LogEntryTile extends StatelessWidget {
       SelectableText(
         entry.details,
         contextMenuBuilder: glass.GlassEditMenu.adaptiveBuilder,
-        selectionControls: kgTextSelectionControls,
         style: TextStyle(
           color: KgColors.of(context).textMuted,
           fontSize: 12,

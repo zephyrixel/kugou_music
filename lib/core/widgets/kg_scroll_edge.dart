@@ -17,8 +17,7 @@ class KgScrollEdge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = KgColors.of(context).background;
-    final solid =
-        MediaQuery.highContrastOf(context) || KgGlassSettings.solidOf(context);
+    final solid = KgGlassSettings.solidOf(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: solid ? base : null,

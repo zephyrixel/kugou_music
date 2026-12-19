@@ -15,6 +15,7 @@ class KgGlassAction extends StatelessWidget {
     required Widget this.child,
     this.kind = KgGlassActionKind.plain,
     this.tooltip,
+    this.semanticLabel,
     this.minimumSize,
     this.foregroundColor,
     this.disabledForegroundColor,
@@ -34,6 +35,7 @@ class KgGlassAction extends StatelessWidget {
     Widget? label,
     this.kind = KgGlassActionKind.plain,
     this.tooltip,
+    this.semanticLabel,
     this.minimumSize,
     this.foregroundColor,
     this.disabledForegroundColor,
@@ -53,6 +55,7 @@ class KgGlassAction extends StatelessWidget {
   final double? iconSize;
   final KgGlassActionKind kind;
   final String? tooltip;
+  final String? semanticLabel;
   final Size? minimumSize;
   final Color? foregroundColor;
   final Color? disabledForegroundColor;
@@ -66,10 +69,7 @@ class KgGlassAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = KgColors.of(context);
     final enabled = onPressed != null || onLongPress != null;
-    final solid =
-        KgGlassSettings.solidOf(context) ||
-        MediaQuery.highContrastOf(context) ||
-        backgroundColor != null;
+    final solid = KgGlassSettings.solidOf(context) || backgroundColor != null;
     final style = switch (kind) {
       KgGlassActionKind.plain => GlassButtonStyle.transparent,
       KgGlassActionKind.secondary => GlassButtonStyle.filled,
@@ -114,17 +114,14 @@ class KgGlassAction extends StatelessWidget {
       onTap: onPressed ?? _ignoreTap,
       focusNode: focusNode,
       isSelected: isSelected,
-      label: iconOnly ? tooltip ?? '' : '',
+      label: semanticLabel ?? (iconOnly ? tooltip ?? '' : ''),
       style: style,
       shape: iconOnly && minimum.width == minimum.height
-          ? const LiquidOval()
+          ? null
           : const LiquidRoundedSuperellipse(borderRadius: 1000),
       surfaceStyle: solid ? GlassSurfaceStyle.solid : null,
       color: backgroundColor,
       tintColor: kind == KgGlassActionKind.primary ? colors.accent : null,
-      interactionScale: 1.035,
-      stretch: 0.12,
-      persistPressOnDrag: false,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           minWidth: minimum.width,

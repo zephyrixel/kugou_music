@@ -23,6 +23,26 @@ infrastructure. The platform owns the keyboard, OS permission prompts and
 native file picker. Album-art tint/blur and lyric fades are content
 presentation, not reimplementations of glass.
 
+Further review against the pinned package removed local overrides for button
+press feel, Flutter's duplicate platform input-handle selection, and a
+transparent Material ancestor inside sheets. The mini-player open action and
+lyric focus/selection now live on the library button. Flat cards use
+`GlassContainer.card(solid)`; explicit editorial or membership imagery is
+still content styling.
+
+The remaining adapters do not reproduce the library's glass:
+- The dock validates route commits around the package's eager and cancel
+  callbacks and aligns the mini-player with the actual scrolling layout.
+- Sliders filter Flutter's cancel-as-end case, without competing for a gesture.
+- Sheet task mode preserves IME space and prevents accidental dismissal;
+  context menus wait for the close before navigation or destructive actions.
+- The custom header uses the actual sliver shrink offset and one accessible
+  title/action group; the package large-title pattern uses a separate app bar.
+- App Reduce Transparency uses a solid surface; the library's fallback can
+  still blur/transmit background. Unknown progress stays silent about percent
+  under Reduce Motion. Track swipe and held seek are playback commands, not
+  glass gestures supplied by the package.
+
 To render actual routes with fixtures, use Flutter's software Impeller test
 renderer and the platform's test Vulkan device:
 

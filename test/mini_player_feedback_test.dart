@@ -1,5 +1,8 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
@@ -36,7 +39,26 @@ void main() {
       expect(find.byType(PlayerScreen), findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.tapAt(Offset(dock.left + 80, dock.center.dy));
+      final open = find.bySemanticsLabel(RegExp('^打开播放器，'));
+      expect(open, findsOneWidget);
+      expect(
+        tester
+            .getSemantics(open)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+      final region = tester.widget<FocusableActionDetector>(
+        find.descendant(
+          of: find.byKey(const ValueKey('mini-player-open')),
+          matching: find.byType(FocusableActionDetector),
+        ),
+      );
+      final focus = region.focusNode!;
+      focus.requestFocus();
+      await tester.pumpAndSettle();
+      expect(focus.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(find.byType(PlayerScreen), findsOneWidget);
     },

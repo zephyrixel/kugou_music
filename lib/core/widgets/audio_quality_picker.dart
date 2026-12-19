@@ -135,9 +135,6 @@ class _AudioQualitySheet extends StatelessWidget {
       style: GlassButtonStyle.transparent,
       surfaceStyle: isSelected ? GlassSurfaceStyle.solid : null,
       color: isSelected ? colors.selected : null,
-      interactionScale: 1.025,
-      stretch: 0.10,
-      persistPressOnDrag: false,
       child: KgChoiceRow(
         label: quality.label,
         detail: quality.detail,

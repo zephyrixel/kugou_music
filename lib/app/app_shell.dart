@@ -453,9 +453,6 @@ class _SidebarDestination extends StatelessWidget {
         onTap: onTap,
         style: GlassButtonStyle.transparent,
         shape: const LiquidRoundedSuperellipse(borderRadius: KgRadii.medium),
-        interactionScale: 1,
-        stretch: 0,
-        persistPressOnDrag: false,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Padding(

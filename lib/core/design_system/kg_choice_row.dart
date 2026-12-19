@@ -10,18 +10,15 @@ class KgChoiceRow extends StatelessWidget {
     required this.titleStyle,
     this.detail,
     this.selected,
-    this.icon,
   });
 
   final String label;
   final TextStyle titleStyle;
   final String? detail;
   final bool? selected;
-  final IconData? icon;
 
   static const _horizontal = 14.0;
   static const _vertical = 8.0;
-  static const _leadingWidth = 29.0;
   static const _markWidth = 24.0;
   static const _detailGap = 2.0;
 
@@ -43,14 +40,6 @@ class KgChoiceRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            if (icon case final leading?)
-              SizedBox(
-                width: _leadingWidth,
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Icon(leading, color: titleStyle.color, size: 19),
-                ),
-              ),
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

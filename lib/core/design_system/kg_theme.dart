@@ -120,13 +120,8 @@ final class KgColors {
   final Color error;
 }
 
-/// Translucent ink decorations keep press/focus feedback above the surface.
+/// Branding on editorial and membership cards; not a control surface.
 abstract final class KgGradients {
-  static const surface = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0x09FFFFFF), Color(0x00FFFFFF)],
-  );
   static const warm = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,

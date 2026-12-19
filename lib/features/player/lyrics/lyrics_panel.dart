@@ -419,53 +419,48 @@ class _LyricLineTile extends StatelessWidget {
     final colors = KgColors.of(context);
     final color = active ? colors.textPrimary : colors.textMuted;
     final words = line.words;
-    return Semantics(
-      selected: active,
-      button: true,
-      label: [line.text, ?secondary].join('，'),
-      child: KgGlassAction(
-        onPressed: onTap,
-        padding: EdgeInsets.zero,
-        child: ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (!active || words.isEmpty)
-                  AnimatedDefaultTextStyle(
-                    duration: KgMotion.resolve(context, KgMotion.fast),
-                    style: style.copyWith(color: color),
-                    child: Text(line.text),
-                  )
-                else
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        for (var index = 0; index < words.length; index++)
-                          TextSpan(
-                            text: words[index].text,
-                            style: TextStyle(
-                              color: index < highlight.words
-                                  ? color
-                                  : colors.textMuted,
-                            ),
-                          ),
-                      ],
-                    ),
-                    style: style,
-                  ),
-                if (secondary != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    secondary,
-                    style: secondaryStyle.copyWith(color: colors.textMuted),
-                  ),
-                ],
-              ],
-            ),
-          ),
+    return KgGlassAction(
+      isSelected: active,
+      semanticLabel: [line.text, ?secondary].join('，'),
+      onPressed: onTap,
+      padding: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (!active || words.isEmpty)
+              AnimatedDefaultTextStyle(
+                duration: KgMotion.resolve(context, KgMotion.fast),
+                style: style.copyWith(color: color),
+                child: Text(line.text),
+              )
+            else
+              Text.rich(
+                TextSpan(
+                  children: [
+                    for (var index = 0; index < words.length; index++)
+                      TextSpan(
+                        text: words[index].text,
+                        style: TextStyle(
+                          color: index < highlight.words
+                              ? color
+                              : colors.textMuted,
+                        ),
+                      ),
+                  ],
+                ),
+                style: style,
+              ),
+            if (secondary != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                secondary,
+                style: secondaryStyle.copyWith(color: colors.textMuted),
+              ),
+            ],
+          ],
         ),
       ),
     );

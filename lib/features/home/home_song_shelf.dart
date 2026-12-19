@@ -151,9 +151,6 @@ class _HomeSongCard extends StatelessWidget {
       onTap: onTap,
       style: GlassButtonStyle.transparent,
       shape: const LiquidRoundedSuperellipse(borderRadius: KgRadii.medium),
-      interactionScale: 1.025,
-      stretch: 0.10,
-      persistPressOnDrag: false,
       child: ExcludeSemantics(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

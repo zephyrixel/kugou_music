@@ -74,7 +74,6 @@ class KgFormField extends StatelessWidget {
               autofillHints: autofillHints,
               onChanged: onChanged,
               onSubmitted: onSubmitted,
-              selectionControls: kgTextSelectionControls,
               textStyle: typeface,
               placeholderStyle: typeface,
               padding: const EdgeInsets.symmetric(vertical: 8),

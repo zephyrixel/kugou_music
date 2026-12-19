@@ -92,7 +92,7 @@ class KgSurface extends StatelessWidget {
     this.padding = const EdgeInsets.all(KgSpacing.lg),
     this.color,
     this.radius = KgRadii.large,
-    this.gradient = KgGradients.surface,
+    this.gradient,
   });
 
   final Widget child;
@@ -102,17 +102,18 @@ class KgSurface extends StatelessWidget {
   final Gradient? gradient;
 
   @override
-  Widget build(BuildContext context) => Material(
+  Widget build(BuildContext context) => GlassContainer.card(
     color: color ?? KgColors.of(context).surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(radius),
-      side: BorderSide(color: KgColors.of(context).borderSubtle),
-    ),
+    shape: LiquidRoundedSuperellipse(borderRadius: radius),
+    surfaceStyle: GlassSurfaceStyle.solid,
     clipBehavior: Clip.antiAlias,
-    child: Ink(
-      decoration: BoxDecoration(gradient: gradient),
-      child: Padding(padding: padding, child: child),
-    ),
+    padding: gradient == null ? padding : EdgeInsets.zero,
+    child: gradient == null
+        ? child
+        : DecoratedBox(
+            decoration: BoxDecoration(gradient: gradient),
+            child: Padding(padding: padding, child: child),
+          ),
   );
 }
 
@@ -123,7 +124,7 @@ class KgInteractiveSurface extends StatelessWidget {
     required this.child,
     required this.onTap,
     this.padding = const EdgeInsets.all(KgSpacing.md),
-    this.gradient = KgGradients.surface,
+    this.gradient,
   });
 
   final Widget child;
@@ -140,9 +141,6 @@ class KgInteractiveSurface extends StatelessWidget {
       onTap: action,
       style: GlassButtonStyle.transparent,
       shape: const LiquidRoundedSuperellipse(borderRadius: KgRadii.large),
-      interactionScale: 1.015,
-      stretch: 0.10,
-      persistPressOnDrag: false,
       child: body,
     );
   }

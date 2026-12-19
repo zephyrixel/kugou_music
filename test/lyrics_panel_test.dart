@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -58,9 +59,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final lyric = find.bySemanticsLabel('第二句');
+    expect(lyric, findsOneWidget);
+    final before = tester.getSemantics(lyric);
+    expect(before.flagsCollection.isButton, isTrue);
+    expect(before.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
     await tester.tap(find.text('第二句'));
     await tester.pump();
     expect(sought, const Duration(milliseconds: 1900));
+    positions.add(const Duration(milliseconds: 2100));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(lyric).flagsCollection.isSelected,
+      Tristate.isTrue,
+    );
   });
 
   testWidgets('active lyric line follows height-only viewport changes', (

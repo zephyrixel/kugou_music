@@ -28,12 +28,9 @@ class KgGlassMenuItem<T> {
 Future<T?> showKgGlassMenu<T>(
   BuildContext context, {
   required List<KgGlassMenuItem<T>> items,
-  T? initialValue,
-  Rect? globalAnchor,
+  required Rect globalAnchor,
 }) async {
   if (items.isEmpty) return null;
-  final target = context.findRenderObject();
-  if (globalAnchor == null && target is! RenderBox) return null;
 
   // The library pops its own route before dispatching the selected action.
   // Don't open an action's follow-up route while the return morph is running.
@@ -42,15 +39,13 @@ Future<T?> showKgGlassMenu<T>(
   ModalRoute<void>? menuRoute;
   await showGlassContextMenu<void>(
     context: context,
-    targetRect:
-        globalAnchor ??
-        ((target as RenderBox).localToGlobal(Offset.zero) & target.size),
+    targetRect: globalAnchor,
     routeStaticKey: routeKey,
     menuWidth: _menuWidth(context),
     actions: [
       for (var i = 0; i < items.length; i++) ...[
         if (i > 0 && items[i].startsGroup) const GlassMenuDivider(height: 8),
-        _contextAction(items[i], initialValue, () {
+        _contextAction(items[i], () {
           selection = items[i].value;
           final routeContext = routeKey.currentContext;
           if (routeContext != null) menuRoute = ModalRoute.of(routeContext);
@@ -62,32 +57,28 @@ Future<T?> showKgGlassMenu<T>(
   return selection;
 }
 
-Widget _contextAction<T>(
-  KgGlassMenuItem<T> item,
-  T? initialValue,
-  VoidCallback select,
-) => GlassContextMenuAction(
-  enabled: item.enabled,
-  isDestructive: item.destructive,
-  icon: item.icon == null ? null : Icon(item.icon),
-  isSelected: item.value == initialValue,
-  onPressed: select,
-  height: item.detail == null ? 44 : 54,
-  child: Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(item.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      if (item.detail case final detail?)
-        Text(
-          detail,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12),
-        ),
-    ],
-  ),
-);
+Widget _contextAction<T>(KgGlassMenuItem<T> item, VoidCallback select) =>
+    GlassContextMenuAction(
+      enabled: item.enabled,
+      isDestructive: item.destructive,
+      icon: item.icon == null ? null : Icon(item.icon),
+      onPressed: select,
+      height: item.detail == null ? 44 : 54,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(item.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (item.detail case final detail?)
+            Text(
+              detail,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12),
+            ),
+        ],
+      ),
+    );
 
 double _menuWidth(BuildContext context) =>
     (MediaQuery.sizeOf(context).width - 24).clamp(0, 276).toDouble();

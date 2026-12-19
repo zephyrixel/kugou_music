@@ -151,7 +151,6 @@ class _SongPickerState extends ConsumerState<_SongPicker> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: glass.GlassTextField.search(
                     controller: _editor,
-                    selectionControls: kgTextSelectionControls,
                     textStyle: typeface,
                     placeholderStyle: typeface,
                     onSubmitted: _submit,

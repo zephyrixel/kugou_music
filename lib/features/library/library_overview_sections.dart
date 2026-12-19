@@ -149,9 +149,6 @@ class LibraryPinnedPlaylists extends StatelessWidget {
                   borderRadius: KgRadii.small,
                 ),
                 style: GlassButtonStyle.transparent,
-                interactionScale: 1.025,
-                stretch: 0.10,
-                persistPressOnDrag: false,
                 onTap: () => context.push(
                   '/playlist',
                   extra: PlaylistTarget.library(playlist),

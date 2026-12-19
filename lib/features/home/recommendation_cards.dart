@@ -93,7 +93,7 @@ class _RecommendationCard extends StatelessWidget {
       constraints: BoxConstraints(minHeight: minHeight),
       child: KgInteractiveSurface(
         onTap: enabled ? onTap : null,
-        gradient: personal ? KgGradients.surface : KgGradients.warm,
+        gradient: personal ? null : KgGradients.warm,
         child: Row(
           children: [
             if (loading)

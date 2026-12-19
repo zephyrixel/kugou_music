@@ -235,9 +235,6 @@ class _RecommendationCard extends StatelessWidget {
       onTap: action,
       style: GlassButtonStyle.transparent,
       shape: const LiquidRoundedSuperellipse(borderRadius: KgRadii.hero),
-      interactionScale: 1.025,
-      stretch: 0.10,
-      persistPressOnDrag: false,
       child: card,
     );
   }

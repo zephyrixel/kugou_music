@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -68,22 +69,16 @@ class MiniPlayer extends ConsumerWidget {
                 child: TrackSwipe(
                   onPrevious: playerCommand(handler, handler.skipToPrevious),
                   onNext: playerCommand(handler, handler.skipToNext),
-                  child: Semantics(
-                    button: true,
+                  child: GlassButton.custom(
+                    key: const ValueKey('mini-player-open'),
+                    style: GlassButtonStyle.transparent,
+                    shape: const LiquidRoundedSuperellipse(borderRadius: 1000),
                     label: item == null
                         ? '打开播放器，正在准备歌曲'
                         : '打开播放器，${item.title}，${item.artist ?? '未知歌手'}',
-                    child: InkWell(
-                      key: const ValueKey('mini-player-open'),
-                      customBorder: const StadiumBorder(),
-                      overlayColor: const WidgetStatePropertyAll(
-                        Colors.transparent,
-                      ),
-                      onTap: () => openPlayer(
-                        GoRouter.of(context),
-                        dockContext: context,
-                      ),
-                    ),
+                    onTap: () =>
+                        openPlayer(GoRouter.of(context), dockContext: context),
+                    child: const SizedBox.expand(),
                   ),
                 ),
               ),

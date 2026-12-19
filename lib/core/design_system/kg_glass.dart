@@ -21,14 +21,13 @@ class KgGlassSettings extends StatelessWidget {
 
 /// A library platter for chrome whose content is not itself a control.
 class KgGlassPanel extends StatelessWidget {
-  const KgGlassPanel({super.key, required this.child, this.radius = 1000});
+  const KgGlassPanel({super.key, required this.child});
 
-  final double radius;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final shape = glass.LiquidRoundedSuperellipse(borderRadius: radius);
+    const shape = glass.LiquidRoundedSuperellipse(borderRadius: 1000);
     if (KgGlassSettings.solidOf(context)) {
       return glass.GlassContainer.card(
         shape: shape,

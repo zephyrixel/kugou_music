@@ -15,9 +15,10 @@ Future<T?> showKgModalBottomSheet<T>({
   dismissible: !task,
   showDragIndicator: !task,
   horizontalMargin: 10,
-  bottomMargin: 8,
-  builder: (context) => Material(
-    type: MaterialType.transparency,
+  builder: (context) => DefaultTextStyle(
+    // Glass sheets retain the app typography without a painted Material
+    // ancestor. The body style also keeps actions reachable in short layouts.
+    style: Theme.of(context).textTheme.bodyMedium!,
     child: Padding(
       // The modal surface owns the route; task contents reserve space for IME.
       padding: EdgeInsets.only(
