@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -7,6 +9,34 @@ import 'package:kgmusic/features/player/player_ambience_cache.dart';
 import 'support/controlled_artwork.dart';
 
 void main() {
+  testWidgets('frame count keeps animated files on the live path', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('kg-ambience-frames');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final animated = File.fromUri(dir.uri.resolve('animated.jpg'));
+    final still = File.fromUri(dir.uri.resolve('still.cache'));
+    final recognized = await tester.runAsync(() async {
+      // A false JPEG suffix must not turn a two-frame GIF into a static cover.
+      await animated.writeAsBytes(
+        base64Decode(
+          'R0lGODlhAgACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQABwAAACwAAAAAAgACAAAIBgABCAQQEAAh+QQBBwABACwAAAAAAgACAIEAAP8AAAAAAAAAAAAIBgABCAQQEAA7',
+        ),
+      );
+      await still.writeAsBytes(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPQj58IAAHgASDZwzleAAAAAElFTkSuQmCC',
+        ),
+      );
+      return (
+        await PlayerAmbienceCache.isStillLocalCover(animated.uri),
+        await PlayerAmbienceCache.isStillLocalCover(still.uri),
+        await PlayerAmbienceCache.isStillLocalCover(dir.uri.resolve('missing')),
+      );
+    });
+    expect(recognized, (false, true, false));
+  });
+
   testWidgets('background cache discards stale work and releases on pressure', (
     tester,
   ) async {

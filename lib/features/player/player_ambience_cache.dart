@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -41,6 +42,35 @@ class PlayerAmbienceCache with WidgetsBindingObserver {
   int _generation = 0;
   bool _busy = false;
   bool _disposed = false;
+
+  /// A cached bitmap must not freeze an animated GIF, WebP, or APNG. Ask
+  /// Flutter's codec for its frame count rather than trusting a URL suffix.
+  /// No animation frame is requested from this metadata-only codec.
+  static Future<bool> isStillLocalCover(Uri uri) async {
+    if (uri.scheme != 'file') return false;
+    ui.ImmutableBuffer? buffer;
+    ui.ImageDescriptor? descriptor;
+    ui.Codec? codec;
+    try {
+      final file = File.fromUri(uri);
+      // Treat very large/unknown inputs as live instead of making a second
+      // expensive read while preparing an optional optimization.
+      if (await file.length() > 12 * 1024 * 1024) return false;
+      buffer = await ui.ImmutableBuffer.fromFilePath(file.path);
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      codec = await descriptor.instantiateCodec(
+        targetWidth: 1,
+        targetHeight: 1,
+      );
+      return codec.frameCount == 1;
+    } catch (_) {
+      return false;
+    } finally {
+      codec?.dispose();
+      descriptor?.dispose();
+      buffer?.dispose();
+    }
+  }
 
   void retain(PlayerAmbienceKey? key) {
     if (_disposed || _target == key) return;

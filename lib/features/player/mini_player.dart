@@ -196,7 +196,8 @@ class _MiniTrackInfoState extends State<_MiniTrackInfo> {
   void _warmArtwork() {
     // Wait for the audio handler's disk prefetch. Do not request a second
     // remote variant merely because the dock became visible.
-    final source = item.artUri?.scheme == 'file'
+    final uri = item.artUri;
+    final source = uri?.scheme == 'file'
         ? playerArtworkSource(context, item)
         : null;
     final desired = source == null
@@ -220,6 +221,7 @@ class _MiniTrackInfoState extends State<_MiniTrackInfo> {
       _warmJob = null;
     }
     if (desired == null ||
+        uri == null ||
         _warmJob != null ||
         cache.contains(desired) ||
         !current) {
@@ -250,15 +252,18 @@ class _MiniTrackInfoState extends State<_MiniTrackInfo> {
       action();
     }
 
+    Future<void> warmStillBackdrop(ImageConfiguration configuration) async {
+      if (!await PlayerAmbienceCache.isStillLocalCover(uri)) return;
+      whenIdle(() => cache.warm(desired, configuration, canStart: canStart));
+    }
+
     void afterFrame(Duration _) => whenIdle(() {
       final configuration = createLocalImageConfiguration(context);
-      // Resolve the exact full-player cover. The ambience job can reuse the
-      // same decoded texture; opening a route never waits on the cache.
+      // Resolve the exact full-player cover. Animated covers only use this
+      // decode prewarm and retain their original live background.
       unawaited(
         precacheImage(desired.source, context, onError: (_, _) {}).then((_) {
-          whenIdle(
-            () => cache.warm(desired, configuration, canStart: canStart),
-          );
+          whenIdle(() => unawaited(warmStillBackdrop(configuration)));
         }),
       );
     });
