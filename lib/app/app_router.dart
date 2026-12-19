@@ -50,7 +50,7 @@ GoRouter _router(AuthController auth, PlayerDockAnchor dock) => GoRouter(
         context: context,
         state: state,
         child: const LoginScreen(),
-        fadeOnly: true,
+        brief: true,
       ),
     ),
     ShellRoute(
@@ -194,28 +194,29 @@ CustomTransitionPage<void> _contentPage({
   required BuildContext context,
   required GoRouterState state,
   required Widget child,
-  bool fadeOnly = false,
+  bool brief = false,
 }) => CustomTransitionPage<void>(
   key: state.pageKey,
   transitionDuration: KgMotion.resolve(
     context,
-    fadeOnly ? KgMotion.fast : KgMotion.pageEnter,
+    brief ? KgMotion.fast : KgMotion.pageEnter,
   ),
   reverseTransitionDuration: KgMotion.resolve(
     context,
-    fadeOnly ? KgMotion.fast : KgMotion.pageExit,
+    brief ? KgMotion.fast : KgMotion.pageExit,
   ),
   child: child,
   transitionsBuilder: (context, animation, secondary, child) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
     final progress = animation.drive(CurveTween(curve: KgMotion.standard));
-    return FadeTransition(
-      opacity: progress,
+    final distance = brief ? 12.0 : 24.0;
+    // Translate the route without attenuating its live glass backdrop.
+    return ClipRect(
       child: AnimatedBuilder(
         animation: progress,
         child: child,
         builder: (context, child) => Transform.translate(
-          offset: Offset(0, fadeOnly ? 0 : 24 * (1 - progress.value)),
+          offset: Offset(0, distance * (1 - progress.value)),
           child: child,
         ),
       ),

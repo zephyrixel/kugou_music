@@ -332,7 +332,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('底栏切页保留分支并执行方向一致的淡入滑动', (tester) async {
+  testWidgets('底栏切页保留导航分支，只绘制当前分支并滑入', (tester) async {
     Widget branches(int index) => _testApp(
       AnimatedBranchContainer(
         currentIndex: index,
@@ -350,15 +350,20 @@ void main() {
     );
 
     await tester.pumpWidget(branches(0));
-    final inactiveStart = tester.getCenter(find.text('搜索页')).dx;
+    final search = find.text('搜索页', skipOffstage: false);
+    final savedSearch = tester.element(search);
+    final inactiveStart = tester.getCenter(search).dx;
     await tester.pumpWidget(branches(1));
     await tester.pump(const Duration(milliseconds: 100));
     final incomingMidpoint = tester.getCenter(find.text('搜索页')).dx;
 
-    expect(find.text('发现页'), findsOneWidget);
+    expect(find.text('发现页'), findsNothing);
+    expect(find.text('发现页', skipOffstage: false), findsOneWidget);
     expect(find.text('搜索页'), findsOneWidget);
     expect(incomingMidpoint, lessThan(inactiveStart));
     await tester.pumpAndSettle();
+    expect(tester.element(search), same(savedSearch));
+    expect(tester.getCenter(search).dx, lessThan(incomingMidpoint));
     expect(tester.takeException(), isNull);
   });
 

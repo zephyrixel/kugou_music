@@ -14,23 +14,22 @@ class AnimatedBranchContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fadeDuration = KgMotion.resolve(context, KgMotion.navigation);
-    final slideDuration = KgMotion.resolve(context, KgMotion.navigation);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        for (var index = 0; index < children.length; index++)
-          _AnimatedBranch(
-            key: ValueKey(index),
-            active: index == currentIndex,
-            offset: index < currentIndex
-                ? Offset(-16 / MediaQuery.sizeOf(context).width, 0)
-                : Offset(16 / MediaQuery.sizeOf(context).width, 0),
-            fadeDuration: fadeDuration,
-            slideDuration: slideDuration,
-            child: children[index],
-          ),
-      ],
+    final duration = KgMotion.resolve(context, KgMotion.navigation);
+    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (var index = 0; index < children.length; index++)
+            _AnimatedBranch(
+              key: ValueKey(index),
+              active: index == currentIndex,
+              displacement: (index < currentIndex ? -16.0 : 16.0) * direction,
+              duration: duration,
+              child: children[index],
+            ),
+        ],
+      ),
     );
   }
 }
@@ -39,16 +38,14 @@ class _AnimatedBranch extends StatefulWidget {
   const _AnimatedBranch({
     super.key,
     required this.active,
-    required this.offset,
-    required this.fadeDuration,
-    required this.slideDuration,
+    required this.displacement,
+    required this.duration,
     required this.child,
   });
 
   final bool active;
-  final Offset offset;
-  final Duration fadeDuration;
-  final Duration slideDuration;
+  final double displacement;
+  final Duration duration;
   final Widget child;
 
   @override
@@ -81,25 +78,25 @@ class _AnimatedBranchState extends State<_AnimatedBranch> {
     skipTraversal: !widget.active,
     descendantsAreFocusable: widget.active,
     descendantsAreTraversable: widget.active,
-    child: IgnorePointer(
-      ignoring: !widget.active,
-      child: ExcludeSemantics(
-        excluding: !widget.active,
-        child: AnimatedOpacity(
-          opacity: widget.active ? 1 : 0,
-          duration: widget.fadeDuration,
-          curve: KgMotion.standard,
-          child: AnimatedSlide(
-            offset: widget.active ? Offset.zero : widget.offset,
-            duration: widget.slideDuration,
-            curve: KgMotion.standard,
-            child: HeroMode(
-              enabled: widget.active,
-              child: TickerMode(
-                enabled: widget.active,
-                child: RepaintBoundary(child: widget.child),
-              ),
-            ),
+    // Keep the navigator mounted, but do not paint inactive branches. A
+    // fractional-opacity layer around a branch switches premium glass away
+    // from live backdrop sampling.
+    child: Offstage(
+      offstage: !widget.active,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(
+          begin: widget.active ? 0.0 : widget.displacement,
+          end: widget.active ? 0.0 : widget.displacement,
+        ),
+        duration: widget.active ? widget.duration : Duration.zero,
+        curve: KgMotion.standard,
+        builder: (context, dx, child) =>
+            Transform.translate(offset: Offset(dx, 0), child: child),
+        child: HeroMode(
+          enabled: widget.active,
+          child: TickerMode(
+            enabled: widget.active,
+            child: RepaintBoundary(child: widget.child),
           ),
         ),
       ),
