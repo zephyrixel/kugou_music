@@ -18,12 +18,16 @@ jobs:
     if: github.event.deleted != true
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       build_name: ${{ steps.version.outputs.build_name }}
       build_number: ${{ steps.version.outputs.build_number }}
       release_tag: ${{ steps.version.outputs.release_tag }}
       target_commit: ${{ steps.version.outputs.target_commit }}
       prerelease: ${{ steps.version.outputs.prerelease }}
+      reuse_main_checks: ${{ steps.reuse.outputs.allowed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,7 +44,9 @@ jobs:
           target="$(git rev-parse "$GITHUB_REF^{commit}")"
           test "$target" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
           main="$(git rev-parse refs/remotes/origin/main)"
-          if ! git merge-base --is-ancestor "$target" "$main"; then
+          if git merge-base --is-ancestor "$target" "$main"; then
+            printf 'main_ancestor=true\n' >> "$GITHUB_OUTPUT"
+          else
             trial_ref="refs/remotes/origin/release/tag-platform-assets"
             if ! grep -qx 'prerelease=true' <<<"$version" ||
                ! git merge-base --is-ancestor "$main" "$target" ||
@@ -50,14 +56,29 @@ jobs:
             fi
           fi
           printf 'target_commit=%s\n' "$target" >> "$GITHUB_OUTPUT"
+      - name: Look for verified Checks on the exact main commit
+        id: reuse
+        if: steps.version.outputs.main_ancestor == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_COMMIT: ${{ steps.version.outputs.target_commit }}
+        run: |
+          allowed="$(python3 tool/reuse_main_checks.py "$GITHUB_REPOSITORY" "$TARGET_COMMIT")" || allowed=false
+          printf 'allowed=%s\n' "$allowed" >> "$GITHUB_OUTPUT"
 
   checks:
     needs: validation
+    if: needs.validation.outputs.reuse_main_checks != 'true'
     uses: ./.github/workflows/checks.yml
 
   prepare_release:
     name: Prepare unpublished release
     needs: [validation, checks]
+    if: >-
+      ${{ !cancelled() && needs.validation.result == 'success' &&
+          (needs.checks.result == 'success' ||
+           (needs.checks.result == 'skipped' && needs.validation.outputs.reuse_main_checks == 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -85,6 +106,7 @@ jobs:
   android:
     name: Build signed Android ARM64 APK
     needs: [validation, prepare_release]
+    if: ${{ !cancelled() && needs.validation.result == 'success' && needs.prepare_release.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -244,6 +266,7 @@ jobs:
   windows:
     name: Build Windows x64 portable ZIP
     needs: [validation, prepare_release]
+    if: ${{ !cancelled() && needs.validation.result == 'success' && needs.prepare_release.result == 'success' }}
     runs-on: windows-2025
     timeout-minutes: 60
     permissions:
@@ -293,6 +316,9 @@ jobs:
   finalize_release:
     name: Publish the two verified assets
     needs: [validation, prepare_release, android, windows]
+    if: >-
+      ${{ !cancelled() && needs.validation.result == 'success' && needs.prepare_release.result == 'success' &&
+          needs.android.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

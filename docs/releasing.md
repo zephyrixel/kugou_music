@@ -32,6 +32,10 @@ git push origin refs/tags/v1.2.3+12
 Windows MSIX、Linux bundle 和其他 Android ABI 仍可用本地开发文档的方式构建，但不随该
 工作流发布。GitHub 自动生成同 tag 源码压缩包，不是工作流上传的二进制附件。
 
+发布时只复用同仓库 `main` 推送、同一完整提交 SHA、24 小时内的最新成功 Checks。
+该次运行的最新尝试必须包含全部三个成功 job；查询不可用、结果待定、失败或变化时，tag 会跑完整 Checks。
+复用不会跳过签名、两平台构建、产物校验或公开门禁。
+
 工作流在常规检查通过后创建或复用同 tag draft。两个构建 job 直接上传 Release assets，
 不占用 Actions Artifacts。最终 job 校验 tag 指向、draft 身份、附件恰好两份、非空，
 并对照两端计算的 SHA-256。部分上传或任一验证失败时 draft 保持不公开。不要在工作流

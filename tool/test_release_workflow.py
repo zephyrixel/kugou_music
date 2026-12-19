@@ -1,12 +1,18 @@
-"""Offline fixtures for the tag, draft, and Android release gates."""
+"""Offline fixtures for the tag, main Checks reuse, draft, and Android release gates."""
 
+from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
+from io import StringIO
 import json
 import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
+
+import reuse_main_checks
 
 TOOL = Path(__file__).resolve().parent
 TAG = "v1.0.1-rc.1+9"
@@ -165,6 +171,127 @@ class ReleaseGates(unittest.TestCase):
         for broken in ({"signer": "0" * 64}, {"code": "2008"}, {"abi": "x86_64"}):
             with self.subTest(broken=broken):
                 self.assertNotEqual(self.android(**broken).returncode, 0)
+
+
+class VerifiedMainChecks(unittest.TestCase):
+    repo = "fixture/app"
+    now = datetime.fromisoformat("2026-12-19T08:00:00+00:00")
+    checks_url = (
+        "repos/fixture/app/actions/workflows/checks.yml/runs"
+        f"?event=push&branch=main&head_sha={COMMIT}&per_page=100"
+    )
+
+    @staticmethod
+    def run_row(**overrides):
+        return {
+            "id": 42, "run_number": 13, "run_attempt": 1,
+            "event": "push", "path": ".github/workflows/checks.yml",
+            "head_branch": "main", "head_sha": COMMIT,
+            "repository": {"full_name": "fixture/app"},
+            "head_repository": {"full_name": "fixture/app"},
+            "status": "completed", "conclusion": "success",
+            "updated_at": "2026-12-19T07:00:00Z",
+        } | overrides
+
+    @staticmethod
+    def job_rows():
+        return [
+            {"name": name, "run_id": 42, "head_sha": COMMIT,
+             "status": "completed", "conclusion": "success"}
+            for name in ("Flutter and Rust", "Android ARM64", "verify")
+        ]
+
+    def lookup(self, runs, jobs=None, latest=None, attempt=1):
+        expected = [(self.checks_url, {"workflow_runs": runs, "total_count": len(runs)})]
+        if jobs is not None:
+            expected += [
+                (f"repos/{self.repo}/actions/runs/42/attempts/{attempt}/jobs?per_page=100",
+                 {"jobs": jobs, "total_count": len(jobs)}),
+                (self.checks_url, {"workflow_runs": latest if latest is not None else runs,
+                                  "total_count": len(latest if latest is not None else runs)}),
+            ]
+        responses = iter(expected)
+
+        def get(url):
+            requested, response = next(responses)
+            self.assertEqual(url, requested)
+            return response
+
+        return reuse_main_checks.verified_attempt(self.repo, COMMIT, get, now=self.now)
+
+    def test_reuses_required_jobs_of_exact_main_attempt(self):
+        run = self.run_row(run_attempt=2)
+        older = self.run_row(id=40, run_number=12, conclusion="failure")
+        self.assertEqual(self.lookup([older, run], self.job_rows(), attempt=2), (42, 2))
+
+    def test_latest_pending_or_unsuccessful_run_does_not_use_older_green_run(self):
+        older = self.run_row(id=40, run_number=12)
+        for status, conclusion in (
+            ("in_progress", None), ("queued", None), ("completed", "failure"),
+            ("completed", "cancelled"), ("completed", "skipped"),
+        ):
+            with self.subTest(status=status, conclusion=conclusion):
+                current = self.run_row(run_attempt=2, status=status, conclusion=conclusion)
+                with self.assertRaisesRegex(ValueError, "latest main Checks"):
+                    self.lookup([older, current])
+
+    def test_old_or_future_main_result_is_not_reused(self):
+        for updated_at in ("2026-12-18T07:59:59Z", "2026-12-19T08:00:01Z"):
+            with self.subTest(updated_at=updated_at):
+                with self.assertRaisesRegex(ValueError, "not current"):
+                    self.lookup([self.run_row(updated_at=updated_at)])
+
+    def test_rejects_non_main_or_untrusted_workflow_origin(self):
+        for changed in (
+            {"head_sha": "0" * 40}, {"event": "pull_request"}, {"event": "workflow_dispatch"},
+            {"head_branch": "feature"}, {"path": ".github/workflows/desktop.yml"},
+            {"repository": {"full_name": "other/app"}}, {"head_repository": None},
+            {"head_repository": {"full_name": "fork/app"}}, {"run_attempt": "1"},
+        ):
+            with self.subTest(changed=changed):
+                with self.assertRaisesRegex(ValueError, "workflow origin"):
+                    self.lookup([self.run_row(**changed)])
+
+    def test_rejects_missing_duplicate_failed_or_mismatched_jobs(self):
+        one, two, three = self.job_rows()
+        for jobs in (
+            [one, two], [one, two, two], [one, two, three | {"name": "other"}],
+            [one, two, three | {"conclusion": "failure"}],
+            [one, two, three | {"status": "in_progress"}],
+            [one, two, three | {"head_sha": "0" * 40}],
+            [one, two, three | {"run_id": 41}],
+        ):
+            with self.subTest(jobs=jobs):
+                with self.assertRaisesRegex(ValueError, "expected Checks jobs|not all required jobs"):
+                    self.lookup([self.run_row()], jobs)
+
+    def test_rejects_rerun_or_new_push_that_starts_during_read(self):
+        run = self.run_row()
+        for latest in (run | {"run_attempt": 2}, run | {"id": 43, "run_number": 14}):
+            with self.subTest(latest=latest):
+                with self.assertRaisesRegex(ValueError, "changed"):
+                    self.lookup([run], self.job_rows(), [latest])
+
+    def test_rejects_partial_api_page_and_ambiguous_run_order(self):
+        run = self.run_row()
+        with self.assertRaisesRegex(ValueError, "empty or incomplete"):
+            reuse_main_checks.verified_attempt(
+                self.repo, COMMIT, lambda _: {"workflow_runs": [run], "total_count": 2},
+            )
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            self.lookup([run, run | {"id": 43}])
+
+    def test_cli_fails_closed_when_api_is_unavailable_or_malformed(self):
+        for error in (
+            subprocess.CalledProcessError(1, ["gh"]), subprocess.TimeoutExpired(["gh"], 20),
+            json.JSONDecodeError("invalid", "", 0),
+        ):
+            with self.subTest(error=error), patch.object(
+                reuse_main_checks, "verified_attempt", side_effect=error,
+            ), redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+                reuse_main_checks.main(self.repo, COMMIT)
+                self.assertEqual(out.getvalue(), "false\n")
+                self.assertIn("Running fresh Checks:", err.getvalue())
 
 
 if __name__ == "__main__":
