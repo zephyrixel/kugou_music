@@ -52,6 +52,19 @@ class DownloadTransfer {
   static final _range = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$');
   static final _strongTag = RegExp(r'^"[^"\r\n]+"$');
 
+  static final _legacyCdnSource = RegExp(
+    r'^http://fs\.youthandroid2?\.kugou\.com(?=[/?#]|$)',
+  );
+
+  /// Only tracker-supplied URLs on these CDN hosts can be upgraded. Do not
+  /// rewrite redirects or send a modified signed request target.
+  static Uri? parseSource(String source) {
+    if (!_legacyCdnSource.hasMatch(source)) return Uri.tryParse(source);
+    final upgraded = 'https${source.substring(4)}';
+    final uri = Uri.tryParse(upgraded);
+    return uri?.toString() == upgraded ? uri : null;
+  }
+
   Future<CompletedTransfer> receive({
     required Uri uri,
     required File part,

@@ -37,6 +37,65 @@ void main() {
     progress: progress ?? (_) async {},
   );
 
+  test('tracker CDN scheme upgrade preserves the signed request target', () {
+    const target = '/file%2Ftake.mp3?quality=320&key=a%2Bb&key=second&empty=';
+    for (final host in [
+      'fs.youthandroid.kugou.com',
+      'fs.youthandroid2.kugou.com',
+    ]) {
+      final url = 'https://$host$target';
+      expect(
+        DownloadTransfer.parseSource('http://$host$target').toString(),
+        url,
+      );
+      expect(DownloadTransfer.parseSource(url).toString(), url);
+    }
+    expect(
+      DownloadTransfer.parseSource('http://fs.youthandroid.kugou.com/%61.mp3'),
+      isNull,
+      reason: 'Dart would rewrite the raw signed path before sending it',
+    );
+  });
+
+  test('scheme upgrade does not touch other hosts or authorities', () {
+    for (final host in [
+      'fs.youthandroid.kugou.com.example.com',
+      'fs.youthandroid3.kugou.com',
+      'fs.youthandroid.kugou.com@elsewhere.example',
+      'somebody@fs.youthandroid.kugou.com',
+      'fs.youthandroid.kugou.com:80',
+      'fs.youthandroid.kugou.com:443',
+    ]) {
+      expect(
+        DownloadTransfer.parseSource('http://$host/a.mp3')?.scheme,
+        'http',
+      );
+    }
+  });
+
+  test(
+    'an HTTP redirect to a known CDN is not upgraded or requested',
+    () async {
+      server.listen((request) async {
+        request.response
+          ..statusCode = HttpStatus.found
+          ..headers.set('location', 'http://fs.youthandroid.kugou.com/a.mp3');
+        await request.response.close();
+      });
+      await expectLater(
+        receive(endpoint),
+        throwsA(
+          isA<DownloadFailure>().having(
+            (e) => e.problem,
+            'problem',
+            DownloadProblem.invalidResponse,
+          ),
+        ),
+      );
+      expect(await part.exists(), isFalse);
+    },
+  );
+
   test(
     'a full request target delimits ETag reuse, including the query',
     () async {

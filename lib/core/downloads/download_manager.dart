@@ -491,7 +491,7 @@ class DownloadManager {
                   identity: identity,
                 )
               : null;
-          final uri = Uri.tryParse(resolution.url);
+          final uri = DownloadTransfer.parseSource(resolution.url);
           if (uri == null) {
             throw const DownloadFailure(DownloadProblem.invalidResponse);
           }
