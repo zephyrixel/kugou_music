@@ -22,8 +22,15 @@ void main() {
   testWidgets(
     'real player panes keep one stationary control deck on rapid changes',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(844, 390));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(793, 360);
+      tester.view.padding = const FakeViewPadding(
+        left: 31,
+        top: 38,
+        bottom: 21,
+      );
+      tester.view.viewPadding = tester.view.padding;
+      addTearDown(tester.view.reset);
       final harness = await UiAppHarness.create();
       addTearDown(harness.dispose);
       await tester.pumpWidget(harness.app(reduceMotion: false));
@@ -368,44 +375,64 @@ void main() {
     final lyricsButton = control('歌词');
     final qualityButton = control('切换播放音质');
     final queueButton = control('播放队列');
+    final playButton = control('播放');
     await tester.tap(lyricsButton);
     await tester.pumpAndSettle();
     expect(lyrics, findsOneWidget);
 
-    for (final (size, inset, scale, split) in [
-      (const Size(844, 390), FakeViewPadding.zero, 1.0, true),
+    final screenshotInsets = const FakeViewPadding(
+      left: 31,
+      top: 38,
+      bottom: 21,
+    );
+    for (final (size, inset, scale, direction) in [
+      (const Size(793, 360), screenshotInsets, 1.0, TextDirection.ltr),
       (
-        const Size(844, 390),
-        const FakeViewPadding(left: 34, top: 24, bottom: 21),
+        const Size(793, 360),
+        const FakeViewPadding(left: 31, bottom: 21),
         1.0,
-        true,
+        TextDirection.ltr,
       ),
-      (const Size(780, 360), FakeViewPadding.zero, 1.0, true),
-      (const Size(844, 320), FakeViewPadding.zero, 1.0, false),
-      (const Size(844, 390), FakeViewPadding.zero, 2.0, false),
+      (const Size(793, 360), screenshotInsets, 2.0, TextDirection.ltr),
+      (const Size(780, 320), screenshotInsets, 2.0, TextDirection.ltr),
+      (const Size(793, 250), screenshotInsets, 2.0, TextDirection.ltr),
+      (
+        const Size(793, 360),
+        const FakeViewPadding(right: 31, top: 38, bottom: 21),
+        1.0,
+        TextDirection.rtl,
+      ),
+      (const Size(1280, 780), FakeViewPadding.zero, 1.0, TextDirection.ltr),
     ]) {
       tester.view.physicalSize = size;
       tester.view.padding = inset;
       tester.view.viewPadding = inset;
-      await tester.pumpWidget(harness.app(textScale: scale));
+      await tester.pumpWidget(
+        harness.app(
+          textScale: scale,
+          builder: (_, child) =>
+              Directionality(textDirection: direction, child: child),
+        ),
+      );
       await tester.pumpAndSettle();
-      // In a compact view an existing scroll offset can hide the heading;
-      // the clipping viewport, not the offscreen child, starts below the bar.
-      final content = split
-          ? heading
-          : find.ancestor(
-              of: heading,
-              matching: find.byType(SingleChildScrollView),
-            );
+      expect(tester.widget<PlayerTrackHeading>(heading).leading, isNull);
       expect(
-        tester.getTopLeft(content).dy,
+        tester.getTopLeft(heading).dy,
         greaterThanOrEqualTo(tester.getBottomLeft(grabber).dy),
-        reason: 'Content must start below the full close target at $size.',
+        reason: 'Content stays below the close target at $size.',
       );
       expect(grabber.hitTestable(), findsOneWidget);
-      if (!split) {
-        await tester.ensureVisible(queueButton);
-        await tester.pumpAndSettle();
+      expect(
+        playButton.hitTestable(),
+        findsOneWidget,
+        reason: 'Transport stays visible at $size with $scale text.',
+      );
+      final playCenter = tester.getCenter(playButton);
+      final lyricsCenter = tester.getCenter(lyrics);
+      if (direction == TextDirection.rtl) {
+        expect(playCenter.dx, greaterThan(lyricsCenter.dx));
+      } else {
+        expect(playCenter.dx, lessThan(lyricsCenter.dx));
       }
       for (final button in [lyricsButton, qualityButton, queueButton]) {
         final bounds = tester.getRect(button);
@@ -483,8 +510,9 @@ void main() {
       for (final (size, textScale, split) in [
         (const Size(900, 520), 1.0, true),
         (const Size(844, 390), 1.0, true),
-        (const Size(620, 340), 1.0, false),
-        (const Size(900, 520), 2.0, false),
+        (const Size(620, 340), 1.0, true),
+        (const Size(560, 320), 1.0, false),
+        (const Size(900, 520), 2.0, true),
         (const Size(390, 844), 1.0, false),
         (const Size(900, 520), 1.0, true),
       ]) {
@@ -500,7 +528,10 @@ void main() {
         if (split) {
           final coverBounds = tester.getRect(cover);
           expect(coverBounds.right, lessThan(tester.getTopLeft(lyrics).dx));
-          expect(coverBounds.width, greaterThanOrEqualTo(90));
+          expect(
+            coverBounds.width,
+            greaterThanOrEqualTo(size.height >= 390 ? 90 : 56),
+          );
         }
         final play = inside(find.byTooltip('播放'));
         await tester.ensureVisible(play);

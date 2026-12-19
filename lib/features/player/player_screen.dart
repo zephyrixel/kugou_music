@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoTheme, CupertinoThemeData;
@@ -187,13 +189,16 @@ class _PlayerContent extends StatelessWidget {
         builder: (context, constraints) {
           final roomy = constraints.maxHeight >= 680 && !textLarge;
           const bottomPadding = 10.0;
-          final availableHeight =
-              constraints.maxHeight - headerPadding - bottomPadding;
+          final availableHeight = math.max(
+            0.0,
+            constraints.maxHeight - headerPadding - bottomPadding,
+          );
+          // The window's orientation and usable width decide its structure.
+          // Bar visibility, text scale and temporary height changes only
+          // change what fits inside each landscape column.
           final split =
-              !textLarge &&
-              constraints.maxWidth >= 720 &&
-              constraints.maxWidth > constraints.maxHeight &&
-              availableHeight >= 280;
+              MediaQuery.orientationOf(context) == Orientation.landscape &&
+              constraints.maxWidth >= KgBreakpoints.mediumWidth;
           final immersive =
               roomy && constraints.maxHeight >= constraints.maxWidth;
           final leading = !split && !immersive && item != null
@@ -250,49 +255,21 @@ class _PlayerContent extends StatelessWidget {
                 : visual(target),
           );
           if (split) {
-            final controlsWidth = (constraints.maxWidth * 0.43).clamp(
-              280.0,
-              510.0,
-            );
-            final artMin = availableHeight < 432
-                ? availableHeight * 0.31
-                : 162.0;
             return Padding(
-              padding: EdgeInsets.fromLTRB(
+              padding: EdgeInsetsDirectional.fromSTEB(
                 12,
                 headerPadding,
                 18,
                 bottomPadding,
               ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: controlsWidth,
-                    child: Column(
-                      children: [
-                        Expanded(child: visual(PlayerPane.artwork)),
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: availableHeight - artMin,
-                          ),
-                          child: controls,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: KgSpacing.md),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 3, 24, 10),
-                          child: title,
-                        ),
-                        Expanded(child: contents),
-                      ],
-                    ),
-                  ),
-                ],
+              child: _LandscapePlayerColumns(
+                width: constraints.maxWidth,
+                height: availableHeight,
+                roomy: roomy,
+                artwork: visual(PlayerPane.artwork),
+                controls: controls,
+                heading: title,
+                pane: contents,
               ),
             );
           }
@@ -344,6 +321,100 @@ class _PlayerContent extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class _LandscapePlayerColumns extends StatelessWidget {
+  const _LandscapePlayerColumns({
+    required this.width,
+    required this.height,
+    required this.roomy,
+    required this.artwork,
+    required this.controls,
+    required this.heading,
+    required this.pane,
+  });
+
+  final double width;
+  final double height;
+  final bool roomy;
+  final Widget artwork;
+  final Widget controls;
+  final Widget heading;
+  final Widget pane;
+
+  @override
+  Widget build(BuildContext context) {
+    // Progress and time, the transport row, and the pane switches take
+    // precedence over the cover. Optional volume remains scrollable.
+    final timeHeight = MediaQuery.textScalerOf(context).scale(12) * 1.5;
+    final playbackHeight =
+        2 * 48.0 + timeHeight + (roomy ? 68 + 22 + 12 + 24 : 56 + 12 + 3 + 14);
+    final scrolling = height < playbackHeight;
+    final desiredCover = height < 432 ? height * .31 : 162.0;
+    final coverFloor = math.min(
+      desiredCover,
+      math.max(0, height - playbackHeight),
+    );
+    final railHeight = scrolling ? playbackHeight : height;
+    final left = SizedBox(
+      height: railHeight,
+      child: Column(
+        children: [
+          Expanded(child: artwork),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: railHeight - coverFloor),
+            child: controls,
+          ),
+        ],
+      ),
+    );
+
+    final headingPadding = EdgeInsets.fromLTRB(
+      24,
+      math.min(3, height * .1),
+      24,
+      math.min(10, height * .2),
+    );
+    return Row(
+      children: [
+        SizedBox(
+          width: (width * .43).clamp(240.0, 510.0),
+          child: scrolling
+              ? SingleChildScrollView(
+                  primary: false,
+                  reverse: true,
+                  physics: const ClampingScrollPhysics(),
+                  child: left,
+                )
+              : left,
+        ),
+        const SizedBox(width: KgSpacing.md),
+        Expanded(
+          child: Column(
+            children: [
+              Padding(
+                padding: headingPadding,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.max(
+                      0,
+                      height * .6 - headingPadding.vertical,
+                    ),
+                  ),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    physics: const ClampingScrollPhysics(),
+                    child: heading,
+                  ),
+                ),
+              ),
+              Expanded(child: pane),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
