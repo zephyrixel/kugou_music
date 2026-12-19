@@ -30,7 +30,6 @@ class PlayerControlDeck extends StatelessWidget {
     required this.pane,
     required this.onPaneChanged,
     required this.compact,
-    required this.showTrackHeading,
     required this.feedback,
   });
 
@@ -40,7 +39,6 @@ class PlayerControlDeck extends StatelessWidget {
   final PlayerPane pane;
   final ValueChanged<PlayerPane> onPaneChanged;
   final bool compact;
-  final bool showTrackHeading;
   final Widget feedback;
 
   @override
@@ -54,17 +52,11 @@ class PlayerControlDeck extends StatelessWidget {
         Flexible(
           child: SingleChildScrollView(
             primary: false,
+            physics: const _OverflowScrollPhysics(),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (showTrackHeading)
-                  PlayerTrackHeading(
-                    handler: handler,
-                    item: item,
-                    song: song,
-                    compact: compact,
-                  ),
                 RepaintBoundary(
                   child: PlaybackProgressBar(
                     key: ValueKey(item?.id),
@@ -136,6 +128,21 @@ class PlayerControlDeck extends StatelessWidget {
 
   void _toggle(PlayerPane next) =>
       onPaneChanged(pane == next ? PlayerPane.artwork : next);
+}
+
+/// Do not inherit the app's pull-to-refresh elasticity on a viewport with
+/// nothing to scroll. Leave the platform's behavior unchanged when it overflows.
+class _OverflowScrollPhysics extends ScrollPhysics {
+  const _OverflowScrollPhysics({super.parent});
+
+  @override
+  _OverflowScrollPhysics applyTo(ScrollPhysics? ancestor) =>
+      _OverflowScrollPhysics(parent: buildParent(ancestor));
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) =>
+      position.maxScrollExtent > position.minScrollExtent &&
+      super.shouldAcceptUserOffset(position);
 }
 
 class _PaneButton extends StatelessWidget {

@@ -8,6 +8,7 @@ import 'package:kgmusic/app/delegated_transition_page.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/widgets/kg_glass_action.dart';
+import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/features/player/player_artwork_frame.dart';
@@ -16,6 +17,7 @@ import 'package:kgmusic/features/player/player_control_deck.dart';
 import 'package:kgmusic/features/player/player_issue_notice.dart';
 import 'package:kgmusic/features/player/player_media_builder.dart';
 import 'package:kgmusic/features/player/player_pane.dart';
+import 'package:kgmusic/features/player/player_pane_viewport.dart';
 import 'package:kgmusic/features/player/player_visual.dart';
 
 class PlayerScreen extends ConsumerStatefulWidget {
@@ -181,49 +183,51 @@ class _PlayerContent extends StatelessWidget {
       top: false,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final wide =
-              constraints.maxWidth >= 620 &&
-              constraints.maxWidth > constraints.maxHeight;
           final roomy = constraints.maxHeight >= 680 && !textLarge;
-          final immersive = !wide && roomy && pane == PlayerPane.artwork;
           final headerPadding = safe.top + 44;
-          const wideBottomPadding = 10.0;
-          final wideHeight =
-              constraints.maxHeight - headerPadding - wideBottomPadding;
-          final lyricsBesideArtwork =
-              wide &&
-              pane == PlayerPane.lyrics &&
+          const bottomPadding = 10.0;
+          final availableHeight =
+              constraints.maxHeight - headerPadding - bottomPadding;
+          final split =
               !textLarge &&
               constraints.maxWidth >= 720 &&
-              wideHeight >= 280;
-          final compactLyrics = lyricsBesideArtwork && wideHeight < 432;
-          PlayerVisual buildVisual(
-            PlayerPane target, {
-            bool showPanelArtwork = true,
-            double artworkInset = 19,
-          }) => PlayerVisual(
+              constraints.maxWidth > constraints.maxHeight &&
+              availableHeight >= 280;
+          final immersive =
+              roomy && constraints.maxHeight >= constraints.maxWidth;
+          final leading = !split && !immersive && item != null
+              ? SongArtwork(
+                  url: item.artUri?.toString(),
+                  cacheId: 'song:${item.id}',
+                  size: 52,
+                  radius: 9,
+                )
+              : null;
+          final title = PlayerTrackHeading(
+            handler: handler,
+            item: item,
+            song: song,
+            compact: split || !roomy,
+            leading: leading,
+          );
+          PlayerVisual visual(PlayerPane target) => PlayerVisual(
             handler: handler,
             item: item,
             frames: frames,
             requestedArtwork: requestedArtwork,
             song: song,
             pane: target,
-            immersive: immersive,
+            immersive: immersive && target == PlayerPane.artwork,
             lyricsKey: lyricsKey,
-            showPanelArtwork: showPanelArtwork,
-            artworkInset: artworkInset,
-          );
-          final visual = buildVisual(
-            pane,
-            showPanelArtwork: !lyricsBesideArtwork,
+            artworkInset: split && availableHeight < 432 ? 6 : 19,
           );
           final controls = PlayerTransitionControls(
             key: controlsKey,
             child: Padding(
               padding: EdgeInsets.fromLTRB(
-                wide ? 18 : 26,
+                split ? 18 : 26,
                 6,
-                wide ? 18 : 26,
+                split ? 18 : 26,
                 roomy ? 18 : 8,
               ),
               child: PlayerControlDeck(
@@ -233,7 +237,6 @@ class _PlayerContent extends StatelessWidget {
                 pane: pane,
                 onPaneChanged: onPaneChanged,
                 compact: !roomy,
-                showTrackHeading: pane == PlayerPane.artwork,
                 feedback: issue == null
                     ? _PlayerMessageBanner(handler: handler)
                     : Padding(
@@ -246,75 +249,101 @@ class _PlayerContent extends StatelessWidget {
               ),
             ),
           );
-          if (wide && (pane != PlayerPane.lyrics || lyricsBesideArtwork)) {
+          final contents = PlayerPaneViewport(
+            pane: pane,
+            // The art occupies its own slot in a wide window.
+            builder: (context, target) => split && target == PlayerPane.artwork
+                ? const SizedBox.shrink()
+                : visual(target),
+          );
+          if (split) {
             final controlsWidth = (constraints.maxWidth * 0.43).clamp(
               280.0,
               510.0,
             );
+            final artMin = availableHeight < 432
+                ? availableHeight * 0.31
+                : 162.0;
             return Padding(
               padding: EdgeInsets.fromLTRB(
                 12,
                 headerPadding,
                 18,
-                wideBottomPadding,
+                bottomPadding,
               ),
               child: Row(
-                children: lyricsBesideArtwork
-                    ? [
-                        SizedBox(
-                          width: controlsWidth,
-                          child: Column(
-                            children: [
-                              Expanded(
-                                child: buildVisual(
-                                  PlayerPane.artwork,
-                                  artworkInset: compactLyrics ? 6 : 19,
-                                ),
-                              ),
-                              // Only the transport scrolls when this column is
-                              // short; the pane actions keep their full height.
-                              ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxHeight:
-                                      wideHeight -
-                                      (compactLyrics ? wideHeight * 0.31 : 162),
-                                ),
-                                child: controls,
-                              ),
-                            ],
+                children: [
+                  SizedBox(
+                    width: controlsWidth,
+                    child: Column(
+                      children: [
+                        Expanded(child: visual(PlayerPane.artwork)),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: availableHeight - artMin,
                           ),
-                        ),
-                        const SizedBox(width: KgSpacing.md),
-                        Expanded(child: visual),
-                      ]
-                    : [
-                        Expanded(child: visual),
-                        SizedBox(
-                          width: controlsWidth,
-                          child: Center(child: controls),
+                          child: controls,
                         ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(width: KgSpacing.md),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 3, 24, 10),
+                          child: title,
+                        ),
+                        Expanded(child: contents),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             );
           }
-          if (!roomy || wide) {
+          if (!immersive) {
             return SingleChildScrollView(
               padding: EdgeInsets.only(top: headerPadding),
               child: Column(
                 children: [
-                  SizedBox(
-                    height: pane == PlayerPane.artwork ? 230 : 368,
-                    child: visual,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(26, 3, 26, 10),
+                    child: title,
                   ),
+                  SizedBox(height: 260, child: contents),
                   controls,
                 ],
               ),
             );
           }
+          // Both modes lay out against the same viewport. Only the single
+          // heading moves: changing its anchor cannot move the outgoing pane.
+          const titleHeight = 74.0;
           return Column(
             children: [
-              if (!immersive) SizedBox(height: headerPadding),
-              Expanded(child: visual),
+              Expanded(
+                child: PlayerPaneViewport(
+                  pane: pane,
+                  builder: (context, target) => target == PlayerPane.artwork
+                      ? visual(target)
+                      : Padding(
+                          padding: EdgeInsets.only(
+                            top: headerPadding + titleHeight,
+                          ),
+                          child: visual(target),
+                        ),
+                  overlay: (context, artworkVisibility) => Padding(
+                    key: const ValueKey('player-persistent-heading'),
+                    padding: EdgeInsets.fromLTRB(26, headerPadding, 26, 0),
+                    child: Align(
+                      alignment: Alignment(0, 2 * artworkVisibility - 1),
+                      child: title,
+                    ),
+                  ),
+                ),
+              ),
               controls,
             ],
           );

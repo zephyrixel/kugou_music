@@ -1,9 +1,17 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kgmusic/app/app.dart';
+import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/core/widgets/app_error_bus.dart';
+import 'package:kgmusic/features/player/player_control_deck.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/features/player/lyrics/lyrics_panel.dart';
 import 'package:kgmusic/features/player/player_queue_sheet.dart';
+import 'package:kgmusic/features/player/player_pane.dart';
+import 'package:kgmusic/features/player/player_pane_viewport.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -11,6 +19,204 @@ import 'support/player_ui_harness.dart';
 import 'support/ui_app_harness.dart';
 
 void main() {
+  testWidgets(
+    'real player panes keep one stationary control deck on rapid changes',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(844, 390));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await UiAppHarness.create();
+      addTearDown(harness.dispose);
+      await tester.pumpWidget(harness.app(reduceMotion: false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('mini-player-open')));
+      await tester.pumpAndSettle();
+
+      final player = find.byType(PlayerScreen);
+      Finder inside(Finder finder) =>
+          find.descendant(of: player, matching: finder);
+      Finder action(String name) => inside(find.byTooltip(name));
+      final play = action('播放');
+      final previous = action('上一首');
+      final title = inside(find.byType(PlayerTrackHeading));
+      final start = [tester.getRect(play), tester.getRect(previous)];
+      final originalPlayer = tester.state(player);
+      final originalTitle = tester.element(title);
+      for (final name in ['歌词', '播放队列', '歌词', '歌词']) {
+        await tester.tap(action(name));
+        await tester.pump();
+        for (final delay in [0, 16, 24]) {
+          await tester.pump(Duration(milliseconds: delay));
+          expect(tester.state(player), same(originalPlayer));
+          expect(tester.element(title), same(originalTitle));
+          expect([tester.getRect(play), tester.getRect(previous)], start);
+        }
+      }
+      await tester.pumpAndSettle();
+      expect(inside(find.byType(LyricsPanel)), findsNothing);
+      expect(inside(find.byType(PlayerQueuePanel)), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'portrait keeps fading art in its original bounds and one title',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await UiAppHarness.create();
+      addTearDown(harness.dispose);
+      await tester.pumpWidget(harness.app(reduceMotion: false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('mini-player-open')));
+      await tester.pumpAndSettle();
+      final player = find.byType(PlayerScreen);
+      final art = find.descendant(of: player, matching: find.byType(Hero));
+      final title = find.descendant(
+        of: player,
+        matching: find.byType(PlayerTrackHeading),
+      );
+      final artBounds = tester.getRect(art);
+      final titleElement = tester.element(title);
+      final titleStart = tester.getTopLeft(title).dy;
+      await tester.tap(find.byTooltip('播放队列'));
+      await tester.pump();
+      expect(tester.getRect(art), artBounds);
+      expect(tester.getTopLeft(title).dy, titleStart);
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(tester.getRect(art), artBounds);
+      expect(tester.element(title), same(titleElement));
+      expect(tester.getTopLeft(title).dy, lessThan(titleStart));
+      await tester.pumpAndSettle();
+      expect(art, findsNothing);
+      expect(tester.element(title), same(titleElement));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a visible outgoing pane cannot receive focus or presses', (
+    tester,
+  ) async {
+    final pane = ValueNotifier(PlayerPane.artwork);
+    final artFocus = FocusNode();
+    final lyricFocus = FocusNode();
+    addTearDown(pane.dispose);
+    addTearDown(artFocus.dispose);
+    addTearDown(lyricFocus.dispose);
+    final events = <PlayerPane>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 220,
+            height: 150,
+            child: ValueListenableBuilder(
+              valueListenable: pane,
+              builder: (context, active, _) => PlayerPaneViewport(
+                pane: active,
+                builder: (context, candidate) => Align(
+                  alignment: candidate == PlayerPane.artwork
+                      ? Alignment.topLeft
+                      : Alignment.topRight,
+                  child: TextButton(
+                    focusNode: candidate == PlayerPane.artwork
+                        ? artFocus
+                        : lyricFocus,
+                    onPressed: () => events.add(candidate),
+                    child: Text(candidate.name),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    artFocus.requestFocus();
+    await tester.pump();
+    expect(artFocus.hasFocus, isTrue);
+    pane.value = PlayerPane.lyrics;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(find.text('artwork'), findsOneWidget);
+    expect(artFocus.hasFocus, isFalse);
+    await tester.tapAt(tester.getCenter(find.text('artwork')));
+    expect(events, isEmpty);
+
+    lyricFocus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(events, [PlayerPane.lyrics]);
+
+    pane.value = PlayerPane.artwork;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(lyricFocus.hasFocus, isFalse);
+    await tester.tapAt(tester.getCenter(find.text('lyrics')));
+    expect(events, [PlayerPane.lyrics]);
+    await tester.tap(find.text('artwork').hitTestable());
+    expect(events, [PlayerPane.lyrics, PlayerPane.artwork]);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('real Android controls take a vertical drag only with overflow', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 792);
+    addTearDown(tester.view.reset);
+    final harness = await UiAppHarness.create();
+    addTearDown(harness.dispose);
+    final errors = AppErrorBus();
+    addTearDown(errors.dispose);
+    await tester.pumpWidget(
+      harness.app(
+        rootWidget: ProviderScope(
+          overrides: [appErrorBusProvider.overrideWithValue(errors)],
+          child: const KgMusicApp(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mini-player-open')));
+    await tester.pumpAndSettle();
+
+    final deck = find.byType(PlayerControlDeck);
+    final scroll = find.descendant(of: deck, matching: find.byType(Scrollable));
+    final position = tester.state<ScrollableState>(scroll).position;
+    expect(position.maxScrollExtent, 0);
+    final bounds = tester.getRect(scroll);
+    for (final sign in [1, -1]) {
+      final gesture = await tester.startGesture(
+        Offset(bounds.left + 5, bounds.center.dy),
+      );
+      for (var i = 0; i < 10; i++) {
+        await gesture.moveBy(Offset(0, sign * 6.0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(position.pixels, 0);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    tester.view.physicalSize = const Size(320, 340);
+    await tester.pumpAndSettle();
+    final outer = find
+        .ancestor(of: deck, matching: find.byType(Scrollable))
+        .first;
+    expect(
+      tester.state<ScrollableState>(outer).position.maxScrollExtent,
+      greaterThan(0),
+    );
+    await tester.ensureVisible(find.byTooltip('播放队列'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('播放队列').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('cover, lyrics and queue share a single live player route', (
     tester,
   ) async {
