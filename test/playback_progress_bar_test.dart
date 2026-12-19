@@ -71,6 +71,13 @@ void main() {
       ),
     );
     final center = tester.getCenter(find.byType(glass.GlassSlider));
+    final cancelled = await tester.startGesture(center);
+    await cancelled.moveBy(const Offset(-50, 0));
+    await tester.pump();
+    await cancelled.cancel();
+    await tester.pumpAndSettle();
+    expect(seeks, isEmpty);
+
     final finger = await tester.startGesture(center);
     await finger.moveBy(const Offset(40, 0));
     await tester.pump();

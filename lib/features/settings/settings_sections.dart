@@ -6,6 +6,7 @@ import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/preferences/app_settings.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_settings_group.dart';
+import 'package:kgmusic/core/widgets/kg_slider_commit.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
@@ -105,21 +106,24 @@ class StorageSettingsPanel extends StatelessWidget {
             backgroundColor: Colors.white.withValues(alpha: 0.07),
           ),
           const SizedBox(height: 12),
-          glass.GlassSlider(
-            label: '歌曲缓存上限',
-            value: limitBytes / AudioCacheLimits.mebibyte,
-            min: AudioCacheLimits.minBytes / AudioCacheLimits.mebibyte,
-            max: AudioCacheLimits.maxBytes / AudioCacheLimits.mebibyte,
-            divisions:
-                (AudioCacheLimits.maxBytes - AudioCacheLimits.minBytes) ~/
-                AudioCacheLimits.stepBytes,
-            activeColor: KgColors.of(context).accent,
-            inactiveColor: KgColors.of(context).borderHighlight,
-            trackHeight: 5,
-            semanticFormatterCallback: (value) =>
-                formatByteSize((value * AudioCacheLimits.mebibyte).round()),
-            onChanged: busy ? null : _previewLimit,
+          kgGuardSliderCommit(
             onChangeEnd: busy ? null : onChangeEnd,
+            builder: (commit) => glass.GlassSlider(
+              label: '歌曲缓存上限',
+              value: limitBytes / AudioCacheLimits.mebibyte,
+              min: AudioCacheLimits.minBytes / AudioCacheLimits.mebibyte,
+              max: AudioCacheLimits.maxBytes / AudioCacheLimits.mebibyte,
+              divisions:
+                  (AudioCacheLimits.maxBytes - AudioCacheLimits.minBytes) ~/
+                  AudioCacheLimits.stepBytes,
+              activeColor: KgColors.of(context).accent,
+              inactiveColor: KgColors.of(context).borderHighlight,
+              trackHeight: 5,
+              semanticFormatterCallback: (value) =>
+                  formatByteSize((value * AudioCacheLimits.mebibyte).round()),
+              onChanged: busy ? null : _previewLimit,
+              onChangeEnd: commit,
+            ),
           ),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),

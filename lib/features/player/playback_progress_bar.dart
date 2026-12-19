@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/models/song.dart';
+import 'package:kgmusic/core/widgets/kg_slider_commit.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
 class PlaybackProgressBar extends StatefulWidget {
@@ -114,9 +115,10 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
                           ),
                         ),
                         Center(
-                          child: Listener(
-                            onPointerCancel: (_) => _finishDrag(),
-                            child: glass.GlassSlider(
+                          child: kgGuardSliderCommit(
+                            onChangeEnd: max <= 1 ? null : _seek,
+                            onCancel: _finishDrag,
+                            builder: (commit) => glass.GlassSlider(
                               label: '播放进度',
                               thumbRadius: _thumbRadius,
                               trackHeight: trackHeight,
@@ -143,7 +145,7 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
                                       _dragging = true;
                                       _dragValue = value;
                                     }),
-                              onChangeEnd: max <= 1 ? null : _seek,
+                              onChangeEnd: commit,
                             ),
                           ),
                         ),
