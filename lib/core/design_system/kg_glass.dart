@@ -8,15 +8,15 @@ import 'package:kgmusic/core/design_system/kg_theme.dart';
 /// Choose a recipe by UI role, not by lightness of the screen behind it.
 enum KgGlassRole {
   surface(0, 16, 0, 0.84, 0.84, 0),
-  dock(0.40, 12, 2.0, 0.63, 0.69, 0.28),
-  miniPlayer(0.40, 12, 2.0, 0.75, 0.77, 0.28),
-  toolbar(0.27, 15, 2.7, 0.74, 0.77, 0.20),
-  menu(0.34, 17, 3.4, 0.82, 0.85, 0.16);
+  dock(0.40, 12, 1.1, 0.63, 0.69, 0.28),
+  miniPlayer(0.40, 12, 1.1, 0.75, 0.77, 0.28),
+  toolbar(0.27, 15, 1.5, 0.74, 0.77, 0.20),
+  menu(0.34, 17, 1.85, 0.82, 0.85, 0.16);
 
   const KgGlassRole(
     this.bend,
     this.blur,
-    this.frost,
+    this.frostSigma,
     this.lightTint,
     this.darkTint,
     this.rim,
@@ -24,7 +24,7 @@ enum KgGlassRole {
 
   final double bend;
   final double blur;
-  final double frost;
+  final double frostSigma;
   final double lightTint;
   final double darkTint;
   final double rim;
@@ -77,6 +77,14 @@ class _KgGlassState extends State<KgGlass> {
   static final _blurs = {
     for (final role in KgGlassRole.values)
       role: ui.ImageFilter.blur(sigmaX: role.blur, sigmaY: role.blur),
+  };
+  static final _frosts = {
+    for (final role in KgGlassRole.values)
+      if (role.frostSigma > 0)
+        role: ui.ImageFilter.blur(
+          sigmaX: role.frostSigma,
+          sigmaY: role.frostSigma,
+        ),
   };
   ui.FragmentShader? _shader;
   bool _requestedShader = false;
@@ -208,7 +216,7 @@ class _KgGlassState extends State<KgGlass> {
         fallback: blur,
         radius: widget.radius,
         bend: role.bend,
-        frost: role.frost,
+        frost: _frosts[role],
         rim: role.rim,
         strength: strength,
         child: surface,

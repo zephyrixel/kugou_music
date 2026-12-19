@@ -12,7 +12,7 @@ class KgGlassBackdrop extends SingleChildRenderObjectWidget {
     this.fallback,
     required this.radius,
     required this.bend,
-    required this.frost,
+    this.frost,
     required this.rim,
     required this.strength,
     required super.child,
@@ -22,7 +22,7 @@ class KgGlassBackdrop extends SingleChildRenderObjectWidget {
   final ui.ImageFilter? fallback;
   final double radius;
   final double bend;
-  final double frost;
+  final ui.ImageFilter? frost;
   final double rim;
   final double strength;
 
@@ -56,7 +56,7 @@ typedef _GlassUniforms = ({
   ui.FlutterView view,
   double radius,
   double bend,
-  double frost,
+  ui.ImageFilter? frost,
   double rim,
   double strength,
 });
@@ -134,9 +134,16 @@ class _RenderGlassBackdrop extends RenderProxyBox {
       ..setFloat(15, matrix[5] * ratio)
       ..setFloat(16, u.radius)
       ..setFloat(17, u.bend)
-      ..setFloat(18, u.frost * ratio)
-      ..setFloat(19, u.rim)
-      ..setFloat(20, u.strength);
-    return ui.ImageFilter.shader(out);
+      ..setFloat(18, u.rim)
+      ..setFloat(19, u.strength);
+    final lens = ui.ImageFilter.shader(out);
+    final frost = u.frost;
+    // Refract the original viewport first. A pre-blurred input has different
+    // bounds and would switch off the local geometry projection. Applying the
+    // engine's Gaussian afterward gives one smooth stroke instead of offset
+    // copies, without growing a sample loop in the optical shader.
+    return frost == null
+        ? lens
+        : ui.ImageFilter.compose(outer: frost, inner: lens);
   }
 }

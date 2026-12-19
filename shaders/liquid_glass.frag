@@ -8,7 +8,6 @@ uniform vec2 uShapeOffset;
 uniform vec4 uShapeToView;
 uniform float uCornerRadius;
 uniform float uBend;
-uniform float uFrostPx;
 uniform float uRim;
 uniform float uStrength;
 uniform sampler2D uBackdrop;
@@ -52,15 +51,7 @@ void main() {
     vec2 bend = n * (width * min(uBend, 0.5) * edge);
     q -= vec2(dot(uShapeToView.xy, bend), dot(uShapeToView.zw, bend));
   }
-  float spread = uFrostPx * (1.0 - 0.66 * edge);
-  vec2 dx = vec2(spread, 0.0);
-  vec2 dy = vec2(0.0, spread);
   vec4 glass = readBackdrop(q);
-  if (spread > 0.01) {
-    glass = glass * 0.28 +
-        (readBackdrop(q + dx) + readBackdrop(q - dx) +
-         readBackdrop(q + dy) + readBackdrop(q - dy)) * 0.18;
-  }
   float border = smoothstep(0.64, 0.96, edge);
   float light = dot(n, normalize(vec2(-0.70, -0.65)));
   vec3 lifted = glass.rgb + (vec3(glass.a) - glass.rgb)

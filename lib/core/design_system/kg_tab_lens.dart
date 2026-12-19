@@ -115,7 +115,6 @@ class _KgTabLensState extends State<KgTabLens> {
         shader: backdrop,
         bend: lift * 0.46,
         radius: 999,
-        frost: 0,
         rim: lift * 0.34,
         strength: lift * widget.visibility,
         child: CustomPaint(

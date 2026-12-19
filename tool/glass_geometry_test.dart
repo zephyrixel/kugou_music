@@ -154,7 +154,6 @@ Widget _sampleTile(ui.FragmentShader shader) => Stack(
         shader: shader,
         radius: 21,
         bend: 0.49,
-        frost: 0,
         rim: 0,
         strength: 1,
         child: const SizedBox.expand(),
