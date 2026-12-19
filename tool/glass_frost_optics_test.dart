@@ -48,10 +48,13 @@ void main() {
                             shader: shader,
                             radius: 999,
                             bend: role.bend,
-                            frost: ui.ImageFilter.blur(
-                              sigmaX: role.frostSigma,
-                              sigmaY: role.frostSigma,
-                            ),
+                            frost: role.frostSigma > 0
+                                ? ui.ImageFilter.blur(
+                                    sigmaX: role.frostSigma,
+                                    sigmaY: role.frostSigma,
+                                  )
+                                : null,
+                            bodyFrostRadius: role.bodyFrostRadius,
                             rim: role.rim,
                             strength: 1,
                             child: const SizedBox.expand(),
@@ -90,18 +93,15 @@ void main() {
                 inInclusiveRange(187, 188),
                 reason: reason,
               );
-              // A sharp one-sample result also has one peak; require a genuine
-              // softened stroke, then reject a detached replica on either side.
-              expect(
-                stroke[center - dpr.ceil()],
-                greaterThan(15),
-                reason: reason,
-              );
-              expect(
-                stroke[center + dpr.ceil()],
-                greaterThan(15),
-                reason: reason,
-              );
+              // Check outside the original line, not at a variable offset
+              // from the first pixel of a multi-pixel peak.
+              final rawLeft = (187 * dpr).round() - start;
+              final rawEnd = (188 * dpr).round() - start;
+              expect(stroke[rawLeft - 1], greaterThan(15), reason: reason);
+              expect(stroke[rawEnd], greaterThan(15), reason: reason);
+              if (role.bodyFrostRadius > 0) {
+                expect(peak, inInclusiveRange(115, 175), reason: reason);
+              }
               for (final side in [-1, 1]) {
                 for (
                   var at = center + side;
@@ -124,6 +124,28 @@ void main() {
               );
               final edgePeak = edge.reduce(math.max);
               expect(edgePeak, greaterThan(35), reason: '$reason edge=$edge');
+              if (role.bodyFrostRadius > 0) {
+                expect(
+                  edgePeak,
+                  greaterThan(125),
+                  reason: '$reason edge=$edge',
+                );
+                if (dark) {
+                  // Measure a neutral dark section separate from the line:
+                  // directional lighting is assembled after reconstruction.
+                  final x = (169 * dpr).round();
+                  final y = (130 * dpr).round();
+                  final rim = List.generate(
+                    (6 * dpr).round(),
+                    (i) => contrast(x, y + i),
+                  );
+                  expect(rim.reduce(math.max), inInclusiveRange(43, 46));
+                  expect(
+                    rim.where((sample) => sample >= 4).length,
+                    (3 * dpr).round(),
+                  );
+                }
+              }
               // The untranslated line is at y=133. A Gaussian performed
               // before the shader can lose this geometric shift entirely.
               expect(

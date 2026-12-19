@@ -8,8 +8,8 @@ import 'package:kgmusic/core/design_system/kg_theme.dart';
 /// Choose a recipe by UI role, not by lightness of the screen behind it.
 enum KgGlassRole {
   surface(0, 16, 0, 0.84, 0.84, 0),
-  dock(0.40, 12, 1.1, 0.63, 0.69, 0.28),
-  miniPlayer(0.40, 12, 1.1, 0.75, 0.77, 0.28),
+  dock(0.40, 12, 0, 0.63, 0.69, 0.28, bodyFrostRadius: 0.76),
+  miniPlayer(0.40, 12, 0, 0.75, 0.77, 0.28, bodyFrostRadius: 0.86),
   toolbar(0.27, 15, 1.5, 0.74, 0.77, 0.20),
   menu(0.34, 17, 1.85, 0.82, 0.85, 0.16);
 
@@ -19,8 +19,9 @@ enum KgGlassRole {
     this.frostSigma,
     this.lightTint,
     this.darkTint,
-    this.rim,
-  );
+    this.rim, {
+    this.bodyFrostRadius = 0,
+  });
 
   final double bend;
   final double blur;
@@ -28,6 +29,10 @@ enum KgGlassRole {
   final double lightTint;
   final double darkTint;
   final double rim;
+
+  /// Clear chrome reconstructs nearby texels in the shader using this dp radius.
+  /// A nonzero radius replaces rather than stacks with [frostSigma].
+  final double bodyFrostRadius;
 }
 
 /// Independently clipped material for floating chrome, never a scrolling cell.
@@ -217,6 +222,7 @@ class _KgGlassState extends State<KgGlass> {
         radius: widget.radius,
         bend: role.bend,
         frost: _frosts[role],
+        bodyFrostRadius: role.bodyFrostRadius,
         rim: role.rim,
         strength: strength,
         child: surface,

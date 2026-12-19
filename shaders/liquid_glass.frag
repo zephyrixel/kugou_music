@@ -10,6 +10,7 @@ uniform float uCornerRadius;
 uniform float uBend;
 uniform float uRim;
 uniform float uStrength;
+uniform float uBodyFrostRadius;
 uniform sampler2D uBackdrop;
 
 out vec4 fragColor;
@@ -20,6 +21,30 @@ vec4 readBackdrop(vec2 p) {
   uv.y = 1.0 - uv.y;
 #endif
   return texture(uBackdrop, uv);
+}
+
+// Integrate overlapping source texels instead of sampling separate points.
+// This stays continuous even with Impeller's nearest ImageFilter sampler.
+// At half a texel it is ordinary bilinear reconstruction. The cap gives at
+// most five texels per axis, with only 2×2 at the clear boundary.
+vec4 sampleGlass(vec2 q, float radius) {
+  vec2 lo = q - radius;
+  vec2 hi = q + radius;
+  vec2 start = floor(lo);
+  vec2 end = ceil(hi);
+  vec4 sum = vec4(0.0);
+  for (int j = 0; j < 5; ++j) {
+    float y = start.y + float(j);
+    if (y >= end.y) break;
+    float wy = min(y + 1.0, hi.y) - max(y, lo.y);
+    for (int i = 0; i < 5; ++i) {
+      float x = start.x + float(i);
+      if (x >= end.x) break;
+      float wx = min(x + 1.0, hi.x) - max(x, lo.x);
+      sum += readBackdrop(vec2(x + 0.5, y + 0.5)) * (wx * wy);
+    }
+  }
+  return sum / (4.0 * radius * radius);
 }
 
 void main() {
@@ -51,7 +76,16 @@ void main() {
     vec2 bend = n * (width * min(uBend, 0.5) * edge);
     q -= vec2(dot(uShapeToView.xy, bend), dot(uShapeToView.zw, bend));
   }
-  vec4 glass = readBackdrop(q);
+  // Reconstruct the background once and keep the rim clearer than the
+  // body. Lighting afterward keeps the rim from being blurred with the image.
+  vec4 glass;
+  if (uBodyFrostRadius > 0.0) {
+    float viewScale = length(uShapeToView.xz);
+    float bodyRadius = clamp(uBodyFrostRadius * viewScale, 0.5, 1.97);
+    glass = sampleGlass(q, mix(bodyRadius, 0.5, edge));
+  } else {
+    glass = readBackdrop(q);
+  }
   float border = smoothstep(0.64, 0.96, edge);
   float light = dot(n, normalize(vec2(-0.70, -0.65)));
   vec3 lifted = glass.rgb + (vec3(glass.a) - glass.rgb)

@@ -13,6 +13,7 @@ class KgGlassBackdrop extends SingleChildRenderObjectWidget {
     required this.radius,
     required this.bend,
     this.frost,
+    this.bodyFrostRadius = 0,
     required this.rim,
     required this.strength,
     required super.child,
@@ -23,6 +24,7 @@ class KgGlassBackdrop extends SingleChildRenderObjectWidget {
   final double radius;
   final double bend;
   final ui.ImageFilter? frost;
+  final double bodyFrostRadius;
   final double rim;
   final double strength;
 
@@ -35,6 +37,7 @@ class KgGlassBackdrop extends SingleChildRenderObjectWidget {
       radius: radius,
       bend: bend,
       frost: frost,
+      bodyFrostRadius: bodyFrostRadius,
       rim: rim,
       strength: strength,
     );
@@ -57,6 +60,7 @@ typedef _GlassUniforms = ({
   double radius,
   double bend,
   ui.ImageFilter? frost,
+  double bodyFrostRadius,
   double rim,
   double strength,
 });
@@ -135,13 +139,15 @@ class _RenderGlassBackdrop extends RenderProxyBox {
       ..setFloat(16, u.radius)
       ..setFloat(17, u.bend)
       ..setFloat(18, u.rim)
-      ..setFloat(19, u.strength);
+      ..setFloat(19, u.strength)
+      ..setFloat(20, u.bodyFrostRadius);
     final lens = ui.ImageFilter.shader(out);
     final frost = u.frost;
     // Refract the original viewport first. A pre-blurred input has different
     // bounds and would switch off the local geometry projection. Applying the
     // engine's Gaussian afterward gives one smooth stroke instead of offset
-    // copies, without growing a sample loop in the optical shader.
+    // copies. The dock uses a locally reconstructed body instead, so the
+    // filter leaves its shader-generated highlight sharp.
     return frost == null
         ? lens
         : ui.ImageFilter.compose(outer: frost, inner: lens);
