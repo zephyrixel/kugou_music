@@ -11,8 +11,10 @@ import 'package:kgmusic/app/player_navigation.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/features/player/player_command.dart';
+import 'package:kgmusic/features/player/player_ambience_cache.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/player/player_artwork_frame.dart';
 import 'package:kgmusic/features/player/player_metadata_swap.dart';
@@ -31,6 +33,7 @@ class MiniPlayer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final handler = ref.watch(audioHandlerProvider);
+    final ambience = ref.watch(playerAmbienceCacheProvider);
     return PlayerMediaBuilder(
       handler: handler,
       builder: (context, item, preparing, _) {
@@ -66,7 +69,11 @@ class MiniPlayer extends ConsumerWidget {
                               style: Theme.of(context).textTheme.titleSmall,
                             ),
                           )
-                        : _MiniTrackInfo(item: item, dockAnchor: dockAnchor),
+                        : _MiniTrackInfo(
+                            item: item,
+                            dockAnchor: dockAnchor,
+                            ambience: ambience,
+                          ),
                   ),
                 ),
               ),
@@ -155,9 +162,14 @@ class MiniPlayer extends ConsumerWidget {
 }
 
 class _MiniTrackInfo extends StatefulWidget {
-  const _MiniTrackInfo({required this.item, required this.dockAnchor});
+  const _MiniTrackInfo({
+    required this.item,
+    required this.dockAnchor,
+    required this.ambience,
+  });
   final MediaItem item;
   final PlayerDockAnchor? dockAnchor;
+  final PlayerAmbienceCache ambience;
 
   @override
   State<_MiniTrackInfo> createState() => _MiniTrackInfoState();
@@ -165,7 +177,9 @@ class _MiniTrackInfo extends StatefulWidget {
 
 class _MiniTrackInfoState extends State<_MiniTrackInfo> {
   MediaItem get item => widget.item;
-  ImageProvider<Object>? _warmSource;
+  PlayerAmbienceKey? _wanted;
+  Object? _warmJob;
+  bool? _routeCurrent;
 
   @override
   void didChangeDependencies() {
@@ -180,38 +194,83 @@ class _MiniTrackInfoState extends State<_MiniTrackInfo> {
   }
 
   void _warmArtwork() {
-    // Wait for the audio handler's disk prefetch. Do not fetch a second remote
-    // variant just because the dock became visible or the user skipped a song.
+    // Wait for the audio handler's disk prefetch. Do not request a second
+    // remote variant merely because the dock became visible.
     final source = item.artUri?.scheme == 'file'
         ? playerArtworkSource(context, item)
         : null;
-    if (source == null) {
-      _warmSource = null;
-      return;
-    }
-    if (_warmSource == source || ModalRoute.isCurrentOf(context) == false) {
-      return;
+    final desired = source == null
+        ? null
+        : (
+            source: source,
+            size: MediaQuery.sizeOf(context),
+            pixelRatio: MediaQuery.devicePixelRatioOf(context),
+            base: KgColors.dark.elevatedHigh,
+          );
+    final cache = widget.ambience;
+    if (_wanted != desired) {
+      _wanted = desired;
+      _warmJob = null;
+      cache.retain(desired);
     }
     final route = ModalRoute.of(context);
-    _warmSource = source;
+    final current = route?.isCurrent != false;
+    if (_routeCurrent != current) {
+      _routeCurrent = current;
+      _warmJob = null;
+    }
+    if (desired == null ||
+        _warmJob != null ||
+        cache.contains(desired) ||
+        !current) {
+      return;
+    }
+    final job = Object();
+    _warmJob = job;
     final scheduler = SchedulerBinding.instance;
-    void afterFrame(Duration _) {
-      if (!mounted || !identical(_warmSource, source)) return;
+    final router = GoRouter.maybeOf(context);
+    bool canStart() =>
+        mounted &&
+        identical(_warmJob, job) &&
+        route?.isCurrent != false &&
+        router?.routeInformationProvider.value.uri.path != '/player' &&
+        (scheduler.lifecycleState == null ||
+            scheduler.lifecycleState == AppLifecycleState.resumed) &&
+        scheduler.transientCallbackCount == 0;
+    void whenIdle(VoidCallback action) {
+      if (!mounted || !identical(_warmJob, job)) return;
       if (route?.isCurrent == false) {
-        _warmSource = null;
+        _warmJob = null;
         return;
       }
-      // Yield while a route or another screen animation is scheduling frames.
-      if (scheduler.transientCallbackCount > 0) {
-        scheduler.addPostFrameCallback(afterFrame);
+      if (!canStart()) {
+        scheduler.addPostFrameCallback((_) => whenIdle(action));
         return;
       }
-      // Use the same cache key and dimensions as the full player. Flutter
-      // coalesces this with an open in progress; the dock owns no extra cache.
-      unawaited(precacheImage(source, context, onError: (_, _) {}));
+      action();
     }
 
+    void afterFrame(Duration _) => whenIdle(() {
+      final configuration = createLocalImageConfiguration(context);
+      // Resolve the exact full-player cover. The ambience job can reuse the
+      // same decoded texture; opening a route never waits on the cache.
+      unawaited(
+        precacheImage(desired.source, context, onError: (_, _) {}).then((_) {
+          whenIdle(
+            () => cache.warm(desired, configuration, canStart: canStart),
+          );
+        }),
+      );
+    });
+
     scheduler.addPostFrameCallback(afterFrame);
+  }
+
+  @override
+  void dispose() {
+    if (_wanted case final key?) widget.ambience.drop(key);
+    _warmJob = null;
+    super.dispose();
   }
 
   Widget _artwork() {

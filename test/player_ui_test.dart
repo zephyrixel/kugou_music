@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,9 +15,11 @@ import 'package:kgmusic/app/playback_shell.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/widgets/artwork_backdrop.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
 import 'package:kgmusic/features/player/player_backdrop.dart';
 import 'package:kgmusic/features/player/player_artwork_frame.dart';
+import 'package:kgmusic/features/player/player_ambience_cache.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/playback_progress_bar.dart';
 import 'package:kgmusic/features/player/lyrics/lyrics_panel.dart';
@@ -119,7 +122,7 @@ void main() {
     },
   );
 
-  testWidgets('large local cover is ready before the dock flight and reused', (
+  testWidgets('home opens and closes with warm, full-resolution ambience', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 3;
@@ -158,6 +161,9 @@ void main() {
     final item = app.handler.mediaItem.value;
     final screen = GlobalKey();
     late final ImageProvider<Object> source;
+    late final PlayerAmbienceCache ambience;
+    late final PlayerAmbienceKey ambienceKey;
+    late final ImageConfiguration configuration;
     final warmed = await tester.runAsync(() async {
       await tester.pumpWidget(
         app.app(
@@ -166,20 +172,30 @@ void main() {
           builder: (_, child) => RepaintBoundary(key: screen, child: child),
         ),
       );
-      app.router.go('/account/settings');
       await tester.pumpAndSettle();
       final context = tester.element(open);
       source = playerArtworkSource(context, item)!;
-      final key = await source.obtainKey(
-        createLocalImageConfiguration(context),
+      configuration = createLocalImageConfiguration(context);
+      ambience = ProviderScope.containerOf(
+        context,
+      ).read(playerAmbienceCacheProvider);
+      ambienceKey = (
+        source: source,
+        size: MediaQuery.sizeOf(context),
+        pixelRatio: MediaQuery.devicePixelRatioOf(context),
+        base: KgColors.dark.elevatedHigh,
       );
-      // Let the scheduled idle job finish without resolving the provider here.
-      // Resolving here would conceal a missing prewarm.
+      final key = await source.obtainKey(configuration);
+      // Let the actual dock prewarm both outputs. Do not resolve the provider
+      // from the test, which would hide a missing production prewarm.
       final cache = PaintingBinding.instance.imageCache;
-      for (var i = 0; i < 100 && !cache.statusForKey(key).keepAlive; i++) {
+      for (var i = 0; i < 300 && !ambience.contains(ambienceKey); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
+        // Drive the frames requested by the home cover's first-frame reveal.
+        await tester.pump(const Duration(milliseconds: 16));
       }
-      return cache.statusForKey(key).keepAlive;
+      return cache.statusForKey(key).keepAlive &&
+          ambience.contains(ambienceKey);
     });
     expect(warmed, isTrue);
     expect((source as ResizeImage).width, 1080);
@@ -196,6 +212,18 @@ void main() {
     }
 
     final player = find.byType(PlayerScreen);
+    final background = find.byKey(const ValueKey('player-ambience-cache'));
+    final liveBackground = find.descendant(
+      of: player,
+      matching: find.byType(ArtworkBackdrop),
+    );
+    ui.Image assertCachedBackdrop() {
+      expect(liveBackground, findsNothing);
+      final image = tester.widget<RawImage>(background).image!;
+      expect((image.width, image.height), (1170, 2532));
+      return image;
+    }
+
     final title = find.descendant(of: player, matching: find.text('高分辨率封面'));
     Future<bool> checkPaintedTitle() async {
       // The dark scrim and blur cannot reach this blue threshold for the
@@ -252,8 +280,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 42));
     final opened = assertArt();
+    final backdrop = assertCachedBackdrop();
     await tester.pump(const Duration(milliseconds: 50));
     expect(assertArt(), same(opened));
+    expect(assertCachedBackdrop(), same(backdrop));
     final route = ModalRoute.of(tester.element(player))!;
     for (var i = 0; i < 40 && route.animation!.value < .92; i++) {
       await tester.pump(const Duration(milliseconds: 8));
@@ -264,12 +294,35 @@ void main() {
     await tester.tap(find.byTooltip('收起播放器'));
     await tester.pump();
     await checkFlightWindow(route.animation!);
+    expect(assertCachedBackdrop(), same(backdrop));
     final closing = assertArt();
     await tester.pump(const Duration(milliseconds: 50));
     expect(assertArt(), same(closing));
     await tester.pumpAndSettle();
     expect(find.byType(PlayerScreen), findsNothing);
     expect(open.hitTestable(), findsOneWidget);
+
+    ambience.didHaveMemoryPressure();
+    expect(ambience.contains(ambienceKey), isFalse);
+    await tester.tap(open);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 42));
+    expect(liveBackground, findsOneWidget);
+    expect(background, findsNothing);
+    await tester.runAsync(() async {
+      // Simulate a prewarm that only completes after the route already
+      // selected its original renderer.
+      ambience.retain(ambienceKey);
+      ambience.warm(ambienceKey, configuration, canStart: () => true);
+      for (var i = 0; i < 300 && !ambience.contains(ambienceKey); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(ambience.contains(ambienceKey), isTrue);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(liveBackground, findsOneWidget);
+    expect(background, findsNothing);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 

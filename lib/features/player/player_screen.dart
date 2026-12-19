@@ -14,6 +14,7 @@ import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/features/player/player_artwork_frame.dart';
+import 'package:kgmusic/features/player/player_ambience_cache.dart';
 import 'package:kgmusic/features/player/player_backdrop.dart';
 import 'package:kgmusic/features/player/player_control_deck.dart';
 import 'package:kgmusic/features/player/player_issue_notice.dart';
@@ -39,6 +40,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final handler = ref.watch(audioHandlerProvider);
+    final ambience = ref.watch(playerAmbienceCacheProvider);
     final outerTheme = Theme.of(context);
     final dark = buildKgTheme(brightness: Brightness.dark);
     // An immersive player always uses legible light glyphs above the artwork.
@@ -80,6 +82,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                         child: PlayerBackdrop(
                           handler: handler,
                           frames: frames,
+                          ambience: ambience,
                           base: hasPlayer
                               ? colors.elevatedHigh
                               : colors.background,

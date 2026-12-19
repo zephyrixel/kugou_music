@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -6,19 +7,22 @@ import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/core/widgets/artwork_backdrop.dart';
 import 'package:kgmusic/features/player/player_artwork_frame.dart';
+import 'package:kgmusic/features/player/player_ambience_cache.dart';
 
-/// Moves a retained artwork layer; blur and image decoding do not run per tick.
+/// Moves the ambience without rebuilding its contents per animation tick.
 class PlayerBackdrop extends StatefulWidget {
   const PlayerBackdrop({
     super.key,
     required this.handler,
     required this.frames,
     required this.base,
+    this.ambience,
   });
 
   final MusicAudioHandler handler;
   final PlayerArtworkFrames frames;
   final Color base;
+  final PlayerAmbienceCache? ambience;
 
   @override
   State<PlayerBackdrop> createState() => _PlayerBackdropState();
@@ -122,9 +126,29 @@ class _PlayerBackdropState extends State<PlayerBackdrop>
       child: AnimatedBuilder(
         animation: _motion,
         child: RepaintBoundary(
-          child: widget.frames.paint(
-            (image) => ArtworkBackdrop(image: image, base: widget.base),
-            opaque: true,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final size = constraints.biggest;
+              final ratio = MediaQuery.devicePixelRatioOf(context);
+              final cache = widget.ambience;
+              final base = widget.base;
+              return widget.frames.paint((image) {
+                if (image == null || cache == null) {
+                  return ArtworkBackdrop(image: image, base: base);
+                }
+                final request = (
+                  source: image,
+                  size: size,
+                  pixelRatio: ratio,
+                  base: base,
+                );
+                return _PlayerAmbienceFrame(
+                  key: ValueKey((cache, request)),
+                  request: request,
+                  cache: cache,
+                );
+              }, opaque: true);
+            },
           ),
         ),
         builder: (context, child) => FractionalTranslation(
@@ -137,4 +161,46 @@ class _PlayerBackdropState extends State<PlayerBackdrop>
       ),
     ),
   );
+}
+
+/// Choose the backing once for this mounted frame. A late cache hit never
+/// replaces a live blur midway through a flight or an artwork crossfade.
+class _PlayerAmbienceFrame extends StatefulWidget {
+  const _PlayerAmbienceFrame({
+    required super.key,
+    required this.request,
+    required this.cache,
+  });
+
+  final PlayerAmbienceKey request;
+  final PlayerAmbienceCache cache;
+
+  @override
+  State<_PlayerAmbienceFrame> createState() => _PlayerAmbienceFrameState();
+}
+
+class _PlayerAmbienceFrameState extends State<_PlayerAmbienceFrame> {
+  late final ui.Image? _bitmap;
+
+  @override
+  void initState() {
+    super.initState();
+    _bitmap = widget.cache.acquire(widget.request);
+  }
+
+  @override
+  void dispose() {
+    _bitmap?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _bitmap == null
+      ? ArtworkBackdrop(image: widget.request.source, base: widget.request.base)
+      : RawImage(
+          key: const ValueKey('player-ambience-cache'),
+          image: _bitmap,
+          fit: BoxFit.fill,
+          filterQuality: FilterQuality.medium,
+        );
 }
