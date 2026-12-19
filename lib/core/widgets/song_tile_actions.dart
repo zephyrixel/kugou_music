@@ -9,6 +9,7 @@ import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_favorite_button.dart';
 import 'package:kgmusic/core/widgets/queue_song_actions.dart';
 import 'package:kgmusic/features/downloads/song_download_actions.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 enum _SongAction { favorite, addToPlaylist, remove }
 
@@ -17,12 +18,24 @@ class SongTileActions extends ConsumerWidget {
   const SongTileActions({
     super.key,
     required this.song,
-    required this.builder,
+    required Widget Function(Widget more) builder,
     this.onRemove,
-  });
+  }) : _rowBuilder = builder,
+       _artwork = null;
+
+  const SongTileActions.artwork({
+    super.key,
+    required this.song,
+    required Widget artwork,
+    required double artworkRadius,
+    required VoidCallback onArtworkTap,
+  }) : _artwork = (child: artwork, radius: artworkRadius, onTap: onArtworkTap),
+       _rowBuilder = null,
+       onRemove = null;
 
   final Song song;
-  final Widget Function(Widget more) builder;
+  final Widget Function(Widget more)? _rowBuilder;
+  final ({Widget child, double radius, VoidCallback onTap})? _artwork;
   final Future<void> Function()? onRemove;
 
   @override
@@ -80,6 +93,31 @@ class SongTileActions extends ConsumerWidget {
       }
     }
 
+    if (_artwork case (child: final cover, :final radius, :final onTap)) {
+      final corners = BorderRadius.circular(radius);
+      return kgGlassArtworkMenu(
+        context,
+        items: items(),
+        onSelected: select,
+        radius: radius,
+        artwork: ClipRSuperellipse(borderRadius: corners, child: cover),
+        child: ClipRSuperellipse(
+          borderRadius: corners,
+          child: GlassButton.custom(
+            label: '播放 ${song.title}',
+            onTap: onTap,
+            style: GlassButtonStyle.transparent,
+            shape: LiquidRoundedSuperellipse(borderRadius: radius),
+            // Press into the shelf; only the menu may lift above its bounds.
+            interactionScale: 0.98,
+            stretch: 0.0,
+            persistPressOnDrag: false,
+            child: ExcludeSemantics(child: cover),
+          ),
+        ),
+      );
+    }
+
     Future<void> openAt(Offset point) async {
       final action = await showKgGlassMenu(
         context,
@@ -92,7 +130,7 @@ class SongTileActions extends ConsumerWidget {
     return GestureDetector(
       onLongPressStart: (event) => openAt(event.globalPosition),
       onSecondaryTapUp: (event) => openAt(event.globalPosition),
-      child: builder(
+      child: _rowBuilder!(
         SizedBox.square(
           dimension: 48,
           child: KgGlassMenuButton(

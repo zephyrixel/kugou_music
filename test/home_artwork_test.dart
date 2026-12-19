@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/models/history_entry.dart';
+import 'package:kgmusic/core/models/song.dart';
+import 'package:kgmusic/core/player/playback_queue.dart';
 import 'package:kgmusic/core/widgets/artwork_first_frame.dart';
+import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/home/home_song_shelf.dart';
 
 import 'support/controlled_artwork.dart';
@@ -119,4 +122,104 @@ void main() {
     expect(find.byKey(const ValueKey('home-song:demo')), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  const first = Song(
+    id: 'first',
+    title: '第一首',
+    artist: '歌手一',
+    hashes: AudioHashes(standard: 'first'),
+  );
+  const next = Song(
+    id: 'next',
+    title: '第二首',
+    artist: '歌手二',
+    hashes: AudioHashes(standard: 'next'),
+  );
+
+  Future<UiAppHarness> openHome(WidgetTester tester) async {
+    final harness = await UiAppHarness.create(songs: [first, next]);
+    addTearDown(harness.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 1024));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(harness.app(reduceMotion: false));
+    await tester.pumpAndSettle();
+    return harness;
+  }
+
+  testWidgets('recommendation press stays in bounds; hold and swipe differ', (
+    tester,
+  ) async {
+    final harness = await openHome(tester);
+    final item = find.byKey(const ValueKey('daily-song:first'));
+    final artwork = find.descendant(
+      of: item,
+      matching: find.byType(SongArtwork),
+    );
+    final original = tester.getRect(artwork);
+    final press = await tester.startGesture(original.center);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 50));
+    final held = tester.getRect(artwork);
+    expect(held.width, lessThan(original.width));
+    expect(held.intersect(original), held);
+
+    await tester.pump(const Duration(milliseconds: 720));
+    await tester.pumpAndSettle();
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(find.text('添加到歌单').hitTestable(), findsOneWidget);
+    expect(harness.handler.playRequests, isEmpty);
+
+    await tester.tapAt(const Offset(5, 50));
+    await tester.pumpAndSettle();
+    expect(find.text('添加到歌单'), findsNothing);
+    expect(tester.getRect(artwork), original);
+
+    await tester.tapAt(original.center);
+    await tester.pumpAndSettle();
+    expect(harness.handler.playRequests.single.song, first);
+
+    await tester.dragFrom(original.center, const Offset(-115, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(artwork).left, lessThan(original.left));
+    expect(find.text('添加到歌单'), findsNothing);
+    expect(harness.handler.playRequests, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'recent caption plays; cover hold opens the shared song actions',
+    (tester) async {
+      final harness = await openHome(tester);
+      final shelf = find.ancestor(
+        of: find.text('最近播放'),
+        matching: find.byType(HomeSongShelf),
+      );
+      final item = find.descendant(
+        of: shelf,
+        matching: find.byKey(const ValueKey('home-song:next')),
+      );
+      final caption = find.descendant(
+        of: shelf,
+        matching: find.text(next.title),
+      );
+      await tester.tap(caption);
+      await tester.pumpAndSettle();
+      expect(harness.handler.playRequests.single.song, next);
+
+      final press = await tester.startGesture(tester.getCenter(item));
+      await tester.pump(const Duration(milliseconds: 720));
+      await tester.pumpAndSettle();
+      await press.up();
+      await tester.pumpAndSettle();
+      expect(harness.handler.playRequests, hasLength(1));
+      await tester.tap(find.text('播放下一首').hitTestable());
+      await tester.pumpAndSettle();
+      expect(harness.handler.queueEdits.single, (
+        next,
+        PlaybackQueuePlacement.next,
+      ));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

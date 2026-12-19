@@ -42,20 +42,79 @@ Future<T?> showKgGlassMenu<T>(
     targetRect: globalAnchor,
     routeStaticKey: routeKey,
     menuWidth: _menuWidth(context),
-    actions: [
-      for (var i = 0; i < items.length; i++) ...[
-        if (i > 0 && items[i].startsGroup) const GlassMenuDivider(height: 8),
-        _contextAction(items[i], () {
-          selection = items[i].value;
-          final routeContext = routeKey.currentContext;
-          if (routeContext != null) menuRoute = ModalRoute.of(routeContext);
-        }),
-      ],
-    ],
+    actions: _contextActions(
+      items,
+      (item) => _contextAction(item, () {
+        selection = item.value;
+        final routeContext = routeKey.currentContext;
+        if (routeContext != null) menuRoute = ModalRoute.of(routeContext);
+      }),
+    ),
   );
   await menuRoute?.completed;
   return selection;
 }
+
+/// Lift the artwork itself rather than growing a control inside a viewport.
+Widget kgGlassArtworkMenu<T>(
+  BuildContext context, {
+  required List<KgGlassMenuItem<T>> items,
+  required Future<void> Function(T) onSelected,
+  required double radius,
+  required Widget artwork,
+  required Widget child,
+}) {
+  ModalRoute<dynamic>? menuRoute;
+  var selected = false;
+
+  Future<void> select(T value) async {
+    final route = menuRoute;
+    if (route == null || selected) return;
+    selected = true;
+    // Tap and the library's release-to-select can both reach this callback.
+    // Close only if release-to-select didn't already close this same route.
+    await Future<void>.value();
+    if (route.isCurrent) route.navigator?.pop();
+    await route.completed;
+    if (context.mounted) await onSelected(value);
+  }
+
+  return GlassContextMenu(
+    menuWidth: _menuWidth(context),
+    rowCorners: BorderRadius.circular(radius),
+    previewBorderRadius: radius,
+    onOpened: () {
+      menuRoute = null;
+      selected = false;
+    },
+    previewBuilder: (previewContext) {
+      menuRoute = ModalRoute.of(previewContext);
+      return artwork;
+    },
+    actions: _contextActions(
+      items,
+      (item) => GlassMenuItem(
+        title: item.label,
+        subtitle: item.detail,
+        icon: item.icon == null ? null : Icon(item.icon),
+        enabled: item.enabled,
+        isDestructive: item.destructive,
+        onTap: () => select(item.value),
+      ),
+    ),
+    child: child,
+  );
+}
+
+List<Widget> _contextActions<T>(
+  List<KgGlassMenuItem<T>> items,
+  Widget Function(KgGlassMenuItem<T>) build,
+) => [
+  for (var i = 0; i < items.length; i++) ...[
+    if (i > 0 && items[i].startsGroup) const GlassMenuDivider(height: 8),
+    build(items[i]),
+  ],
+];
 
 Widget _contextAction<T>(KgGlassMenuItem<T> item, VoidCallback select) =>
     GlassContextMenuAction(

@@ -6,7 +6,7 @@ import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:kgmusic/core/widgets/song_tile_actions.dart';
 
 class HomeSongShelf extends StatelessWidget {
   const HomeSongShelf({
@@ -145,47 +145,58 @@ class _HomeSongCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
-    child: GlassButton.custom(
-      key: ValueKey('home-song:${song.id}'),
-      label: '播放 ${song.title}',
-      onTap: onTap,
-      style: GlassButtonStyle.transparent,
-      shape: const LiquidRoundedSuperellipse(borderRadius: KgRadii.medium),
-      child: ExcludeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SongArtwork(
-              url: song.artworkUrl,
-              cacheId: 'song:${song.id}',
-              revealFirstFrame: true,
-              size: width,
-              radius: KgRadii.medium,
-            ),
-            const SizedBox(height: 7),
-            Text(
-              song.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 14,
-                height: 1.5,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            Text(
-              song.artistLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: KgColors.of(context).textMuted,
-                fontSize: 12,
-                height: 1.4,
-              ),
-            ),
-          ],
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SongTileActions.artwork(
+          key: ValueKey('home-song:${song.id}'),
+          song: song,
+          artworkRadius: KgRadii.medium,
+          onArtworkTap: onTap,
+          artwork: SongArtwork(
+            url: song.artworkUrl,
+            cacheId: 'song:${song.id}',
+            revealFirstFrame: true,
+            size: width,
+            radius: 0,
+          ),
         ),
-      ),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: onTap,
+          child: ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 7),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    song.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  Text(
+                    song.artistLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: KgColors.of(context).textMuted,
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }

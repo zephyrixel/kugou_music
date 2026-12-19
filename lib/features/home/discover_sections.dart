@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
@@ -8,6 +7,7 @@ import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
+import 'package:kgmusic/core/widgets/song_tile_actions.dart';
 
 class DailyRecommendationHero extends StatelessWidget {
   const DailyRecommendationHero({
@@ -169,9 +169,9 @@ class _RecommendationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final card = ClipRRect(
-      borderRadius: BorderRadius.circular(KgRadii.hero),
-      clipBehavior: Clip.antiAlias,
+    final card = SizedBox(
+      width: width,
+      height: height,
       child: ColoredBox(
         color: const Color(0xFF24232A),
         child: Stack(
@@ -230,12 +230,17 @@ class _RecommendationCard extends StatelessWidget {
       ),
     );
     final action = onTap;
-    if (action == null) return card;
-    return GlassButton.custom(
-      onTap: action,
-      style: GlassButtonStyle.transparent,
-      shape: const LiquidRoundedSuperellipse(borderRadius: KgRadii.hero),
-      child: card,
+    if (action == null) {
+      return ClipRSuperellipse(
+        borderRadius: BorderRadius.circular(KgRadii.hero),
+        child: card,
+      );
+    }
+    return SongTileActions.artwork(
+      song: song,
+      artworkRadius: KgRadii.hero,
+      onArtworkTap: action,
+      artwork: card,
     );
   }
 }
