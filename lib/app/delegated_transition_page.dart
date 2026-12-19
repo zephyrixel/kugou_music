@@ -1,60 +1,24 @@
 import 'package:flutter/material.dart';
-import 'package:kgmusic/app/player_navigation.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
-import 'package:go_router/go_router.dart';
+import 'package:kgmusic/app/player_navigation.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 
-/// A custom transition page that can also animate the route below it.
-class DelegatedCustomTransitionPage<T> extends CustomTransitionPage<T> {
-  const DelegatedCustomTransitionPage({
-    required super.child,
-    required super.transitionsBuilder,
-    required this.delegatedTransitionsBuilder,
-    super.transitionDuration,
-    super.reverseTransitionDuration,
-    super.maintainState,
-    super.fullscreenDialog,
-    super.opaque,
-    super.barrierDismissible,
-    super.barrierColor,
-    super.barrierLabel,
-    super.key,
-    super.name,
-    super.arguments,
-    super.restorationId,
-  });
-
-  final DelegatedTransitionBuilder delegatedTransitionsBuilder;
-
-  @override
-  Route<T> createRoute(BuildContext context) =>
-      _DelegatedCustomTransitionPageRoute<T>(this);
-}
-
-class PlayerTransitionPage<T> extends DelegatedCustomTransitionPage<T> {
+class PlayerTransitionPage<T> extends Page<T> {
   const PlayerTransitionPage({
-    required super.child,
+    required this.child,
     super.key,
-    bool reduceMotion = false,
+    this.reduceMotion = false,
     this.dockFrame,
     this.dockAnchor,
-  }) : super(
-         transitionDuration: reduceMotion
-             ? Duration.zero
-             : KgMotion.playerEnter,
-         reverseTransitionDuration: reduceMotion
-             ? Duration.zero
-             : KgMotion.slow,
-         transitionsBuilder: _buildPlayerTransition,
-         delegatedTransitionsBuilder: _buildPlayerDelegatedTransition,
-       );
+  });
+
+  final Widget child;
+  final bool reduceMotion;
+  final Object? dockFrame;
+  final PlayerDockAnchor? dockAnchor;
 
   @override
   Route<T> createRoute(BuildContext context) => _PlayerPageRoute<T>(this);
-
-  final Object? dockFrame;
-  final PlayerDockAnchor? dockAnchor;
 }
 
 /// Opts only the header and cover into the route's dismiss gesture. Lyrics and
@@ -100,8 +64,9 @@ class _PlayerRouteScope extends InheritedWidget {
       route != oldWidget.route;
 }
 
-class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
-  _PlayerPageRoute(this._playerPage) : super(_playerPage);
+class _PlayerPageRoute<T> extends PageRoute<T> {
+  _PlayerPageRoute(this._playerPage)
+    : super(settings: _playerPage, allowSnapshotting: false);
 
   final PlayerTransitionPage<T> _playerPage;
 
@@ -233,7 +198,11 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
     Animation<double> secondaryAnimation,
   ) => _PlayerRouteScope(
     route: this,
-    child: super.buildPage(context, animation, secondaryAnimation),
+    child: Semantics(
+      scopesRoute: true,
+      explicitChildNodes: true,
+      child: _playerPage.child,
+    ),
   );
 
   Rect? _liveDock(Size viewport) => _playerPage.dockAnchor?.resolve(viewport);
@@ -244,43 +213,47 @@ class _PlayerPageRoute<T> extends _DelegatedCustomTransitionPageRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => _buildPlayerTransition(
-    context,
-    animation,
-    secondaryAnimation,
-    child,
-    dockFrame: _playerPage.dockFrame,
-    liveDock: _playerPage.dockAnchor == null ? null : _liveDock,
-  );
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    if (_playerPage.dockFrame == null && _playerPage.dockAnchor == null) {
+      return _plainPlayerSlide(animation, child);
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) => _PlayerDockFlight(
+        animation: animation,
+        area: Offset.zero & constraints.biggest,
+        entrance: PlayerDockFrame.resolve(
+          _playerPage.dockFrame,
+          constraints.biggest,
+        ),
+        liveDock: _playerPage.dockAnchor == null ? null : _liveDock,
+        child: child,
+      ),
+    );
+  }
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  Duration get transitionDuration =>
+      _playerPage.reduceMotion ? Duration.zero : KgMotion.playerEnter;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      _playerPage.reduceMotion ? Duration.zero : KgMotion.slow;
+
+  @override
+  bool get maintainState => true;
 
   @override
   void dispose() {
     _stopGesture();
     super.dispose();
   }
-}
-
-Widget _buildPlayerTransition(
-  BuildContext context,
-  Animation<double> animation,
-  Animation<double> secondaryAnimation,
-  Widget child, {
-  Object? dockFrame,
-  Rect? Function(Size viewport)? liveDock,
-}) {
-  if (MediaQuery.disableAnimationsOf(context)) return child;
-  if (dockFrame == null && liveDock == null) {
-    return _plainPlayerSlide(animation, child);
-  }
-  return LayoutBuilder(
-    builder: (context, constraints) => _PlayerDockFlight(
-      animation: animation,
-      area: Offset.zero & constraints.biggest,
-      entrance: PlayerDockFrame.resolve(dockFrame, constraints.biggest),
-      liveDock: liveDock,
-      child: child,
-    ),
-  );
 }
 
 /// Advance from the last drawn frame toward the latest visible target. The
@@ -353,24 +326,18 @@ class _PlayerDockFlightState extends State<_PlayerDockFlight> {
       return ClipRRect(
         key: const ValueKey('player-dock-return'),
         clipper: _PlayerSheetClip(frame, radius),
-        child: ColoredBox(
-          color: const Color(0xFF151518).withValues(
-            alpha: const Interval(
-              0.04,
-              0.28,
+        child: Transform.translate(
+          offset: Offset(0, frame.top),
+          child: Opacity(
+            // Hand off the foreground before it reaches the dock. The mini
+            // player remains a single live glass surface on the route below,
+            // with no snapshot, opacity ancestor, or dark substitute.
+            opacity: const Interval(
+              0.27,
+              0.76,
               curve: Curves.easeOut,
             ).transform(open),
-          ),
-          child: Transform.translate(
-            offset: Offset(0, frame.top),
-            child: Opacity(
-              opacity: const Interval(
-                0.27,
-                0.76,
-                curve: Curves.easeOut,
-              ).transform(open),
-              child: child,
-            ),
+            child: child,
           ),
         ),
       );
@@ -437,139 +404,4 @@ class PlayerTransitionControls extends StatelessWidget {
       },
     );
   }
-}
-
-Widget? _buildPlayerDelegatedTransition(
-  BuildContext context,
-  Animation<double> animation,
-  Animation<double> secondaryAnimation,
-  bool allowSnapshotting,
-  Widget? child,
-) {
-  if (child == null) return null;
-  if (MediaQuery.disableAnimationsOf(context)) return child;
-  final transitionChild = _SnapshotDuringTransition(
-    animation: secondaryAnimation,
-    child: child,
-  );
-  // Use a direction-independent reveal so cancellation/reversal doesn't
-  // swap curves and make the underlying page pulse or disappear.
-  final opacity = Tween(
-    begin: 1.0,
-    end: 0.0,
-  ).chain(CurveTween(curve: Curves.easeInCubic)).animate(secondaryAnimation);
-  return FadeTransition(opacity: opacity, child: transitionChild);
-}
-
-/// Freezes expensive route layers only while the short page transition runs.
-///
-/// This follows Flutter's Android zoom transition strategy: blur and complex
-/// descendants are rasterized once in memory, animated as a texture, then
-/// replaced by the live widget tree when the transition completes.
-class _SnapshotDuringTransition extends StatefulWidget {
-  const _SnapshotDuringTransition({
-    required this.animation,
-    required this.child,
-  });
-
-  final Animation<double> animation;
-  final Widget child;
-
-  @override
-  State<_SnapshotDuringTransition> createState() =>
-      _SnapshotDuringTransitionState();
-}
-
-class _SnapshotDuringTransitionState extends State<_SnapshotDuringTransition> {
-  late final SnapshotController _controller = SnapshotController(
-    allowSnapshotting: _shouldSnapshot,
-  );
-
-  bool get _shouldSnapshot =>
-      !kIsWeb && widget.animation.status == AnimationStatus.forward;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.animation.addStatusListener(_handleStatus);
-  }
-
-  @override
-  void didUpdateWidget(covariant _SnapshotDuringTransition oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.animation != widget.animation) {
-      oldWidget.animation.removeStatusListener(_handleStatus);
-      widget.animation.addStatusListener(_handleStatus);
-      _controller.allowSnapshotting = _shouldSnapshot;
-    }
-  }
-
-  void _handleStatus(AnimationStatus status) {
-    _controller.allowSnapshotting = _shouldSnapshot;
-  }
-
-  @override
-  void dispose() {
-    widget.animation.removeStatusListener(_handleStatus);
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SnapshotWidget(
-    controller: _controller,
-    mode: SnapshotMode.permissive,
-    autoresize: true,
-    child: widget.child,
-  );
-}
-
-class _DelegatedCustomTransitionPageRoute<T> extends PageRoute<T> {
-  _DelegatedCustomTransitionPageRoute(this.page) : super(settings: page);
-
-  final DelegatedCustomTransitionPage<T> page;
-
-  @override
-  bool get barrierDismissible => page.barrierDismissible;
-
-  @override
-  Color? get barrierColor => page.barrierColor;
-
-  @override
-  String? get barrierLabel => page.barrierLabel;
-
-  @override
-  Duration get transitionDuration => page.transitionDuration;
-
-  @override
-  Duration get reverseTransitionDuration => page.reverseTransitionDuration;
-
-  @override
-  bool get maintainState => page.maintainState;
-
-  @override
-  bool get fullscreenDialog => page.fullscreenDialog;
-
-  @override
-  bool get opaque => page.opaque;
-
-  @override
-  DelegatedTransitionBuilder get delegatedTransition =>
-      page.delegatedTransitionsBuilder;
-
-  @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) =>
-      Semantics(scopesRoute: true, explicitChildNodes: true, child: page.child);
-
-  @override
-  Widget buildTransitions(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) => page.transitionsBuilder(context, animation, secondaryAnimation, child);
 }

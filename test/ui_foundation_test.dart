@@ -241,7 +241,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('播放器进入时下层页面连续淡出而不是在结尾突变', (tester) async {
+  testWidgets('播放器开合时下层页面不经过透明或快照', (tester) async {
     const homeKey = ValueKey('transition-home');
     await tester.pumpWidget(
       _testApp(
@@ -267,14 +267,31 @@ void main() {
     await tester.tap(find.text('打开播放器'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
-    final firstOpacity = _lowestFadeOpacity(tester, homeKey);
-    await tester.pump(const Duration(milliseconds: 100));
-    final secondOpacity = _lowestFadeOpacity(tester, homeKey);
+    final home = find.byKey(homeKey, skipOffstage: false);
+    void expectLiveUnderlay() {
+      final ancestors = find.ancestor(
+        of: home,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is SnapshotWidget ||
+              widget is FadeTransition && widget.opacity.value != 1 ||
+              widget is Opacity && widget.opacity != 1,
+          skipOffstage: false,
+        ),
+      );
+      expect(home, findsOneWidget);
+      expect(ancestors, findsNothing);
+    }
 
-    expect(firstOpacity, inExclusiveRange(0, 1));
-    expect(secondOpacity, lessThan(firstOpacity));
+    expectLiveUnderlay();
     await tester.pumpAndSettle();
     expect(find.byKey(homeKey), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expectLiveUnderlay();
+    await tester.pumpAndSettle();
+    expect(find.byKey(homeKey), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -476,13 +493,3 @@ void _noop() {}
 
 Widget _testApp(Widget child) =>
     MaterialApp(theme: buildKgTheme(), home: child);
-
-double _lowestFadeOpacity(WidgetTester tester, Key childKey) => tester
-    .widgetList<FadeTransition>(
-      find.ancestor(
-        of: find.byKey(childKey),
-        matching: find.byType(FadeTransition),
-      ),
-    )
-    .map((transition) => transition.opacity.value)
-    .reduce((left, right) => left < right ? left : right);
