@@ -9,10 +9,18 @@ import 'package:kgmusic/core/design_system/kg_tokens.dart';
 /// optical glass across an entire row. Full-strength tint behind the text keeps
 /// it legible as content fades back in at the lower edge.
 class KgScrollEdge extends StatelessWidget {
-  const KgScrollEdge({super.key, required this.progress, required this.child});
+  const KgScrollEdge({
+    super.key,
+    required this.progress,
+    required this.child,
+    this.joinBelow = 0,
+  });
 
   final double progress;
   final Widget child;
+
+  /// Removes the bottom fade as adjacent pinned chrome joins this surface.
+  final double joinBelow;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +38,7 @@ class KgScrollEdge extends StatelessWidget {
                 colors: [
                   base.withValues(alpha: progress),
                   base.withValues(alpha: progress),
-                  base.withValues(alpha: 0.23 * progress),
+                  base.withValues(alpha: (0.23 + 0.77 * joinBelow) * progress),
                 ],
               ),
       ),

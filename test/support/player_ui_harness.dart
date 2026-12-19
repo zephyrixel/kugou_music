@@ -127,6 +127,18 @@ class PlayerUiHandler extends BaseAudioHandler implements MusicAudioHandler {
   @override
   bool supportsQueuePlacement(PlaybackQueuePlacement placement) => true;
 
+  final playRequests = <({Song song, PlaybackOrder? order})>[];
+
+  @override
+  Future<void> playSong(
+    Song song, {
+    List<Song>? queueSongs,
+    PlaybackQueueRequest? queueRequest,
+    PlaybackOrder? startOrder,
+  }) async {
+    playRequests.add((song: song, order: startOrder));
+  }
+
   final queueEdits = <(Song, PlaybackQueuePlacement)>[];
 
   @override

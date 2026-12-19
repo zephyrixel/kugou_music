@@ -21,6 +21,9 @@ import 'package:kgmusic/core/models/history_entry.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/search_page.dart';
 import 'package:kgmusic/core/models/song.dart';
+import 'package:kgmusic/core/native/music_sdk_contract.dart';
+import 'package:kgmusic/core/player/playback_queue_sources.dart';
+import 'package:kgmusic/core/recommendation/recommendation_playback.dart';
 import 'package:kgmusic/core/preferences/app_settings.dart';
 import 'package:kgmusic/core/preferences/preference_store.dart';
 import 'package:kgmusic/features/auth/auth_controller.dart';
@@ -66,6 +69,14 @@ class UiAppHarness {
   }) => ProviderScope(
     overrides: [
       audioHandlerProvider.overrideWithValue(handler),
+      playbackQueueFactoryProvider.overrideWith(
+        (ref) => PlaybackQueueSourceFactory(
+          musicRepository: ref.read(musicRepositoryProvider),
+          libraryRepository: ref.read(libraryRepositoryProvider),
+          sdk: _UnusedUiAuthSdk(),
+          recommendationPlayback: _UnusedUiRecommendationPlayback(),
+        ),
+      ),
       if (downloads != null)
         downloadManagerProvider.overrideWithValue(downloads),
       authControllerProvider.overrideWith((ref) => auth),
@@ -313,3 +324,8 @@ class _UiLogging extends ChangeNotifier implements AppLoggingController {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+class _UnusedUiAuthSdk extends Fake implements AuthSdk {}
+
+class _UnusedUiRecommendationPlayback extends Fake
+    implements RecommendationPlayback {}
