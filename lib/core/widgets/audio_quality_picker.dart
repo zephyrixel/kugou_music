@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kgmusic/core/design_system/kg_choice_row.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 /// The caller decides what a choice means. Cancel/dismiss never returns a
 /// quality, whether this changes a default or only a pending download batch.
@@ -58,9 +60,7 @@ class _AudioQualitySheet extends StatelessWidget {
   final AudioQuality? selected;
   final List<AudioQuality> choices;
 
-  static const _shape = RoundedSuperellipseBorder(
-    borderRadius: BorderRadius.all(Radius.circular(26)),
-  );
+  static const _shape = LiquidRoundedSuperellipse(borderRadius: 26);
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +106,7 @@ class _AudioQualitySheet extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                child: TextButton(
+                child: KgGlassAction(
                   onPressed: () => _close(context),
                   child: const Text('取消'),
                 ),
@@ -125,33 +125,24 @@ class _AudioQualitySheet extends StatelessWidget {
     KgColors colors,
   ) {
     final isSelected = quality == selected;
-    return Semantics(
-      button: true,
-      selected: isSelected,
+    return GlassButton.custom(
+      autofocus:
+          isSelected ||
+          (!choices.contains(selected) && quality == choices.first),
+      isSelected: isSelected,
       onTap: () => _close(context, quality),
-      child: Material(
-        shape: _shape,
-        color: Colors.transparent,
-        child: Ink(
-          decoration: ShapeDecoration(
-            shape: _shape,
-            color: isSelected ? colors.selected : Colors.transparent,
-          ),
-          child: InkWell(
-            autofocus:
-                isSelected ||
-                (!choices.contains(selected) && quality == choices.first),
-            excludeFromSemantics: true,
-            customBorder: _shape,
-            onTap: () => _close(context, quality),
-            child: KgChoiceRow(
-              label: quality.label,
-              detail: quality.detail,
-              titleStyle: style,
-              selected: isSelected,
-            ),
-          ),
-        ),
+      shape: _shape,
+      style: GlassButtonStyle.transparent,
+      surfaceStyle: isSelected ? GlassSurfaceStyle.solid : null,
+      color: isSelected ? colors.selected : null,
+      interactionScale: 1.025,
+      stretch: 0.10,
+      persistPressOnDrag: false,
+      child: KgChoiceRow(
+        label: quality.label,
+        detail: quality.detail,
+        titleStyle: style,
+        selected: isSelected,
       ),
     );
   }

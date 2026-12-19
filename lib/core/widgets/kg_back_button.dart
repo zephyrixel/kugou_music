@@ -1,3 +1,4 @@
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
@@ -11,7 +12,7 @@ class KgBackButton extends StatelessWidget {
       : null;
 
   @override
-  Widget build(BuildContext context) => IconButton(
+  Widget build(BuildContext context) => KgGlassAction.icon(
     tooltip: MaterialLocalizations.of(context).backButtonTooltip,
     onPressed: () => Navigator.maybePop(context),
     icon: Icon(

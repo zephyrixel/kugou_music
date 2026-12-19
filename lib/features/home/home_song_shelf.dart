@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 class HomeSongShelf extends StatelessWidget {
   const HomeSongShelf({
@@ -38,7 +40,7 @@ class HomeSongShelf extends StatelessWidget {
             subtitle: subtitle,
             action: onPlayAll == null
                 ? null
-                : IconButton(
+                : KgGlassAction.icon(
                     tooltip: '播放全部',
                     onPressed: onPlayAll,
                     icon: const Icon(Icons.play_arrow_rounded),
@@ -143,57 +145,49 @@ class _HomeSongCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
-    child: Semantics(
-      button: true,
+    child: GlassButton.custom(
+      key: ValueKey('home-song:${song.id}'),
       label: '播放 ${song.title}',
-      child: Stack(
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SongArtwork(
-                url: song.artworkUrl,
-                cacheId: 'song:${song.id}',
-                revealFirstFrame: true,
-                size: width,
-                radius: KgRadii.medium,
-              ),
-              const SizedBox(height: 7),
-              Text(
-                song.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 14,
-                  height: 1.5,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              Text(
-                song.artistLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: KgColors.of(context).textMuted,
-                  fontSize: 12,
-                  height: 1.4,
-                ),
-              ),
-            ],
-          ),
-          Positioned.fill(
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(KgRadii.medium),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: ValueKey('home-song:${song.id}'),
-                onTap: onTap,
-                excludeFromSemantics: true,
+      onTap: onTap,
+      style: GlassButtonStyle.transparent,
+      shape: const LiquidRoundedSuperellipse(borderRadius: KgRadii.medium),
+      interactionScale: 1.025,
+      stretch: 0.10,
+      persistPressOnDrag: false,
+      child: ExcludeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SongArtwork(
+              url: song.artworkUrl,
+              cacheId: 'song:${song.id}',
+              revealFirstFrame: true,
+              size: width,
+              radius: KgRadii.medium,
+            ),
+            const SizedBox(height: 7),
+            Text(
+              song.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.5,
+                fontWeight: FontWeight.w500,
               ),
             ),
-          ),
-        ],
+            Text(
+              song.artistLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: KgColors.of(context).textMuted,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );

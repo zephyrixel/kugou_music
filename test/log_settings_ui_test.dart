@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'support/ui_app_harness.dart';
 
@@ -22,7 +23,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(harness.router.routerDelegate.state.uri.path, '/account/logs');
 
-    final menu = find.byKey(const ValueKey('glass-popup-bubble'));
+    final menu = find.byType(GlassMenuItem);
     Finder item(String label) =>
         find.descendant(of: menu, matching: find.text(label));
     final recording = find.byTooltip('选择记录等级');
@@ -30,7 +31,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(item('关闭'), findsOneWidget);
     expect(
-      find.descendant(of: menu, matching: find.byIcon(Icons.check_rounded)),
+      find.byWidgetPredicate(
+        (widget) => widget is GlassMenuItem && widget.semanticsSelected == true,
+      ),
       findsOneWidget,
     );
     await tester.tap(item('跟踪'));
@@ -100,19 +103,43 @@ void main() {
     final focus = Focus.of(tester.element(value));
     focus.requestFocus();
     await tester.pump();
-    final menu = find.byKey(const ValueKey('glass-popup-bubble'));
+    final menu = find.byType(GlassMenuItem);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(menu, findsOneWidget);
+    expect(tester.widgetList<GlassMenuItem>(menu).map((item) => item.title), [
+      '全部',
+      'Flutter',
+      'Native / SDK',
+    ]);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(menu, findsNothing);
     expect(focus.hasPrimaryFocus, isTrue);
+    expect(value, findsOneWidget);
+    expect(harness.router.routerDelegate.state.uri.path, '/account/logs');
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pump();
+    expect(menu, findsNWidgets(3));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+    expect(focus.hasPrimaryFocus, isTrue);
+    expect(value, findsOneWidget);
+    expect(harness.router.routerDelegate.state.uri.path, '/account/logs');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final flutterChoice = find.descendant(
+      of: menu,
+      matching: find.text('Flutter'),
+    );
+    final choiceFocus = Focus.of(tester.element(flutterChoice));
+    for (var i = 0; i < 3 && !choiceFocus.hasPrimaryFocus; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(choiceFocus.hasPrimaryFocus, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(menu, findsNothing);

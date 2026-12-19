@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
 import 'package:kgmusic/core/design_system/kg_choice_row.dart';
 import 'package:kgmusic/core/design_system/kg_glass.dart';
-import 'package:kgmusic/core/design_system/kg_glass_backdrop.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 import 'package:kgmusic/core/preferences/app_settings.dart';
 import 'package:kgmusic/core/widgets/audio_quality_picker.dart';
-import 'package:kgmusic/features/settings/settings_sections.dart';
+import 'package:kgmusic/core/widgets/kg_settings_group.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
+
+import 'support/ui_app_harness.dart';
 
 void main() {
   testWidgets('quality picker exposes every supported playback quality', (
@@ -37,7 +41,7 @@ void main() {
 
     await tester.tap(find.text('选择音质'));
     await tester.pumpAndSettle();
-    expect(find.byType(ClipRSuperellipse), findsOneWidget);
+    expect(find.byType(glass.GlassModalSheetScaffold), findsOneWidget);
     final standardRow = find.widgetWithText(
       KgChoiceRow,
       AudioQuality.standard.label,
@@ -47,12 +51,12 @@ void main() {
       find.widgetWithText(KgChoiceRow, AudioQuality.high.label),
     );
     expect(standard.selected, isTrue);
-    final selectionInk = tester.widget<Ink>(
-      find.ancestor(of: standardRow, matching: find.byType(Ink)).first,
+    final selectedButton = tester.widget<glass.GlassButton>(
+      find.ancestor(of: standardRow, matching: find.byType(glass.GlassButton)),
     );
-    final fill = selectionInk.decoration! as ShapeDecoration;
-    expect(fill.color, isNot(Colors.transparent));
-    expect(fill.shape, isA<RoundedSuperellipseBorder>());
+    expect(selectedButton.isSelected, isTrue);
+    expect(selectedButton.surfaceStyle, glass.GlassSurfaceStyle.solid);
+    expect(selectedButton.color, isNot(anyOf(isNull, Colors.transparent)));
     expect(high.selected, isFalse);
     expect(find.text(AudioQuality.standard.label), findsOneWidget);
     expect(find.text(AudioQuality.high.label), findsOneWidget);
@@ -105,15 +109,15 @@ void main() {
       );
       await tester.tap(find.text('音质'));
       await tester.pumpAndSettle();
-      final picker = find.byType(ClipRSuperellipse);
-      expect(tester.getSize(picker).width, lessThan(320));
-      final sheet = tester.widget<KgGlass>(find.byType(KgGlass));
-      expect(sheet.radius, closeTo(40.5, 0.001));
-      expect(find.byType(KgGlassBackdrop), findsNothing);
-      expect(
-        find.widgetWithText(KgChoiceRow, AudioQuality.standard.label),
-        findsOneWidget,
+      expect(find.byType(glass.GlassModalSheetScaffold), findsOneWidget);
+      final choice = find.widgetWithText(
+        KgChoiceRow,
+        AudioQuality.standard.label,
       );
+      expect(choice, findsOneWidget);
+      final bounds = tester.getRect(choice);
+      expect(bounds.left, greaterThan(0));
+      expect(bounds.right, lessThan(320));
       final cancel = find.text('取消').hitTestable();
       expect(cancel, findsOneWidget);
       expect(tester.getSize(cancel).height, greaterThan(0));
@@ -179,35 +183,107 @@ void main() {
     expect(trigger.hasPrimaryFocus, isTrue);
   });
 
-  testWidgets('cache slider previews changes and commits only on release', (
+  testWidgets('cache limit shows drag preview and saves only on release', (
     tester,
   ) async {
-    final changes = <double>[];
-    final commits = <double>[];
+    final harness = await UiAppHarness.create();
+    addTearDown(harness.dispose);
+    final cache = _SettingsCache();
+    await tester.pumpWidget(
+      harness.app(
+        builder: (context, child) => ProviderScope(
+          overrides: [audioCacheProvider.overrideWithValue(cache)],
+          child: child,
+        ),
+      ),
+    );
+    harness.router.go('/account/settings');
+    await tester.pumpAndSettle();
+    final slider = find.byType(glass.GlassSlider);
+    await tester.ensureVisible(slider);
+    await tester.pumpAndSettle();
+
+    final semantics = tester.ensureSemantics();
+    try {
+      final control = find.bySemanticsLabel('歌曲缓存上限');
+      String currentDisplay() =>
+          tester.getSemantics(control).getSemanticsData().value;
+      final initialDisplay = currentDisplay();
+      final initialLimit = harness.settings.settings.audioCacheMaxBytes;
+
+      Future<TestGesture> changeByDrag() async {
+        final gesture = await tester.startGesture(tester.getCenter(slider));
+        await gesture.moveBy(const Offset(20, 0));
+        await gesture.moveBy(const Offset(100, 0));
+        await tester.pump();
+        return gesture;
+      }
+
+      final cancelled = await changeByDrag();
+      expect(currentDisplay(), isNot(initialDisplay));
+      expect(harness.settings.settings.audioCacheMaxBytes, initialLimit);
+      expect(cache.writes, isEmpty);
+      await cancelled.cancel();
+      await tester.pumpAndSettle();
+      expect(currentDisplay(), initialDisplay);
+      expect(harness.settings.settings.audioCacheMaxBytes, initialLimit);
+      expect(cache.writes, isEmpty);
+
+      final committed = await changeByDrag();
+      expect(harness.settings.settings.audioCacheMaxBytes, initialLimit);
+      await committed.up();
+      await tester.pumpAndSettle();
+      final updated = harness.settings.settings.audioCacheMaxBytes;
+      expect(updated, greaterThan(initialLimit));
+      expect(cache.writes, [updated]);
+      expect(find.textContaining('已使用 128.0 MB'), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('settings row and its glass switch each toggle once', (
+    tester,
+  ) async {
+    final changes = <bool>[];
     await tester.pumpWidget(
       MaterialApp(
         theme: buildKgTheme(),
         home: Scaffold(
-          body: StorageSettingsPanel(
-            usage: const AudioCacheUsage(
-              totalBytes: 128 * AudioCacheLimits.mebibyte,
-              maxBytes: AudioCacheLimits.defaultBytes,
+          body: StatefulBuilder(
+            builder: (context, setState) => KgToggleRow(
+              title: '减弱透明度',
+              value: changes.lastOrNull ?? false,
+              onChanged: (value) => setState(() => changes.add(value)),
             ),
-            loadingUsage: false,
-            limitBytes: AudioCacheLimits.defaultBytes,
-            busy: false,
-            onChanged: changes.add,
-            onChangeEnd: commits.add,
           ),
         ),
       ),
     );
 
-    await tester.drag(find.byType(Slider), const Offset(120, 0));
+    final toggle = find.byType(glass.GlassSwitch);
+    await tester.tap(toggle);
     await tester.pump();
+    expect(changes, [true]);
 
-    expect(changes, isNotEmpty);
-    expect(commits, hasLength(1));
-    expect(find.textContaining('已使用 128.0 MB'), findsOneWidget);
+    await tester.tap(find.text('减弱透明度'));
+    await tester.pump();
+    expect(changes, [true, false]);
+    expect(tester.widget<glass.GlassSwitch>(toggle).value, isFalse);
   });
+}
+
+class _SettingsCache extends Fake implements AudioCacheManager {
+  final writes = <int>[];
+
+  @override
+  Future<void> setMaxBytes(int bytes) async {
+    writes.add(bytes);
+  }
+
+  @override
+  Future<AudioCacheUsage> usage() async => AudioCacheUsage(
+    totalBytes: 128 * AudioCacheLimits.mebibyte,
+    maxBytes: writes.lastOrNull ?? AudioCacheLimits.defaultBytes,
+  );
 }

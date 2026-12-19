@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:kgmusic/core/widgets/kg_text_editing.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
@@ -11,11 +12,9 @@ class LogEntryTile extends StatelessWidget {
   final AppLogEntry entry;
 
   @override
-  Widget build(BuildContext context) => ExpansionTile(
-    expansionAnimationStyle: AnimationStyle(
-      duration: KgMotion.resolve(context, KgMotion.medium),
-      curve: KgMotion.standard,
-    ),
+  Widget build(BuildContext context) => glass.GlassDisclosureGroup(
+    animationDuration: KgMotion.resolve(context, KgMotion.medium),
+    animationCurve: KgMotion.standard,
     leading: Icon(
       _icon(entry.level),
       color: _color(context, entry.level),
@@ -34,11 +33,10 @@ class LogEntryTile extends StatelessWidget {
       style: TextStyle(color: KgColors.of(context).textMuted, fontSize: 12),
     ),
     childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-    expandedCrossAxisAlignment: CrossAxisAlignment.start,
     children: [
       SelectableText(
         entry.details,
-        contextMenuBuilder: kgTextSelectionToolbar,
+        contextMenuBuilder: glass.GlassEditMenu.adaptiveBuilder,
         selectionControls: kgTextSelectionControls,
         style: TextStyle(
           color: KgColors.of(context).textMuted,

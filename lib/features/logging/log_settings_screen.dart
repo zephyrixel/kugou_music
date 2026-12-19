@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:kgmusic/core/widgets/kg_back_button.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/widgets/kg_refresh.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,12 +49,12 @@ class _LogSettingsScreenState extends ConsumerState<LogSettingsScreen> {
     final logging = ref.watch(appLoggingControllerProvider);
     final entries = _visibleEntries;
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
+      appBar: glass.GlassAppBar(
+        toolbarHeight: kToolbarHeight,
         leading: KgBackButton.forRoute(context),
         title: const Text('诊断与日志'),
         actions: [
-          IconButton(
+          KgGlassAction.icon(
             tooltip: '刷新',
             onPressed: _loading ? null : _refresh,
             icon: const Icon(Icons.refresh_rounded),

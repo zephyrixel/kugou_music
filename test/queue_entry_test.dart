@@ -28,7 +28,7 @@ void main() {
     await tester.pumpWidget(harness.app());
     harness.router.go('/search');
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '歌曲');
+    await tester.enterText(find.byType(EditableText), '歌曲');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 
@@ -71,7 +71,7 @@ void main() {
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(find.text('添加歌曲到队列'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, '可添加');
+    await tester.enterText(find.byType(EditableText).last, '可添加');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
 

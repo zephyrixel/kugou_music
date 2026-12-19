@@ -1,25 +1,28 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
-import 'package:kgmusic/core/widgets/kg_text_editing.dart';
-import 'package:kgmusic/core/widgets/kg_status.dart';
-import 'package:kgmusic/core/widgets/kg_motion.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/cache/cache_policy.dart';
-import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/pagination.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
-import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
-import 'package:kgmusic/core/widgets/playback_insets.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
+import 'package:kgmusic/core/widgets/kg_layout.dart';
+import 'package:kgmusic/core/widgets/kg_motion.dart';
+import 'package:kgmusic/core/widgets/kg_status.dart';
+import 'package:kgmusic/core/widgets/kg_text_editing.dart';
 import 'package:kgmusic/core/widgets/paged_list_controller.dart';
+import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/features/account/account_avatar_button.dart';
 import 'package:kgmusic/features/search/search_input_handoff.dart';
 import 'package:kgmusic/features/search/search_results.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
 class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({super.key});
@@ -221,52 +224,50 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               (largeText &&
                   constraints.maxHeight < KgBreakpoints.compactHeight);
           final colors = KgColors.of(context);
-          const searchShape = OutlineInputBorder(
-            borderRadius: BorderRadius.all(Radius.circular(KgRadii.pill)),
-            borderSide: BorderSide.none,
-          );
-          final search = TextField(
-            contextMenuBuilder: kgTextSelectionToolbar,
+          final mobileHandoff = PlaybackInsets.mobileSearchHandoffOf(context);
+          final typeface = kgTextFieldTypeface(context);
+          final search = glass.GlassTextField(
             selectionControls: kgTextSelectionControls,
+            textStyle: typeface,
+            placeholderStyle: typeface,
             controller: _controller,
             focusNode: _focusNode,
             onChanged: _onChanged,
             textInputAction: TextInputAction.search,
             onSubmitted: _submit,
-            decoration: InputDecoration(
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 10,
-              ),
-              prefixIconConstraints: const BoxConstraints.tightFor(
-                width: 40,
-                height: 48,
-              ),
-              suffixIconConstraints: const BoxConstraints(
-                minWidth: 48,
-                minHeight: 48,
-              ),
-              hintText: _kind == SearchKind.songs ? '歌曲、歌手或专辑' : '搜索公开歌单',
-              prefixIcon: const Icon(Icons.search_rounded, size: 21),
-              fillColor: colors.surface,
-              border: searchShape,
-              enabledBorder: searchShape,
-              focusedBorder: searchShape.copyWith(
-                borderSide: BorderSide(
-                  color: colors.accent.withValues(alpha: 0.56),
-                ),
-              ),
-              suffixIcon: KgStateTransition(
-                alignment: Alignment.center,
-                child: _controller.text.isEmpty
-                    ? const SizedBox(width: 48, height: 48)
-                    : IconButton(
-                        tooltip: '清空搜索',
+            // Mobile scope taps must not dismiss the existing IME session.
+            // The library's default outside policy unfocuses for touch too.
+            onTapOutside: mobileHandoff
+                ? (event) {
+                    if (event.kind != PointerDeviceKind.touch) {
+                      _focusNode.unfocus();
+                    }
+                  }
+                : null,
+            minHeight: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+            shape: const glass.LiquidRoundedRectangle(
+              borderRadius: KgRadii.pill,
+            ),
+            prefixIcon: Icon(
+              Icons.search_rounded,
+              size: 21,
+              color: colors.textMuted,
+            ),
+            placeholder: _kind == SearchKind.songs ? '歌曲、歌手或专辑' : '搜索公开歌单',
+            suffixIcon: KgStateTransition(
+              alignment: Alignment.center,
+              child: _controller.text.isEmpty
+                  ? const SizedBox(width: 44)
+                  : TextFieldTapRegion(
+                      child: KgGlassAction.icon(
                         onPressed: _clearSearch,
-                        icon: const Icon(Icons.cancel_rounded, size: 19),
+                        tooltip: '清空搜索',
+                        foregroundColor: colors.textMuted,
+                        iconSize: 20,
+                        icon: const Icon(CupertinoIcons.clear_circled_solid),
                       ),
-              ),
+                    ),
             ),
           );
           final showModes =
@@ -314,7 +315,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     ),
             ),
           );
-          if (PlaybackInsets.mobileSearchHandoffOf(context)) {
+          if (mobileHandoff) {
             final inset = PlaybackInsets.keyboardInsetOf(context);
             if (inset <= 0) {
               _searchKeyboardSession = false;
@@ -339,7 +340,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 showTabs: showModes,
                 editor: search,
                 tabs: tabs,
-                compactTabs: IconButton(
+                compactTabs: KgGlassAction.icon(
+                  minimumSize: const Size(48, 48),
                   tooltip: songs ? '歌曲搜索，切换到歌单搜索' : '歌单搜索，切换到歌曲搜索',
                   onPressed: () => _selectKind(
                     songs ? SearchKind.playlists : SearchKind.songs,
@@ -509,11 +511,11 @@ class _SearchSuggestions extends StatelessWidget {
       if (recent.isNotEmpty) ...[
         KgSectionHeader(
           title: '最近搜索',
-          action: TextButton(onPressed: onClear, child: const Text('清除')),
+          action: KgGlassAction(onPressed: onClear, child: const Text('清除')),
         ),
         for (final query in recent)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
+          glass.GlassListTile(
+            contentPadding: const EdgeInsets.symmetric(vertical: 10),
             leading: const Icon(Icons.history_rounded),
             title: Text(query, maxLines: 1, overflow: TextOverflow.ellipsis),
             trailing: const Icon(Icons.north_west_rounded, size: 17),
@@ -563,45 +565,47 @@ class _SearchCategory extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: color,
+  Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(11),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Stack(
-        children: [
-          PositionedDirectional(
-            end: -12,
-            bottom: -15,
-            child: ExcludeSemantics(
-              child: Transform.rotate(
-                angle: 0.25,
-                child: Icon(icon, size: 90, color: Colors.white24),
+    child: ColoredBox(
+      color: color,
+      child: KgGlassAction(
+        onPressed: onTap,
+        padding: EdgeInsets.zero,
+        child: Stack(
+          children: [
+            PositionedDirectional(
+              end: -12,
+              bottom: -15,
+              child: ExcludeSemantics(
+                child: Transform.rotate(
+                  angle: 0.25,
+                  child: Icon(icon, size: 90, color: Colors.white24),
+                ),
               ),
             ),
-          ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: 90,
-              minWidth: double.infinity,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
-              child: Align(
-                alignment: AlignmentDirectional.bottomStart,
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 17,
+            ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: 90,
+                minWidth: double.infinity,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+                child: Align(
+                  alignment: AlignmentDirectional.bottomStart,
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 17,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

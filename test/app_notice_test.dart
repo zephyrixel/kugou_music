@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:kgmusic/core/widgets/app_notice.dart';
 import 'package:kgmusic/features/home/home_screen.dart';
 
@@ -30,8 +31,8 @@ void main() {
         final failed = find.text('无法取得下载文件');
         expect(failed.hitTestable(), findsOneWidget);
         expect(
-          tester.widget<SnackBar>(find.byType(SnackBar)).showCloseIcon,
-          isTrue,
+          tester.widget<glass.GlassToast>(find.byType(glass.GlassToast)).type,
+          glass.GlassToastType.error,
         );
 
         // Both timeout and explicit close clear the slot, including at zero
@@ -43,7 +44,7 @@ void main() {
         await tester.pump();
         await tester.pumpAndSettle();
         final close = MaterialLocalizations.of(context).closeButtonTooltip;
-        await tester.tap(find.byTooltip(close));
+        await tester.tap(find.text(close));
         await tester.pumpAndSettle();
         showAppMessage(context, '新的结果');
         await tester.pump();

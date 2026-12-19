@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/widgets/app_dialogs.dart';
@@ -55,7 +56,8 @@ class _MembershipActionsSheetState
               const SizedBox(height: 18),
               _RecordStatus(controller: controller),
               const SizedBox(height: 18),
-              FilledButton.icon(
+              KgGlassAction.icon(
+                kind: KgGlassActionKind.primary,
                 onPressed: controller.busy || controller.claimedToday
                     ? null
                     : () => _claim(context, controller),
@@ -65,7 +67,8 @@ class _MembershipActionsSheetState
                 label: Text(controller.claimedToday ? '今日已领取' : '领取 1 天会员'),
               ),
               const SizedBox(height: 10),
-              OutlinedButton.icon(
+              KgGlassAction.icon(
+                kind: KgGlassActionKind.secondary,
                 onPressed: controller.busy || controller.upgradedToday
                     ? null
                     : () => _upgrade(context, controller),

@@ -2,16 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/cache/cache_policy.dart';
-import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/pagination.dart';
 import 'package:kgmusic/core/models/song.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/kg_text_editing.dart';
 import 'package:kgmusic/core/widgets/paged_list_controller.dart';
 import 'package:kgmusic/core/widgets/paged_list_footer.dart';
 import 'package:kgmusic/core/widgets/song_tile.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
 /// Choose one real catalog song. A destination can reject the selection with
 /// inline feedback without duplicating search, pagination or keyboard state.
@@ -117,7 +118,6 @@ class _SongPickerState extends ConsumerState<_SongPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = KgColors.of(context);
     final account = ref.watch(
       authControllerProvider.select((state) => state.snapshot.userId),
     );
@@ -125,6 +125,7 @@ class _SongPickerState extends ConsumerState<_SongPicker> {
       builder: (context, constraints) {
         final compact = constraints.maxHeight < 170;
         final editorFits = constraints.maxHeight >= 64;
+        final typeface = kgTextFieldTypeface(context);
         return Padding(
           padding: EdgeInsets.all(compact ? 4 : 12),
           child: Column(
@@ -138,7 +139,7 @@ class _SongPickerState extends ConsumerState<_SongPicker> {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
-                    IconButton(
+                    KgGlassAction.icon(
                       tooltip: '关闭添加歌曲',
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close_rounded),
@@ -148,33 +149,27 @@ class _SongPickerState extends ConsumerState<_SongPicker> {
               if (account == widget.userId && editorFits) ...[
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: TextField(
+                  child: glass.GlassTextField.search(
                     controller: _editor,
-                    contextMenuBuilder: kgTextSelectionToolbar,
                     selectionControls: kgTextSelectionControls,
-                    textInputAction: TextInputAction.search,
+                    textStyle: typeface,
+                    placeholderStyle: typeface,
                     onSubmitted: _submit,
-                    decoration: InputDecoration(
-                      hintText: '搜索歌曲',
-                      filled: true,
-                      fillColor: colors.surface,
-                      border: const OutlineInputBorder(
-                        borderRadius: BorderRadius.all(
-                          Radius.circular(KgRadii.pill),
+                    placeholder: '搜索歌曲',
+                    height: 48,
+                    shape: const glass.LiquidRoundedRectangle(
+                      borderRadius: KgRadii.pill,
+                    ),
+                    suffixIcon: TextFieldTapRegion(
+                      child: KgGlassAction.icon(
+                        tooltip: compact ? '关闭添加歌曲' : '搜索歌曲',
+                        icon: Icon(
+                          compact ? Icons.close_rounded : Icons.search_rounded,
                         ),
-                        borderSide: BorderSide.none,
+                        onPressed: compact
+                            ? () => Navigator.of(context).pop()
+                            : () => _submit(_editor.text),
                       ),
-                      suffixIcon: compact
-                          ? IconButton(
-                              tooltip: '关闭添加歌曲',
-                              onPressed: () => Navigator.of(context).pop(),
-                              icon: const Icon(Icons.close_rounded),
-                            )
-                          : IconButton(
-                              tooltip: '搜索歌曲',
-                              onPressed: () => _submit(_editor.text),
-                              icon: const Icon(Icons.search_rounded),
-                            ),
                     ),
                   ),
                 ),
@@ -229,7 +224,10 @@ class _SongPickerState extends ConsumerState<_SongPicker> {
         }
         return footers.isNotEmpty
             ? footers[index - songs.length]
-            : TextButton(onPressed: _pager.loadMore, child: const Text('更多歌曲'));
+            : KgGlassAction(
+                onPressed: _pager.loadMore,
+                child: const Text('更多歌曲'),
+              );
       },
     );
   }

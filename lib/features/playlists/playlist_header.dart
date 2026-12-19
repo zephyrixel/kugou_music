@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_animated_size.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/widgets/artwork_first_frame.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
@@ -230,12 +231,10 @@ class _PlaylistDescriptionState extends State<_PlaylistDescription> {
             ),
           ),
           if (overflows)
-            TextButton(
+            KgGlassAction(
               onPressed: () => setState(() => _expanded = !_expanded),
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                foregroundColor: KgColors.of(context).textMuted,
-              ),
+              padding: EdgeInsets.zero,
+              foregroundColor: KgColors.of(context).textMuted,
               child: Text(_expanded ? '收起简介' : '展开简介'),
             ),
         ],

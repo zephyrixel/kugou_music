@@ -2,6 +2,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
@@ -153,13 +154,12 @@ class _PaneButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KgColors.of(context);
-    return IconButton(
+    return KgGlassAction.icon(
+      kind: KgGlassActionKind.plain,
       tooltip: tooltip,
       isSelected: active,
-      style: IconButton.styleFrom(
-        foregroundColor: active ? colors.background : colors.textMuted,
-        backgroundColor: active ? colors.textMuted : Colors.transparent,
-      ),
+      foregroundColor: active ? colors.background : colors.textMuted,
+      backgroundColor: active ? colors.textMuted : Colors.transparent,
       onPressed: onPressed,
       icon: Icon(icon),
     );

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_motion.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -288,14 +289,13 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
                 alignment: Alignment.bottomRight,
                 child: _following
                     ? const SizedBox.shrink()
-                    : FilledButton.tonalIcon(
+                    : KgGlassAction.icon(
+                        kind: KgGlassActionKind.secondary,
                         onPressed: _resumeFollowing,
                         icon: const Icon(Icons.my_location_rounded, size: 16),
                         label: const Text('回到当前歌词'),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                        ),
+                        minimumSize: const Size(48, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                       ),
               ),
             ),
@@ -423,9 +423,9 @@ class _LyricLineTile extends StatelessWidget {
       selected: active,
       button: true,
       label: [line.text, ?secondary].join('，'),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+      child: KgGlassAction(
+        onPressed: onTap,
+        padding: EdgeInsets.zero,
         child: ExcludeSemantics(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -495,7 +495,7 @@ class _LyricsMessage extends StatelessWidget {
         Text(title, style: TextStyle(color: KgColors.of(context).textMuted)),
         if (actionLabel != null) ...[
           const SizedBox(height: 12),
-          TextButton(onPressed: onAction, child: Text(actionLabel!)),
+          KgGlassAction(onPressed: onAction, child: Text(actionLabel!)),
         ],
       ],
     ),

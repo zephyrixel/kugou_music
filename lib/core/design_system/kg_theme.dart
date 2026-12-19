@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
-import 'package:kgmusic/core/widgets/kg_motion.dart';
 
 const kgSystemUiOverlayStyle = SystemUiOverlayStyle(
   statusBarColor: Colors.transparent,
@@ -135,25 +134,6 @@ abstract final class KgGradients {
   );
 }
 
-/// Playback is a content action, not a settings/link tint.
-ButtonStyle kgPlaybackButtonStyle(
-  BuildContext context, {
-  bool emphasized = false,
-  EdgeInsetsGeometry? padding,
-}) {
-  final colors = KgColors.of(context);
-  final foreground = emphasized ? colors.background : colors.textPrimary;
-  return FilledButton.styleFrom(
-    foregroundColor: foreground,
-    backgroundColor: emphasized ? colors.textPrimary : colors.surface,
-    disabledBackgroundColor: colors.surface,
-    disabledForegroundColor: colors.disabled,
-    overlayColor: foreground,
-    padding: padding,
-    shape: const StadiumBorder(),
-  );
-}
-
 SystemUiOverlayStyle kgSystemUiOverlayFor(Brightness brightness) =>
     brightness == Brightness.dark
     ? kgSystemUiOverlayStyle
@@ -188,7 +168,6 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
         error: colors.error,
       );
   return ThemeData(
-    useMaterial3: true,
     brightness: brightness,
     scaffoldBackgroundColor: colors.background,
     colorScheme: scheme,
@@ -291,208 +270,10 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
         color: colors.textPrimary,
       ),
     ),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      floatingLabelBehavior: FloatingLabelBehavior.never,
-      fillColor: WidgetStateColor.resolveWith(
-        (states) => states.contains(WidgetState.focused)
-            ? colors.elevatedHigh
-            : colors.surface,
-      ),
-      hintStyle: TextStyle(color: colors.textMuted, fontSize: 16),
-      labelStyle: TextStyle(color: colors.textMuted, fontSize: 16),
-      helperStyle: TextStyle(color: colors.textMuted, height: 1.4),
-      errorStyle: TextStyle(color: colors.error, height: 1.4),
-      errorMaxLines: 3,
-      prefixIconColor: colors.textMuted,
-      suffixIconColor: colors.textMuted,
-      prefixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      suffixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: KgSpacing.md,
-        vertical: KgSpacing.md,
-      ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: colors.accent.withValues(alpha: 0.56)),
-      ),
-      disabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: colors.error),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: colors.error),
-      ),
-    ),
-    cardTheme: CardThemeData(
-      color: colors.elevated,
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(KgRadii.large),
-        side: BorderSide(color: colors.borderSubtle),
-      ),
-    ),
-    listTileTheme: ListTileThemeData(
-      iconColor: colors.textMuted,
-      textColor: colors.textPrimary,
-      minTileHeight: 64,
-      contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      titleTextStyle: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w500,
-        color: colors.textPrimary,
-        height: 1.4,
-      ),
-      subtitleTextStyle: TextStyle(
-        fontSize: 13,
-        color: colors.textMuted,
-        height: 1.4,
-      ),
-    ),
     dividerTheme: DividerThemeData(
       color: colors.borderSubtle,
       thickness: 1,
       space: 1,
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style:
-          FilledButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            disabledForegroundColor: colors.disabled,
-            disabledBackgroundColor: colors.elevatedHigh,
-            shape: const StadiumBorder(),
-            textStyle: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-          ).copyWith(
-            overlayColor: _controlOverlay(colors.onAccent),
-            foregroundBuilder: _buttonFeedback,
-          ),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style:
-          OutlinedButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            foregroundColor: colors.textPrimary,
-            backgroundColor: colors.surface,
-            disabledForegroundColor: colors.disabled,
-            shape: const StadiumBorder(),
-          ).copyWith(
-            overlayColor: _controlOverlay(colors.accent),
-            foregroundBuilder: _buttonFeedback,
-            side: WidgetStateProperty.resolveWith(
-              (states) => states.contains(WidgetState.focused)
-                  ? BorderSide(color: colors.accent.withValues(alpha: 0.60))
-                  : BorderSide.none,
-            ),
-          ),
-    ),
-    iconButtonTheme: IconButtonThemeData(
-      style:
-          IconButton.styleFrom(
-            minimumSize: const Size.square(48),
-            foregroundColor: colors.textPrimary,
-            disabledForegroundColor: colors.disabled,
-          ).copyWith(
-            overlayColor: _controlOverlay(colors.accent),
-            foregroundBuilder: _buttonFeedback,
-          ),
-    ),
-    textButtonTheme: TextButtonThemeData(
-      style:
-          TextButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            disabledForegroundColor: colors.disabled,
-            textStyle: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-          ).copyWith(
-            overlayColor: _controlOverlay(colors.accent),
-            foregroundBuilder: _buttonFeedback,
-          ),
-    ),
-    bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: colors.elevated,
-      surfaceTintColor: Colors.transparent,
-      showDragHandle: true,
-      dragHandleColor: colors.borderHighlight,
-      dragHandleSize: Size(32, 4),
-      modalBarrierColor: Color(0x99000000),
-      constraints: BoxConstraints(maxWidth: 560),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(KgRadii.hero)),
-        side: BorderSide(color: colors.borderSubtle),
-      ),
-      clipBehavior: Clip.antiAlias,
-    ),
-    dialogTheme: DialogThemeData(
-      backgroundColor: colors.elevated,
-      surfaceTintColor: Colors.transparent,
-      titleTextStyle: TextStyle(
-        fontSize: 20,
-        fontWeight: FontWeight.w600,
-        height: 1.35,
-        color: colors.textPrimary,
-      ),
-      contentTextStyle: TextStyle(
-        fontSize: 14,
-        height: 1.5,
-        color: colors.textMuted,
-      ),
-      actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(KgRadii.large),
-        side: BorderSide(color: colors.borderHighlight),
-      ),
-    ),
-    snackBarTheme: SnackBarThemeData(
-      backgroundColor: colors.elevatedHigh,
-      contentTextStyle: TextStyle(
-        color: colors.textPrimary,
-        fontWeight: FontWeight.w400,
-        height: 1.35,
-      ),
-      actionTextColor: colors.accent,
-      closeIconColor: Colors.white,
-      behavior: SnackBarBehavior.floating,
-      elevation: 4,
-      insetPadding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(KgRadii.medium),
-        side: BorderSide(color: colors.borderHighlight),
-      ),
-    ),
-    sliderTheme: SliderThemeData(
-      activeTrackColor: colors.accent,
-      inactiveTrackColor: colors.divider,
-      secondaryActiveTrackColor: Color(0x60FFFFFF),
-      thumbColor: colors.accent,
-      overlayColor: Color(0x280068D7),
-      trackHeight: 3,
-      thumbShape: RoundSliderThumbShape(
-        enabledThumbRadius: 5,
-        disabledThumbRadius: 4,
-      ),
-      overlayShape: RoundSliderOverlayShape(overlayRadius: 16),
-      trackShape: RoundedRectSliderTrackShape(),
     ),
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 500),
@@ -504,51 +285,5 @@ ThemeData buildKgTheme({Brightness brightness = Brightness.light}) {
         border: Border.all(color: colors.borderHighlight),
       ),
     ),
-    switchTheme: SwitchThemeData(
-      overlayColor: _controlOverlay(colors.accent),
-      trackOutlineColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected)
-            ? Colors.transparent
-            : colors.borderHighlight,
-      ),
-    ),
-    expansionTileTheme: ExpansionTileThemeData(
-      expansionAnimationStyle: const AnimationStyle(
-        duration: KgMotion.medium,
-        curve: KgMotion.standard,
-      ),
-      tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-      childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-      iconColor: colors.accent,
-      collapsedIconColor: colors.textMuted,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(KgRadii.medium),
-      ),
-      collapsedShape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(KgRadii.medium),
-      ),
-      clipBehavior: Clip.antiAlias,
-    ),
   );
 }
-
-Widget _buttonFeedback(
-  BuildContext context,
-  Set<WidgetState> states,
-  Widget? child,
-) => KgPressFeedback(states: states, child: child ?? const SizedBox.shrink());
-
-WidgetStateProperty<Color?> _controlOverlay(Color color) =>
-    WidgetStateProperty.resolveWith((states) {
-      if (states.contains(WidgetState.disabled)) return Colors.transparent;
-      if (states.contains(WidgetState.focused)) {
-        return color.withValues(alpha: 0.18);
-      }
-      if (states.contains(WidgetState.pressed)) {
-        return color.withValues(alpha: 0.12);
-      }
-      if (states.contains(WidgetState.hovered)) {
-        return color.withValues(alpha: 0.06);
-      }
-      return null;
-    });

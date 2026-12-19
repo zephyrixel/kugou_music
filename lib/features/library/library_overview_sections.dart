@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_glass_row.dart';
 import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/providers.dart';
@@ -12,6 +14,7 @@ import 'package:kgmusic/core/widgets/kg_back_button.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/account/account_avatar_button.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 enum _LibraryAction { sync, settings }
 
@@ -35,13 +38,11 @@ class LibraryHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final title = playlistsOnly ? '歌单' : '资料库';
     final actions = [
-      KgGlass(
-        role: KgGlassRole.toolbar,
-        interactive: true,
+      KgGlassPanel(
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton(
+            KgGlassAction.icon(
               tooltip: '创建歌单',
               onPressed: canCreate ? onCreate : null,
               icon: const Icon(Icons.playlist_add_rounded),
@@ -143,8 +144,14 @@ class LibraryPinnedPlaylists extends StatelessWidget {
           for (final playlist in playlists)
             SizedBox(
               width: side,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(KgRadii.small),
+              child: GlassButton.custom(
+                shape: const LiquidRoundedSuperellipse(
+                  borderRadius: KgRadii.small,
+                ),
+                style: GlassButtonStyle.transparent,
+                interactionScale: 1.025,
+                stretch: 0.10,
+                persistPressOnDrag: false,
                 onTap: () => context.push(
                   '/playlist',
                   extra: PlaylistTarget.library(playlist),
@@ -192,10 +199,9 @@ class LibraryCollectionLink extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    horizontalTitleGap: 14,
-    minTileHeight: 52,
-    minLeadingWidth: 26,
+  Widget build(BuildContext context) => KgGlassRow(
+    minimumHeight: 52,
+
     contentPadding: const EdgeInsets.symmetric(horizontal: 2),
     leading: Icon(icon, color: KgColors.of(context).textPrimary, size: 23),
     title: Text(title, style: Theme.of(context).textTheme.bodyLarge),

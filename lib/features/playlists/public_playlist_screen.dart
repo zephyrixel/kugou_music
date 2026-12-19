@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/cache/cache_policy.dart';
 import 'package:kgmusic/core/downloads/download_playlist.dart';
 import 'package:kgmusic/core/models/pagination.dart';
@@ -107,7 +108,7 @@ class _PublicPlaylistScreenState extends ConsumerState<PublicPlaylistScreen> {
       scrollController: _scrollController,
       onRefresh: () => _pager.reset(forceRefresh: true, keepItems: true),
       onRetry: () => _pager.reset(),
-      trailing: IconButton(
+      trailing: KgGlassAction.icon(
         tooltip: '收藏歌单',
         onPressed: widget.playlist.globalCollectionId == null ? null : _collect,
         icon: const Icon(Icons.library_add_outlined),

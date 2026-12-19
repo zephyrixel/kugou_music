@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_refresh.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -181,7 +182,8 @@ class LibraryScreen extends ConsumerWidget {
           child: KgEmptyView(
             '还没有自建或收藏的歌单',
             icon: Icons.queue_music_rounded,
-            action: FilledButton.icon(
+            action: KgGlassAction.icon(
+              kind: KgGlassActionKind.primary,
               onPressed: () => _createPlaylist(context, ref),
               icon: const Icon(Icons.add_rounded),
               label: const Text('创建歌单'),
@@ -209,13 +211,16 @@ class LibraryScreen extends ConsumerWidget {
                   : null,
               trailing: userId == null || localId == null || !pins.hasValue
                   ? null
-                  : IconButton(
+                  : KgGlassAction.icon(
                       tooltip: pinned
                           ? '取消置顶：${playlist.name}'
                           : '置顶：${playlist.name}',
                       isSelected: pinned,
-                      selectedIcon: const Icon(Icons.push_pin_rounded),
-                      icon: const Icon(Icons.push_pin_outlined),
+                      icon: Icon(
+                        pinned
+                            ? Icons.push_pin_rounded
+                            : Icons.push_pin_outlined,
+                      ),
                       onPressed: () async {
                         try {
                           await ref

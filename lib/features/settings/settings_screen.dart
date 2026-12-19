@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:kgmusic/core/widgets/kg_back_button.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +27,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   AudioCacheUsage? _usage;
-  int? _draftLimitBytes;
+  int? _pendingLimitBytes;
   bool _changingQuality = false;
   bool _updatingLimit = false;
   bool _clearingCache = false;
@@ -43,11 +44,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final controller = ref.watch(appSettingsControllerProvider);
     final settings = controller.settings;
-    final limitBytes = _draftLimitBytes ?? settings.audioCacheMaxBytes;
+    final limitBytes = _pendingLimitBytes ?? settings.audioCacheMaxBytes;
     return Scaffold(
       backgroundColor: KgColors.of(context).surface,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
+      appBar: glass.GlassAppBar(
+        toolbarHeight: kToolbarHeight,
         leading: KgBackButton.forRoute(context),
         title: const Text('设置'),
       ),
@@ -90,8 +91,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               loadingUsage: _loadingUsage,
               limitBytes: limitBytes,
               busy: _updatingLimit,
-              onChanged: (value) =>
-                  setState(() => _draftLimitBytes = _bytesFromSlider(value)),
               onChangeEnd: _saveLimit,
             ),
             if (ref.watch(downloadManagerProvider) != null) ...[
@@ -143,7 +142,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _saveLimit(double value) async {
     final bytes = _bytesFromSlider(value);
     setState(() {
-      _draftLimitBytes = bytes;
+      _pendingLimitBytes = bytes;
       _updatingLimit = true;
     });
     var saved = false;
@@ -164,7 +163,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } finally {
       if (mounted) {
         setState(() {
-          _draftLimitBytes = null;
+          _pendingLimitBytes = null;
           _updatingLimit = false;
         });
       }

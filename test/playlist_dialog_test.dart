@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/widgets/app_dialogs.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 void main() {
   testWidgets(
@@ -16,7 +17,7 @@ void main() {
       );
       await tester.tap(find.text('打开'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField), '   ');
+      await tester.enterText(find.byType(GlassTextField), '   ');
       await tester.tap(find.text('确认'));
       await tester.pumpAndSettle();
       expect(find.text('请输入歌单名称'), findsOneWidget);
@@ -27,9 +28,9 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(result, isNull);
 
-      await tester.enterText(find.byType(TextFormField), '  晚风  ');
-      final toggle = find.byType(SwitchListTile);
-      expect(Theme.of(tester.element(toggle)).platform, TargetPlatform.iOS);
+      await tester.enterText(find.byType(GlassTextField), '  晚风  ');
+      final toggle = find.byType(GlassSwitch);
+      expect(find.byType(GlassModalSheetScaffold), findsOneWidget);
       await tester.tap(toggle);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
@@ -66,7 +67,7 @@ void main() {
       );
       await tester.tap(find.text('打开'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('kg-confirmation')), findsOneWidget);
+      expect(find.byType(GlassDialog), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
@@ -105,14 +106,21 @@ void main() {
         bottom: 200 * tester.view.devicePixelRatio,
       );
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField).first, '   ');
+      final save = find.text('保存');
+      expect(tester.getBottomRight(save).dy, lessThanOrEqualTo(368));
+      expect(
+        tester.getBottomRight(find.byType(GlassTextField).first).dy,
+        lessThanOrEqualTo(368),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.enterText(find.byType(GlassTextField).first, '   ');
       await tester.ensureVisible(find.text('保存'));
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
       expect(find.text('请输入歌单名称'), findsOneWidget);
       expect(result, isNull);
-      await tester.ensureVisible(find.byType(TextFormField).first);
-      await tester.enterText(find.byType(TextFormField).first, '  晚风  ');
+      await tester.ensureVisible(find.byType(GlassTextField).first);
+      await tester.enterText(find.byType(GlassTextField).first, '  晚风  ');
       await tester.ensureVisible(find.text('保存'));
       await tester.tap(find.text('保存'));
       await tester.pumpAndSettle();
@@ -132,11 +140,14 @@ Widget _launcher(
   double textScale = 1,
 }) => MaterialApp(
   theme: buildKgTheme(),
-  builder: (context, child) => MediaQuery(
-    data: MediaQuery.of(
-      context,
-    ).copyWith(textScaler: TextScaler.linear(textScale)),
-    child: child!,
+  builder: (context, child) => GlassTheme(
+    data: const GlassThemeData.ios27(),
+    child: MediaQuery(
+      data: MediaQuery.of(
+        context,
+      ).copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child!,
+    ),
   ),
   home: Scaffold(
     body: Builder(

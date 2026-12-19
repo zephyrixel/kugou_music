@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -96,8 +97,6 @@ void main() {
     final context = tester.element(find.byType(Scaffold).last);
     showAppMessage(context, '已加入下载队列');
     await tester.pump();
-    final snackBar = tester.widget<SnackBar>(find.byType(SnackBar).first);
-    expect(snackBar.animation?.status, AnimationStatus.completed);
     expect(find.text('已加入下载队列').hitTestable(), findsOneWidget);
   });
 
@@ -131,30 +130,23 @@ void main() {
     expect(known, findsOneWidget);
     expect(tester.getSemantics(unknown).value, isEmpty);
     expect(tester.getSemantics(known).value, '50%');
-    final fill = find.descendant(
-      of: unknown,
-      matching: find.byType(FractionallySizedBox),
-    );
-    expect(fill, findsOneWidget);
-    final ink = find.descendant(of: fill, matching: find.byType(DecoratedBox));
-    final start = tester.getTopLeft(ink);
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(tester.getTopLeft(ink).dx, greaterThan(start.dx));
+    double? progress(Finder label) => tester
+        .widget<glass.GlassProgressIndicator>(
+          find.descendant(
+            of: label,
+            matching: find.byType(glass.GlassProgressIndicator),
+          ),
+        )
+        .value;
+    expect(progress(unknown), isNull);
+    expect(progress(known), 0.5);
 
     reduced.value = true;
     await tester.pumpAndSettle();
-    expect(unknown, findsOneWidget);
-    expect(fill, findsNothing);
+    expect(progress(unknown), 0);
+    expect(progress(known), 0.5);
     expect(tester.getSemantics(unknown).value, isEmpty);
     expect(tester.getSemantics(known).value, '50%');
-    final determinateFill = find.descendant(
-      of: known,
-      matching: find.byType(FractionallySizedBox),
-    );
-    expect(
-      tester.widget<FractionallySizedBox>(determinateFill).widthFactor,
-      0.5,
-    );
     semantics.dispose();
   });
 
@@ -236,7 +228,7 @@ void main() {
     await tester.pumpAndSettle();
     harness.router.go('/search');
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '海');
+    await tester.enterText(find.byType(EditableText), '海');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     Finder mode(String label) => find
@@ -298,7 +290,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(EditableText), findsOneWidget);
     final playlistMode = find.descendant(
       of: find.byType(SearchScreen),
       matching: find.text('歌单'),

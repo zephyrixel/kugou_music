@@ -1,14 +1,16 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/dock_layout.dart';
 import 'package:kgmusic/app/dock_keyboard_transition.dart';
 import 'package:kgmusic/app/music_destination.dart';
-import 'package:kgmusic/core/design_system/kg_glass.dart';
-import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/widgets/kg_brand_mark.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.navigationShell});
@@ -89,6 +91,7 @@ class _AppShellState extends State<AppShell> {
                 child: MusicTabBar(
                   selectedIndex: widget.navigationShell.currentIndex,
                   density: insets?.navigationDensity ?? 0,
+                  minimized: insets?.minimizingNavigation ?? false,
                   onExpand: () => insets?.onMinimizeNavigation?.call(false),
                   onDestinationSelected: (index) =>
                       _goBranch(index, fromDock: true),
@@ -105,12 +108,14 @@ class MusicTabBar extends StatefulWidget {
     required this.selectedIndex,
     required this.onDestinationSelected,
     this.density = 0,
+    this.minimized = false,
     this.onExpand,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
   final double density;
+  final bool minimized;
   final VoidCallback? onExpand;
 
   @override
@@ -118,264 +123,201 @@ class MusicTabBar extends StatefulWidget {
 }
 
 class _MusicTabBarState extends State<MusicTabBar> {
-  final _focusedSlot = ValueNotifier<int?>(null);
+  static final _tabs = _buildTabs();
+  static final _minimizedTabs = _buildTabs(minimized: true);
+
+  static List<GlassTab> _buildTabs({bool minimized = false}) => [
+    for (final destination in MusicDestination.values)
+      GlassTab(
+        icon: Icon(destination.icon),
+        activeIcon: Icon(destination.selectedIcon),
+        label: destination.label,
+        semanticLabel: minimized
+            ? '展开导航：${destination.label}'
+            : destination.label,
+        semanticsIdentifier: 'kg-dock-${destination.name}',
+      ),
+  ];
+
+  final _pointers = <int>{};
+  final _finishingPointers = <int>{};
+  _DockPress? _press;
 
   @override
-  void dispose() {
-    _focusedSlot.dispose();
-    super.dispose();
+  void didUpdateWidget(MusicTabBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.minimized != widget.minimized ||
+        oldWidget.selectedIndex != widget.selectedIndex) {
+      _press = null;
+    }
+  }
+
+  void _onDown(PointerDownEvent event) {
+    final firstPointer = _pointers.isEmpty;
+    _pointers.add(event.pointer);
+    if (firstPointer && !widget.minimized && event.buttons == kPrimaryButton) {
+      _press = _DockPress(event);
+    }
+  }
+
+  void _onMove(PointerMoveEvent event) {
+    final press = _press;
+    if (press?.pointer == event.pointer) press!.update(event);
+  }
+
+  void _finish(PointerEvent event, {int? tab}) {
+    _pointers.remove(event.pointer);
+    _finishingPointers.add(event.pointer);
+    // The package also reports a selection from tap-down and drag cancellation
+    // (including end-of-frame recovery). Those drive optics, not app routes.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      scheduleMicrotask(() => _finishingPointers.remove(event.pointer));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+    final press = _press;
+    if (press == null || press.pointer != event.pointer) return;
+    _press = null;
+    press.update(event);
+    if (!widget.minimized &&
+        !press.vertical &&
+        tab != null &&
+        (!press.dragging || tab != widget.selectedIndex)) {
+      widget.onDestinationSelected(tab);
+    }
+  }
+
+  void _activateTab(int index) {
+    // Native focus/semantics still activate without a raw pointer.
+    if (!widget.minimized && _pointers.isEmpty && _finishingPointers.isEmpty) {
+      widget.onDestinationSelected(index);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final selectedIndex = widget.selectedIndex;
-    final density = widget.density;
+    final layout = DockLayout(context, wide: false, hasTabs: true);
+    final direction = Directionality.of(context);
     final colors = KgColors.of(context);
-    final highContrast = MediaQuery.highContrastOf(context);
-    final solid = highContrast || KgGlassSettings.solidOf(context);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final accent = highContrast
+    final accessibility = GlassAccessibilityData.of(context);
+    final solid = accessibility.reduceTransparency;
+    final accent = MediaQuery.highContrastOf(context)
         ? colors.accentHighContrast
-        : solid && !dark
+        : solid
         ? colors.accentSecondary
         : colors.accent;
-    final lensFill = solid
-        ? (dark ? const Color(0xFF171719) : const Color(0xFFE8E8ED))
-        : Colors.black.withValues(alpha: dark ? 0.32 : 0.07);
-    final compactActive = density >= 0.54;
-    Widget label(MusicDestination destination, Color color) => _TabLabel(
-      destination: destination,
-      selected: selectedIndex == destination.index,
-      color: color,
-    );
-    final content = Row(
-      children: [
-        for (final destination in MusicDestination.values)
-          Expanded(
-            child: _DockTabControl(
-              label: destination.label,
-              selected: selectedIndex == destination.index,
-              onActivate: () => widget.onDestinationSelected(destination.index),
-              onHighlight: (visible) {
-                final index = destination.index;
-                if (visible) {
-                  _focusedSlot.value = index;
-                } else if (_focusedSlot.value == index) {
-                  _focusedSlot.value = null;
-                }
-              },
-              child: label(destination, colors.textPrimary),
-            ),
-          ),
-      ],
-    );
-    final layout = DockLayout(context, wide: false, hasTabs: true);
     return Padding(
       padding: layout.margins,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final expanded = constraints.maxWidth;
-          final width =
-              expanded + (KgNavigation.compactBarWidth - expanded) * density;
-          final compactOpacity = const Interval(0.32, 0.84).transform(density);
-          final fullOpacity = 1 - const Interval(0.18, 0.66).transform(density);
-          Widget face(double opacity, bool active, Widget child) => Offstage(
-            offstage: opacity == 0,
-            child: ExcludeSemantics(
-              excluding: !active,
-              child: ExcludeFocus(
-                excluding: !active,
-                child: IgnorePointer(
-                  ignoring: !active,
-                  child: Opacity(opacity: opacity, child: child),
+      child: SizedBox(
+        height: layout.height,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final expandedWidth = constraints.maxWidth;
+            final removedWidth =
+                (expandedWidth - KgNavigation.compactBarWidth).clamp(
+                  0.0,
+                  double.infinity,
+                ) *
+                widget.density;
+            // The library's start anchor is physical left even when its tabs
+            // are RTL. Mirror only the placement; the package mirrors the tabs.
+            final origin = Offset(
+              direction == TextDirection.rtl ? removedWidth : 0,
+              0,
+            );
+            final hitRect =
+                origin & Size(expandedWidth - removedWidth, layout.height);
+            return Listener(
+              onPointerDown: _onDown,
+              onPointerMove: _onMove,
+              onPointerUp: (event) {
+                int? tab;
+                if (hitRect.contains(event.localPosition)) {
+                  final x = event.localPosition.dx - hitRect.left;
+                  final slot = (x * _tabs.length / hitRect.width).floor();
+                  tab = direction == TextDirection.rtl
+                      ? _tabs.length - 1 - slot
+                      : slot;
+                }
+                _finish(event, tab: tab);
+              },
+              onPointerCancel: _finish,
+              child: Transform.translate(
+                offset: origin,
+                child: FocusableActionDetector(
+                  // Expanded tabs provide their own keyboard focus regions.
+                  enabled: widget.minimized && widget.onExpand != null,
+                  includeFocusSemantics: false,
+                  actions: {
+                    ActivateIntent: CallbackAction<ActivateIntent>(
+                      onInvoke: (_) {
+                        widget.onExpand?.call();
+                        return null;
+                      },
+                    ),
+                  },
+                  child: GlassTabBar.minimizable(
+                    tabs: widget.minimized ? _minimizedTabs : _tabs,
+                    selectedIndex: widget.selectedIndex,
+                    minimized: widget.minimized,
+                    onMinimizedTabTap: widget.onExpand,
+                    onTabSelected: _activateTab,
+                    horizontalPadding: 0,
+                    verticalPadding: 0,
+                    barHeight: layout.height,
+                    minimizedBarHeight: KgNavigation.compactBarWidth,
+                    iconSize: 22,
+                    iconLabelSpacing: 2,
+                    labelFontSize: 10,
+                    selectedIconColor: accent,
+                    selectedLabelColor: accent,
+                    unselectedIconColor: colors.textPrimary,
+                    unselectedLabelColor: colors.textPrimary,
+                    quality: solid ? GlassQuality.minimal : null,
+                    settings: solid
+                        ? LiquidGlassSettings(
+                            glassColor: colors.elevated,
+                            blur: 0,
+                          )
+                        : null,
+                    indicatorColor: solid ? colors.elevatedHigh : null,
+                    indicatorLens: solid ? IndicatorLensOptics.disabled : null,
+                    indicatorJelly: accessibility.reduceMotion
+                        ? IndicatorJellyPhysics.disabled
+                        : null,
+                    interactionBehavior: accessibility.reduceMotion
+                        ? GlassInteractionBehavior.none
+                        : GlassInteractionBehavior.full,
+                    whitenAtBottom: !solid,
+                  ),
                 ),
               ),
-            ),
-          );
-          return Align(
-            alignment: AlignmentDirectional.centerStart,
-            heightFactor: 1,
-            child: SizedBox(
-              width: width,
-              height: layout.height,
-              child: Stack(
-                clipBehavior: Clip.none,
-                fit: StackFit.expand,
-                children: [
-                  KgLiquidSelection(
-                    selectedIndex: selectedIndex,
-                    labels: FocusTraversalGroup(child: content),
-                    solid: solid,
-                    accentInk: (
-                      color: accent,
-                      child: Row(
-                        children: [
-                          for (final destination in MusicDestination.values)
-                            Expanded(child: label(destination, accent)),
-                        ],
-                      ),
-                    ),
-                    count: MusicDestination.values.length,
-                    active: !compactActive,
-                    visibility: fullOpacity,
-                    trackWidth: expanded,
-                    inset: 4,
-                    optics: !solid,
-                    onSelected: widget.onDestinationSelected,
-                    foreground: ValueListenableBuilder<int?>(
-                      valueListenable: _focusedSlot,
-                      builder: (context, slot, _) => Row(
-                        children: [
-                          for (final destination in MusicDestination.values)
-                            Expanded(
-                              child: slot == destination.index
-                                  ? const _DockFocusRing(
-                                      key: ValueKey('dock-keyboard-focus'),
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
-                        ],
-                      ),
-                    ),
-                    fill: lensFill,
-                    // All ink is painted above this clean tray.
-                    child: const KgGlass(
-                      role: KgGlassRole.dock,
-                      child: SizedBox.expand(),
-                    ),
-                  ),
-                  face(
-                    compactOpacity,
-                    compactActive,
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: SizedBox(
-                        width: KgNavigation.compactBarWidth,
-                        child: IconButton(
-                          tooltip: '展开导航',
-                          onPressed: widget.onExpand,
-                          icon: Icon(
-                            MusicDestination.values[selectedIndex].selectedIcon,
-                            color: accent,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
 }
 
-/// Touch is owned by the tray; each slot still has a real keyboard and
-/// accessibility activation target, without a competing long-press Tooltip.
-class _DockTabControl extends StatelessWidget {
-  const _DockTabControl({
-    required this.label,
-    required this.selected,
-    required this.onActivate,
-    required this.onHighlight,
-    required this.child,
-  });
+class _DockPress {
+  _DockPress(PointerDownEvent event)
+    : pointer = event.pointer,
+      origin = event.position,
+      slop = event.kind == PointerDeviceKind.mouse ? 4 : 12;
 
-  final String label;
-  final bool selected;
-  final VoidCallback onActivate;
-  final ValueChanged<bool> onHighlight;
-  final Widget child;
+  final int pointer;
+  final Offset origin;
+  final double slop;
+  bool dragging = false;
+  bool vertical = false;
 
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: label,
-    button: true,
-    selected: selected,
-    onTap: onActivate,
-    child: Tooltip(
-      message: label,
-      excludeFromSemantics: true,
-      triggerMode: TooltipTriggerMode.manual,
-      child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.click,
-        onShowFocusHighlight: onHighlight,
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              onActivate();
-              return null;
-            },
-          ),
-        },
-        child: ExcludeSemantics(child: child),
-      ),
-    ),
-  );
-}
-
-class _DockFocusRing extends StatelessWidget {
-  const _DockFocusRing({super.key});
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(2),
-    child: SizedBox.expand(
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          shape: StadiumBorder(
-            side: BorderSide(
-              width: 2,
-              color: KgColors.of(context).accentHighContrast,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _TabLabel extends StatelessWidget {
-  const _TabLabel({
-    required this.destination,
-    required this.selected,
-    required this.color,
-  });
-
-  final MusicDestination destination;
-  final bool selected;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      Icon(
-        selected ? destination.selectedIcon : destination.icon,
-        size: 22,
-        color: color,
-      ),
-      const SizedBox(height: 2),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            destination.label,
-            maxLines: 1,
-            style: TextStyle(
-              fontSize: 10,
-              height: 1.15,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ),
-      ),
-    ],
-  );
+  void update(PointerEvent event) {
+    if (dragging || vertical) return;
+    final delta = event.position - origin;
+    if (delta.distance <= slop) return;
+    vertical = delta.dy.abs() > delta.dx.abs();
+    dragging = !vertical;
+  }
 }
 
 class _WideShell extends StatelessWidget {
@@ -433,7 +375,7 @@ class MusicSidebar extends StatelessWidget {
     return SizedBox(
       width: KgNavigation.railWidthOf(context),
       height: double.infinity,
-      child: Material(
+      child: ColoredBox(
         color: colors.surface,
         child: FocusTraversalGroup(
           child: SingleChildScrollView(
@@ -497,59 +439,45 @@ class _SidebarDestination extends StatelessWidget {
     final labelColor = selected && !contrast
         ? colors.accentSecondary
         : foreground;
-    return MergeSemantics(
-      key: ValueKey(destination),
-      child: Semantics(
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: selected ? colors.selected : null,
+        shape: selected && contrast
+            ? _shape.copyWith(side: BorderSide(color: accent))
+            : _shape,
+      ),
+      child: GlassButton.custom(
+        key: ValueKey(destination),
         label: destination.label,
-        selected: selected,
-        button: true,
-        child: Ink(
-          decoration: ShapeDecoration(
-            color: selected ? colors.selected : null,
-            shape: selected && contrast
-                ? _shape.copyWith(side: BorderSide(color: accent))
-                : _shape,
-          ),
-          child: InkWell(
-            customBorder: _shape,
-            overlayColor: WidgetStateProperty.resolveWith((states) {
-              if (states.contains(WidgetState.focused)) return colors.focus;
-              if (states.contains(WidgetState.pressed)) return colors.pressed;
-              return null;
-            }),
-            onTap: onTap,
-            child: ExcludeSemantics(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        selected ? destination.selectedIcon : destination.icon,
-                        size: 20,
-                        color: foreground,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          destination.label,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(
-                                color: labelColor,
-                                fontWeight: selected
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                              ),
-                        ),
-                      ),
-                    ],
+        isSelected: selected,
+        onTap: onTap,
+        style: GlassButtonStyle.transparent,
+        shape: const LiquidRoundedSuperellipse(borderRadius: KgRadii.medium),
+        interactionScale: 1,
+        stretch: 0,
+        persistPressOnDrag: false,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  selected ? destination.selectedIcon : destination.icon,
+                  size: 20,
+                  color: foreground,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    destination.label,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      color: labelColor,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
           ),
         ),

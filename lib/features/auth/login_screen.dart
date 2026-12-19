@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:kgmusic/core/widgets/kg_text_editing.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/widgets/kg_animated_size.dart';
 import 'package:kgmusic/core/widgets/kg_brand_mark.dart';
 import 'package:kgmusic/core/widgets/kg_form_group.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
-import 'package:kgmusic/features/auth/auth_input.dart';
 import 'package:kgmusic/features/auth/auth_controller.dart';
+import 'package:kgmusic/features/auth/auth_input.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -111,16 +111,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const SizedBox(height: KgSpacing.xxl),
                   KgFormGroup(
                     children: [
-                      TextField(
-                        contextMenuBuilder: kgTextSelectionToolbar,
-                        selectionControls: kgTextSelectionControls,
+                      KgFormField(
+                        label: '手机号',
+                        hint: '含区号时以 + 开头',
+                        error: _mobileError,
                         controller: _mobile,
                         keyboardType: TextInputType.phone,
                         autofillHints: const [
                           AutofillHints.telephoneNumberNational,
                         ],
                         textInputAction: TextInputAction.next,
-                        onEditingComplete: _codeFocus.requestFocus,
+                        onSubmitted: (_) => _codeFocus.requestFocus(),
                         onChanged: (_) {
                           if (_mobileError != null) {
                             setState(() => _mobileError = null);
@@ -129,16 +130,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(RegExp(r'[0-9+]')),
                         ],
-                        decoration: kgFormInput(
-                          context,
-                          label: '手机号',
-                          hint: '含区号时以 + 开头',
-                          error: _mobileError,
-                        ),
                       ),
-                      TextField(
-                        contextMenuBuilder: kgTextSelectionToolbar,
-                        selectionControls: kgTextSelectionControls,
+                      KgFormField(
+                        label: '验证码',
+                        hint: '4–8 位数字',
+                        error: _codeError,
                         controller: _code,
                         focusNode: _codeFocus,
                         keyboardType: TextInputType.number,
@@ -154,26 +150,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
                         ],
-                        decoration: kgFormInput(
-                          context,
-                          label: '验证码',
-                          hint: '4–8 位数字',
-                          error: _codeError,
-                        ),
                       ),
                     ],
                   ),
                   Align(
                     alignment: AlignmentDirectional.centerEnd,
-                    child: TextButton(
+                    child: KgGlassAction(
                       key: const ValueKey('request-sms-code'),
                       onPressed: auth.busy || auth.resendSeconds > 0
                           ? null
                           : _requestCode,
-                      style: TextButton.styleFrom(
-                        foregroundColor: colors.accentSecondary,
-                        shape: const StadiumBorder(),
-                      ),
+                      foregroundColor: colors.accentSecondary,
                       child: _WorkingLabel(
                         message: sending
                             ? '正在发送'
@@ -207,19 +194,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                   ),
                   const SizedBox(height: KgSpacing.sm),
-                  FilledButton(
+                  KgGlassAction(
                     key: const ValueKey('submit-sms-login'),
+                    kind: KgGlassActionKind.primary,
                     onPressed: auth.busy ? null : _submitLogin,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                      shape: const StadiumBorder(),
-                      disabledForegroundColor: signingIn
-                          ? colors.textMuted
-                          : colors.disabled,
-                      textStyle: Theme.of(
-                        context,
-                      ).textTheme.titleMedium?.copyWith(fontSize: 17),
-                    ),
+                    minimumSize: const Size(44, 52),
+                    disabledForegroundColor: signingIn
+                        ? colors.textMuted
+                        : colors.disabled,
+                    textStyle: Theme.of(
+                      context,
+                    ).textTheme.titleMedium?.copyWith(fontSize: 17),
                     child: _WorkingLabel(
                       message: signingIn ? '正在登录' : '登录',
                       working: signingIn,

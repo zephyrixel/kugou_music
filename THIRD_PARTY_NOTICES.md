@@ -24,6 +24,15 @@ The complete retained texts are in each `third_party/<package>/LICENSE` file.
 Local modifications are visible in this repository's Git history and are
 distributed under the upstream license for that component.
 
+## Flutter glass controls
+
+- **liquid_glass_widgets 1.31.0** — MIT, copyright Sebastian Degenaar and
+  contributors. Its bundled renderer is derived from the MIT-licensed
+  liquid_glass_renderer by Tim Lehmann for whynotmake.it.
+  [Package](https://pub.dev/packages/liquid_glass_widgets/versions/1.31.0) ·
+  [Source](https://github.com/sdegenaar/liquid_glass_widgets).
+  The package's license is included in the generated Flutter notices.
+
 ## Native and platform runtime components
 
 - **Flutter engine and Dart runtime** — BSD-style licenses and additional

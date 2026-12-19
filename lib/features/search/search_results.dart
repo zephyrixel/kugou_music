@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/providers.dart';
@@ -70,7 +71,7 @@ class SearchResults extends ConsumerWidget {
             return Row(
               children: [
                 Expanded(child: summary),
-                IconButton(
+                KgGlassAction.icon(
                   tooltip: '选择已加载歌曲下载',
                   icon: const Icon(Icons.checklist_rounded),
                   onPressed: () => showDownloadPrompt(

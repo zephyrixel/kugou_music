@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/app_router.dart';
 import 'package:kgmusic/app/music_destination.dart';
@@ -85,18 +86,23 @@ class _KgMusicAppState extends ConsumerState<KgMusicApp> {
     scaffoldMessengerKey: _scaffoldMessengerKey,
     routerConfig: _router,
     builder: (context, child) {
-      final content = AnnotatedRegion<SystemUiOverlayStyle>(
-        value: kgSystemUiOverlayFor(Theme.of(context).brightness),
-        child: KgGlassSettings(
-          solid: ref.watch(
-            appSettingsControllerProvider.select(
-              (controller) => controller.settings.reduceTransparency,
+      final content = glass.LiquidGlassWidgets.wrap(
+        brightnessResolver: Theme.maybeBrightnessOf,
+        theme: const glass.GlassThemeData.ios27(),
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: kgSystemUiOverlayFor(Theme.of(context).brightness),
+          child: KgGlassSettings(
+            solid: ref.watch(
+              appSettingsControllerProvider.select(
+                (controller) => controller.settings.reduceTransparency,
+              ),
             ),
-          ),
-          child: AppErrorListener(
-            bus: ref.watch(appErrorBusProvider),
-            messengerKey: _scaffoldMessengerKey,
-            child: child ?? const SizedBox.shrink(),
+            child: AppErrorListener(
+              bus: ref.watch(appErrorBusProvider),
+              messengerKey: _scaffoldMessengerKey,
+              navigatorKey: _router.routerDelegate.navigatorKey,
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         ),
       );

@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 
 class PlayerIssueNotice extends StatelessWidget {
@@ -76,10 +77,10 @@ class PlayerIssueNotice extends StatelessWidget {
               ),
             ),
             if (issue.canRetry)
-              TextButton(
+              KgGlassAction(
                 key: const ValueKey('retry-playback-issue'),
                 onPressed: () => handler.retryPlaybackIssue(issue),
-                style: TextButton.styleFrom(minimumSize: const Size(52, 48)),
+                minimumSize: const Size(52, 48),
                 child: const Text('重试'),
               )
             else

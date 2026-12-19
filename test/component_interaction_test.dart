@@ -7,6 +7,7 @@ import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
 import 'package:kgmusic/core/widgets/kg_settings_group.dart';
 import 'package:kgmusic/features/logging/log_settings_panels.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
 import 'support/ui_app_harness.dart';
 
@@ -33,6 +34,7 @@ void main() {
         ),
       ),
     );
+    expect(find.byType(glass.GlassSegmentedControl), findsOneWidget);
     final semantics = tester.ensureSemantics();
     try {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -41,11 +43,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(selected, 1);
       expect(
-        tester.getSemantics(find.text('歌词')),
+        tester.getSemantics(find.bySemanticsLabel('歌词')),
         matchesSemantics(
           label: '歌词',
           isButton: true,
           isSelected: true,
+          hasEnabledState: true,
+          isEnabled: true,
           hasSelectedState: true,
           isFocusable: true,
           isFocused: true,
@@ -81,6 +85,10 @@ void main() {
         ),
       ),
     );
+    final row = tester.widget<glass.GlassListTile>(
+      find.byType(glass.GlassListTile),
+    );
+    expect(row.onTap, isNull);
     await tester.tap(find.text('清空日志'));
     await tester.pumpAndSettle();
     expect(calls, 0);

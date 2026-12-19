@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/library/library_models.dart';
@@ -19,7 +20,7 @@ class AddToPlaylistButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return IconButton(
+    return KgGlassAction.icon(
       tooltip: '添加到歌单',
       onPressed: ref.watch(libraryReadyProvider)
           ? () => showAddToPlaylist(context, ref, song)

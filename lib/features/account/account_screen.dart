@@ -1,6 +1,9 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
+import 'package:kgmusic/core/widgets/kg_glass_row.dart';
 import 'package:kgmusic/core/widgets/kg_back_button.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/widgets/kg_refresh.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,8 +33,8 @@ class AccountScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: KgColors.of(context).surface,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
+      appBar: glass.GlassAppBar(
+        toolbarHeight: kToolbarHeight,
         leading: KgBackButton.forRoute(context),
         title: const Text('账号与会员'),
       ),
@@ -69,13 +72,15 @@ class AccountScreen extends ConsumerWidget {
                 KgSurface(
                   padding: EdgeInsets.zero,
                   radius: KgRadii.medium,
-                  child: ListTile(
+                  child: KgGlassRow(
                     leading: Icon(
                       Icons.info_outline_rounded,
                       color: KgColors.of(context).warning,
                     ),
-                    title: Text(auth.message!),
-                    textColor: KgColors.of(context).warning,
+                    title: Text(
+                      auth.message!,
+                      style: TextStyle(color: KgColors.of(context).warning),
+                    ),
                   ),
                 ),
               ],
@@ -167,13 +172,10 @@ class _ProfileCard extends StatelessWidget {
                   ),
                   if (!fingerprint) ...[
                     const SizedBox(height: 4),
-                    TextButton.icon(
+                    KgGlassAction.icon(
                       onPressed: registeringDevice ? null : onRetryDevice,
-                      style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(0, 36),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 36),
                       icon: registeringDevice
                           ? const KgBusyIndicator(size: 16)
                           : const Icon(Icons.security_update_good_rounded),
@@ -243,7 +245,7 @@ class _SyncCard extends ConsumerWidget {
     return KgSurface(
       padding: EdgeInsets.zero,
       radius: 18,
-      child: ListTile(
+      child: KgGlassRow(
         leading: status.syncing
             ? const KgBusyIndicator(size: 22)
             : Icon(
@@ -253,7 +255,7 @@ class _SyncCard extends ConsumerWidget {
         title: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis),
 
         trailing: status.failed
-            ? IconButton(
+            ? KgGlassAction.icon(
                 tooltip: '重试同步',
                 onPressed: () => ref.read(libraryRepositoryProvider).syncNow(),
                 icon: const Icon(Icons.refresh_rounded),

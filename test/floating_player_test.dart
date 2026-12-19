@@ -1,5 +1,6 @@
 import 'package:kgmusic/app/app_shell.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:kgmusic/core/models/song.dart';
@@ -152,7 +153,7 @@ void main() {
       await tester.pumpAndSettle();
       harness.router.go('/search');
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '海');
+      await tester.enterText(find.byType(EditableText), '海');
       await tester.pump(const Duration(milliseconds: 500));
 
       const keyboardHeight = 320.0;
@@ -162,11 +163,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(MiniPlayer), findsNothing);
       expect(find.byType(MusicTabBar), findsNothing);
-      expect(find.byType(TextField).hitTestable(), findsOneWidget);
-      showAppMessage(tester.element(find.byType(TextField)), '已更新');
+      expect(find.byType(EditableText).hitTestable(), findsOneWidget);
+      showAppMessage(tester.element(find.byType(EditableText)), '已更新');
       await tester.pumpAndSettle();
       expect(
-        tester.getBottomRight(find.byType(SnackBar)).dy,
+        tester.getBottomRight(find.byType(glass.GlassToast)).dy,
         lessThanOrEqualTo(844 - keyboardHeight),
       );
 
@@ -176,7 +177,7 @@ void main() {
       expect(find.byType(MusicTabBar), findsOneWidget);
       expect(find.text('海'), findsOneWidget);
       expect(
-        tester.getBottomRight(find.byType(SnackBar)).dy,
+        tester.getBottomRight(find.byType(glass.GlassToast)).dy,
         lessThanOrEqualTo(tester.getTopLeft(find.byType(MiniPlayer)).dy),
       );
 
@@ -184,7 +185,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(MiniPlayer), findsNothing);
       expect(
-        tester.getBottomRight(find.byType(SnackBar)).dy,
+        tester.getBottomRight(find.byType(glass.GlassToast)).dy,
         lessThanOrEqualTo(tester.getTopLeft(find.byType(MusicTabBar)).dy),
       );
       expect(harness.handler.playCalls, 0);
@@ -287,10 +288,10 @@ void main() {
       showAppMessage(tester.element(lastSong), '已更新');
       await tester.pumpAndSettle();
       expect(
-        tester.getBottomRight(find.byType(SnackBar)).dy,
+        tester.getBottomRight(find.byType(glass.GlassToast)).dy,
         lessThanOrEqualTo(tester.getTopLeft(player).dy),
       );
-      ScaffoldMessenger.of(tester.element(lastSong)).clearSnackBars();
+      clearAppNotice(ScaffoldMessenger.of(tester.element(lastSong)));
       await tester.pumpAndSettle();
 
       await tester.longPress(find.byTooltip('下一首'));

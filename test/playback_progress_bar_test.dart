@@ -1,11 +1,9 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/features/player/playback_progress_bar.dart';
-import 'package:kgmusic/features/player/seek_lens_track.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
 void main() {
   testWidgets('dragging the progress bar seeks only once on release', (
@@ -29,7 +27,9 @@ void main() {
     );
     await tester.pump();
 
-    final slider = tester.widget<Slider>(find.byType(Slider));
+    final slider = tester.widget<glass.GlassSlider>(
+      find.byType(glass.GlassSlider),
+    );
     slider.onChangeStart!(2000);
     slider.onChanged!(3000);
     slider.onChanged!(5000);
@@ -43,96 +43,42 @@ void main() {
     expect(soughtPosition, const Duration(milliseconds: 7500));
   });
 
-  testWidgets('compact seek track bends only while active and seeks once', (
+  testWidgets('compact progress supports pointer seek with reduced motion', (
     tester,
   ) async {
-    var seekCount = 0;
-    final canvas = GlobalKey();
-    final reduce = ValueNotifier(false);
-    addTearDown(reduce.dispose);
+    final seeks = <Duration>[];
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThemeData.light(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
         home: Scaffold(
-          backgroundColor: Colors.white,
           body: Center(
-            child: ValueListenableBuilder(
-              valueListenable: reduce,
-              builder: (context, reduced, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(disableAnimations: reduced),
-                child: RepaintBoundary(key: canvas, child: child),
-              ),
-              child: ColoredBox(
-                color: Colors.white,
-                child: SizedBox(
-                  width: 240,
-                  child: PlaybackProgressBar(
-                    durationStream: null,
-                    positionStream: null,
-                    initialDuration: const Duration(seconds: 100),
-                    initialPosition: const Duration(seconds: 50),
-                    initialBufferedPosition: const Duration(seconds: 75),
-                    compactTrack: true,
-                    onSeek: (_) async => seekCount++,
-                  ),
-                ),
+            child: SizedBox(
+              width: 240,
+              child: PlaybackProgressBar(
+                durationStream: null,
+                positionStream: null,
+                initialDuration: const Duration(seconds: 100),
+                initialPosition: const Duration(seconds: 50),
+                compactTrack: true,
+                onSeek: (value) async => seeks.add(value),
               ),
             ),
           ),
         ),
       ),
     );
-    final slider = find.byType(Slider);
-    final center = tester.getCenter(slider);
-    final sample = center - tester.getTopLeft(find.byKey(canvas));
-    Future<int> redAt(int dx, int dy) async {
-      final boundary = tester.renderObject<RenderRepaintBoundary>(
-        find.byKey(canvas),
-      );
-      return (await tester.runAsync(() async {
-        final image = await boundary.toImage();
-        final bytes = (await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        ))!;
-        final red = bytes.getUint8(
-          4 * ((sample.dy.round() + dy) * image.width + sample.dx.round() + dx),
-        );
-        image.dispose();
-        return red;
-      }))!;
-    }
-
-    final rest = await redAt(-5, -5);
-    expect(rest, 255);
+    final center = tester.getCenter(find.byType(glass.GlassSlider));
     final finger = await tester.startGesture(center);
+    await finger.moveBy(const Offset(40, 0));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 160));
-    final track = SliderTheme.of(tester.element(slider)).trackShape!;
-    expect(track, isA<SeekLensTrack>());
-    expect((track as SeekLensTrack).lift, 1);
-    expect(await redAt(-5, -5), lessThan(80));
-    expect(find.byType(BackdropFilter), findsNothing);
-    expect(seekCount, 0);
+    expect(seeks, isEmpty);
     await finger.up();
     await tester.pumpAndSettle();
-    expect(seekCount, 1);
-    expect(await redAt(-5, -5), rest);
-
-    reduce.value = true;
-    await tester.pump();
-    final still = await tester.startGesture(center);
-    await tester.pump();
-    expect(
-      (SliderTheme.of(tester.element(slider)).trackShape! as SeekLensTrack)
-          .lift,
-      0,
-    );
-    expect(await redAt(-5, -5), rest);
-    await still.up();
-    await tester.pumpAndSettle();
-    expect(seekCount, 2);
+    expect(seeks, hasLength(1));
+    expect(seeks.single.inSeconds, greaterThan(50));
   });
 
   testWidgets('uses the current playback snapshot on the first frame', (
@@ -163,12 +109,21 @@ void main() {
       ),
     );
 
-    final slider = tester.widget<Slider>(find.byType(Slider));
+    final slider = tester.widget<glass.GlassSlider>(
+      find.byType(glass.GlassSlider),
+    );
     expect(slider.max, 100000);
     expect(slider.value, 25000);
     expect(slider.onChanged, isNotNull);
 
-    expect(slider.secondaryTrackValue, 40000);
+    expect(
+      tester
+          .widget<glass.GlassProgressIndicator>(
+            find.byType(glass.GlassProgressIndicator),
+          )
+          .value,
+      0.4,
+    );
     expect(find.text('0:25'), findsOneWidget);
     expect(find.text('1:40'), findsOneWidget);
   });

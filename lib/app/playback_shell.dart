@@ -8,7 +8,7 @@ import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/app/player_navigation.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
-import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
+import 'package:flutter/physics.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/player_issue_notice.dart';
@@ -51,10 +51,15 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
       _navigationDensity.value = target;
     } else {
       _navigationDensity.animateWith(
-        kgLiquidSpring(
+        SpringSimulation(
+          // Match GlassTabBar.minimizable's default collapse spring. This
+          // drives adjacent layout only; the package owns the dock motion.
+          const SpringDescription(mass: 1, stiffness: 350, damping: 30),
           _navigationDensity.value,
           target,
           _navigationDensity.velocity.clamp(-7, 7),
+          tolerance: const Tolerance(distance: 0.001, velocity: 0.012),
+          snapToEnd: true,
         ),
       );
     }

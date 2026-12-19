@@ -14,8 +14,10 @@ import 'package:kgmusic/core/models/account.dart';
 import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/models/song_codec.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'support/ui_app_harness.dart';
 
@@ -245,7 +247,7 @@ void main() {
     expect(tester.getSize(retry).shortestSide, greaterThanOrEqualTo(48));
     await tester.tap(retry);
     await tester.pump();
-    expect(tester.widget<TextButton>(retry).onPressed, isNull);
+    expect(tester.widget<KgGlassAction>(retry).onPressed, isNull);
     expect(manager.resumed, [1]);
     expect(manager.queued, isNull);
     manager.completingRetry!.complete();
@@ -337,7 +339,7 @@ void main() {
     await tester.pump();
     expect(manager.queued, isNull);
 
-    expect(tester.widget<TextButton>(choose).onPressed, isNotNull);
+    expect(tester.widget<KgGlassAction>(choose).onPressed, isNotNull);
     await tester.tap(choose.hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('另选下载音质'), findsOneWidget);
@@ -432,26 +434,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('切换播放音质'));
     await tester.pumpAndSettle();
-    final menu = find.byKey(const ValueKey('glass-popup-bubble'));
-    expect(menu, findsOneWidget);
-    final high = find.descendant(of: menu, matching: find.text('高品'));
-    final row = find.ancestor(of: high, matching: find.byType(KgChoiceRow));
-    expect(tester.widget<KgChoiceRow>(row).detail, AudioQuality.high.detail);
-    final standard = find.descendant(of: menu, matching: find.text('标准'));
+    final high = find.widgetWithText(GlassMenuItem, '高品');
+    final standard = find.widgetWithText(GlassMenuItem, '标准');
     expect(
-      tester
-          .widget<KgChoiceRow>(
-            find.ancestor(of: standard, matching: find.byType(KgChoiceRow)),
-          )
-          .selected,
-      isTrue,
+      tester.widget<GlassMenuItem>(high).subtitle,
+      AudioQuality.high.detail,
     );
+    expect(tester.widget<GlassMenuItem>(standard).semanticsSelected, isTrue);
     await tester.tap(high);
     await tester.pumpAndSettle();
-    expect(menu, findsOneWidget, reason: 'unavailable source cannot commit');
+    expect(high, findsOneWidget, reason: 'unavailable source cannot commit');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(menu, findsNothing);
+    expect(high, findsNothing);
     expect(harness.router.routerDelegate.state.uri.path, '/player');
     expect(harness.handler.qualityState.requested, AudioQuality.standard);
     expect(tester.takeException(), isNull);
@@ -547,7 +542,7 @@ void main() {
       await tester.pumpAndSettle();
       final footer = find.text('移除 1 项').hitTestable();
       expect(footer, findsOneWidget);
-      final button = find.widgetWithText(FilledButton, '移除 1 项');
+      final button = find.widgetWithText(KgGlassAction, '移除 1 项');
       expect(
         tester.getBottomLeft(item).dy,
         lessThanOrEqualTo(tester.getTopLeft(button).dy),

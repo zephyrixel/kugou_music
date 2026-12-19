@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
-import 'package:kgmusic/core/design_system/kg_liquid_thumb.dart';
 import 'package:kgmusic/core/formatters.dart';
 import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/preferences/app_settings.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_settings_group.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
 class PlaybackSettingsGroup extends StatelessWidget {
   const PlaybackSettingsGroup({
@@ -48,7 +48,6 @@ class StorageSettingsPanel extends StatelessWidget {
     required this.loadingUsage,
     required this.limitBytes,
     required this.busy,
-    required this.onChanged,
     required this.onChangeEnd,
   });
 
@@ -56,8 +55,10 @@ class StorageSettingsPanel extends StatelessWidget {
   final bool loadingUsage;
   final int limitBytes;
   final bool busy;
-  final ValueChanged<double> onChanged;
   final ValueChanged<double> onChangeEnd;
+
+  // GlassSlider displays its own drag preview; only a release changes settings.
+  static void _previewLimit(double _) {}
 
   @override
   Widget build(BuildContext context) {
@@ -101,35 +102,24 @@ class StorageSettingsPanel extends StatelessWidget {
             label: '缓存用量',
             value: progress,
             minHeight: 5,
-            borderRadius: BorderRadius.circular(3),
             backgroundColor: Colors.white.withValues(alpha: 0.07),
           ),
           const SizedBox(height: 12),
-          Semantics(
+          glass.GlassSlider(
             label: '歌曲缓存上限',
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 5,
-                inactiveTrackColor: KgColors.of(context).borderHighlight,
-                tickMarkShape: SliderTickMarkShape.noTickMark,
-                showValueIndicator: ShowValueIndicator.never,
-                thumbShape: KgLiquidThumb(
-                  reduced: MediaQuery.disableAnimationsOf(context),
-                ),
-              ),
-              child: Slider(
-                value: limitBytes / AudioCacheLimits.mebibyte,
-                min: AudioCacheLimits.minBytes / AudioCacheLimits.mebibyte,
-                max: AudioCacheLimits.maxBytes / AudioCacheLimits.mebibyte,
-                divisions:
-                    (AudioCacheLimits.maxBytes - AudioCacheLimits.minBytes) ~/
-                    AudioCacheLimits.stepBytes,
-                semanticFormatterCallback: (value) =>
-                    formatByteSize((value * AudioCacheLimits.mebibyte).round()),
-                onChanged: busy ? null : onChanged,
-                onChangeEnd: busy ? null : onChangeEnd,
-              ),
-            ),
+            value: limitBytes / AudioCacheLimits.mebibyte,
+            min: AudioCacheLimits.minBytes / AudioCacheLimits.mebibyte,
+            max: AudioCacheLimits.maxBytes / AudioCacheLimits.mebibyte,
+            divisions:
+                (AudioCacheLimits.maxBytes - AudioCacheLimits.minBytes) ~/
+                AudioCacheLimits.stepBytes,
+            activeColor: KgColors.of(context).accent,
+            inactiveColor: KgColors.of(context).borderHighlight,
+            trackHeight: 5,
+            semanticFormatterCallback: (value) =>
+                formatByteSize((value * AudioCacheLimits.mebibyte).round()),
+            onChanged: busy ? null : _previewLimit,
+            onChangeEnd: busy ? null : onChangeEnd,
           ),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),

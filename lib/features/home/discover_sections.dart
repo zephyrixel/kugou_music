@@ -1,7 +1,9 @@
 import 'dart:math' as math;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
@@ -69,7 +71,7 @@ class DailyRecommendationHero extends StatelessWidget {
       children: [
         KgSectionHeader(
           title: '每日推荐',
-          action: IconButton(
+          action: KgGlassAction.icon(
             tooltip: '播放全部推荐',
             onPressed: onSongTap == null ? null : () => onSongTap!(songs.first),
             icon: const Icon(Icons.play_arrow_rounded),
@@ -166,36 +168,34 @@ class _RecommendationCard extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: const Color(0xFF24232A),
-    borderRadius: BorderRadius.circular(KgRadii.hero),
-    clipBehavior: Clip.antiAlias,
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        SongArtwork(
-          url: song.artworkUrl,
-          cacheId: 'song:${song.id}',
-          revealFirstFrame: true,
-          size: width,
-          displayHeight: height,
-          radius: 0,
-        ),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.transparent, Color(0xEB16151B)],
-              stops: [0.20, 0.65],
+  Widget build(BuildContext context) {
+    final card = ClipRRect(
+      borderRadius: BorderRadius.circular(KgRadii.hero),
+      clipBehavior: Clip.antiAlias,
+      child: ColoredBox(
+        color: const Color(0xFF24232A),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            SongArtwork(
+              url: song.artworkUrl,
+              cacheId: 'song:${song.id}',
+              revealFirstFrame: true,
+              size: width,
+              displayHeight: height,
+              radius: 0,
             ),
-          ),
-        ),
-        Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: onTap,
-            child: Align(
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Color(0xEB16151B)],
+                  stops: [0.20, 0.65],
+                ),
+              ),
+            ),
+            Align(
               alignment: AlignmentDirectional.bottomStart,
               child: Padding(
                 padding: const EdgeInsets.all(KgSpacing.md),
@@ -225,9 +225,20 @@ class _RecommendationCard extends StatelessWidget {
                 ),
               ),
             ),
-          ),
+          ],
         ),
-      ],
-    ),
-  );
+      ),
+    );
+    final action = onTap;
+    if (action == null) return card;
+    return GlassButton.custom(
+      onTap: action,
+      style: GlassButtonStyle.transparent,
+      shape: const LiquidRoundedSuperellipse(borderRadius: KgRadii.hero),
+      interactionScale: 1.025,
+      stretch: 0.10,
+      persistPressOnDrag: false,
+      child: card,
+    );
+  }
 }

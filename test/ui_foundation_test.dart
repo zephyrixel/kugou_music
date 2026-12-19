@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/animated_branch_container.dart';
 import 'package:kgmusic/app/delegated_transition_page.dart';
@@ -445,7 +446,7 @@ void main() {
     );
 
     expect(
-      tester.getSize(find.byType(ListTile)).height,
+      tester.getSize(find.byType(glass.GlassListTile)).height,
       greaterThanOrEqualTo(68),
     );
     expect(tester.takeException(), isNull);

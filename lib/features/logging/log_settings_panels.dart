@@ -5,6 +5,7 @@ import 'package:kgmusic/core/formatters.dart';
 import 'package:kgmusic/core/logging/app_log_level.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
 import 'package:kgmusic/core/widgets/kg_settings_group.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 class LogLevelPanel extends StatelessWidget {
   const LogLevelPanel({
@@ -177,45 +178,42 @@ class _LogChoice<T extends Object> extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = KgColors.of(context);
     final text = Theme.of(context).textTheme;
-    return Material(
-      color: colors.elevatedHigh,
-      shape: const StadiumBorder(),
-      child: KgGlassMenuButton<T>(
-        tooltip: '选择$title',
-        initialValue: selection,
-        itemBuilder: (_) => [
-          for (final MapEntry(key: value, value: label) in choices.entries)
-            KgGlassMenuItem(value: value, label: label),
-        ],
-        onSelected: (value) {
-          if (value != selection) onChanged(value);
-        },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: text.bodySmall),
-                      Text(choices[selection]!, style: text.titleSmall),
-                    ],
-                  ),
+    return KgGlassMenuButton<T>(
+      triggerStyle: GlassButtonStyle.filled,
+      tooltip: '选择$title',
+      initialValue: selection,
+      itemBuilder: (_) => [
+        for (final MapEntry(key: value, value: label) in choices.entries)
+          KgGlassMenuItem(value: value, label: label),
+      ],
+      onSelected: (value) {
+        if (value != selection) onChanged(value);
+      },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: text.bodySmall),
+                    Text(choices[selection]!, style: text.titleSmall),
+                  ],
                 ),
-                const SizedBox(width: 4),
-                ExcludeSemantics(
-                  child: Icon(
-                    Icons.unfold_more_rounded,
-                    color: colors.textMuted,
-                    size: 19,
-                  ),
+              ),
+              const SizedBox(width: 4),
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.unfold_more_rounded,
+                  color: colors.textMuted,
+                  size: 19,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

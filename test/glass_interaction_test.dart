@@ -1,68 +1,33 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/app_shell.dart';
-import 'package:kgmusic/core/design_system/kg_glass.dart';
-import 'package:kgmusic/core/design_system/kg_glass_backdrop.dart';
 import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
-import 'package:kgmusic/core/design_system/kg_liquid_motion.dart';
 import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/track_swipe.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
 import 'support/ui_app_harness.dart';
 
+Finder _tab(String name) => find
+    .descendant(of: find.byType(glass.GlassTabBar), matching: find.text(name))
+    .hitTestable()
+    .first;
+
 void main() {
   testWidgets(
-    'glass deforms on touch and returns on cancellation without moving hit targets',
+    'official menu delivers a choice once; Escape cancels during opening',
     (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: KgGlass(
-                interactive: true,
-                child: TextButton(onPressed: () {}, child: const Text('打开')),
-              ),
-            ),
-          ),
-        ),
-      );
-      final target = find.text('打开');
-      final geometry = tester.getRect(target);
-      final transform = find.byKey(const ValueKey('glass-gel-transform'));
-      final gesture = await tester.startGesture(geometry.center);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 70));
-      final matrix = tester.widget<Transform>(transform).transform;
-      expect(matrix.entry(0, 0), greaterThan(1));
-      expect(matrix.entry(1, 1), lessThan(1));
-      expect(target.hitTestable(), findsOneWidget);
-      await gesture.cancel();
-      await tester.pumpAndSettle();
-      expect(tester.getRect(target), geometry);
-      expect(
-        tester.widget<Transform>(transform).transform.isIdentity(),
-        isTrue,
-      );
-    },
-  );
-
-  testWidgets(
-    'glass popup grows from its trigger, chooses an item, and closes in place',
-    (tester) async {
-      int? selected;
+      final chosen = <int>[];
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Align(
               alignment: Alignment.topRight,
               child: KgGlassMenuButton<int>(
-                tooltip: '控制菜单',
-                onSelected: (value) => selected = value,
+                tooltip: '打开菜单',
+                onSelected: chosen.add,
                 itemBuilder: (_) => const [
                   KgGlassMenuItem(value: 1, label: '选项甲'),
                   KgGlassMenuItem(value: 2, label: '选项乙'),
@@ -72,89 +37,24 @@ void main() {
           ),
         ),
       );
-      final anchor = tester.getRect(find.byType(KgGlassMenuButton<int>));
-      final bubble = find.byKey(const ValueKey('glass-popup-bubble'));
-      final glyph = find.byIcon(Icons.more_horiz_rounded);
-      final glyphPosition = tester.getCenter(glyph);
-      double strength() => tester.widget<KgGlass>(bubble).strength;
-      await tester.tap(find.byTooltip('控制菜单'));
+      final trigger = find.byTooltip('打开菜单');
+      final before = tester.getRect(trigger);
+      await tester.tap(trigger);
       await tester.pump();
-      expect(tester.getSize(bubble).width, closeTo(anchor.width, 1));
-      expect(strength(), 0);
-      await tester.pump(const Duration(milliseconds: 80));
-      expect(tester.getSize(bubble).width, greaterThan(anchor.width));
+      await tester.pump(const Duration(milliseconds: 70));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
-      final fullSize = tester.getSize(bubble);
-      expect(strength(), 1);
-      expect(glyph, findsOneWidget);
-      expect(tester.getCenter(glyph), glyphPosition);
-      expect(fullSize.width, closeTo(206, 1));
-      expect(tester.getTopRight(bubble).dx, lessThan(anchor.right));
+      expect(chosen, isEmpty);
+      expect(find.text('选项甲'), findsNothing);
+      expect(tester.getRect(trigger), before);
+      await tester.tap(trigger);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('选项乙'));
-      await tester.pump();
-      expect(bubble, findsOneWidget);
-      final tail = <double>[];
-      for (var frame = 0; frame < 50; frame++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        expect(glyph, findsOneWidget);
-        expect(tester.getCenter(glyph), glyphPosition);
-        if (bubble.evaluate().isEmpty) break;
-        tail.add(strength());
-      }
-      expect(
-        tail.where((value) => value > 0 && value < 1).length,
-        greaterThan(2),
-      );
-      for (var i = 1; i < tail.length; i++) {
-        expect(tail[i], lessThanOrEqualTo(tail[i - 1]));
-      }
-      expect(tail.last, lessThan(0.01));
-      expect(selected, 2);
-      expect(bubble, findsNothing);
+      await tester.pumpAndSettle();
+      expect(chosen, [2]);
+      expect(find.text('选项乙'), findsNothing);
     },
   );
-
-  testWidgets('dismissal interrupts opening without a geometry jump', (
-    tester,
-  ) async {
-    var selected = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Align(
-            alignment: Alignment.topRight,
-            child: KgGlassMenuButton<int>(
-              tooltip: '打开菜单',
-              onSelected: (_) => selected++,
-              itemBuilder: (_) => const [
-                KgGlassMenuItem(value: 1, label: '选项甲'),
-                KgGlassMenuItem(value: 2, label: '选项乙'),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    final button = find.byTooltip('打开菜单');
-    final menu = find.byKey(const ValueKey('glass-popup-bubble'));
-    await tester.tap(button);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 70));
-    final atDismissal = tester.getRect(menu);
-    final strength = tester.widget<KgGlass>(menu).strength;
-    Navigator.of(tester.element(button)).pop();
-    await tester.pump();
-    expect(tester.getRect(menu), atDismissal);
-    expect(tester.widget<KgGlass>(menu).strength, strength);
-    await tester.pump(const Duration(milliseconds: 8));
-    // Live velocity lets the material coast briefly in the old direction.
-    expect(tester.getSize(menu).width, greaterThan(atDismissal.width));
-    await tester.pumpAndSettle();
-    expect(menu, findsNothing);
-    expect(selected, 0);
-    expect(button.hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
 
   testWidgets('menu can be operated from a keyboard and dismissed', (
     tester,
@@ -183,15 +83,16 @@ void main() {
       ),
     );
     final trigger = find.byTooltip('键盘菜单');
-    final bubble = find.byKey(const ValueKey('glass-popup-bubble'));
+    final bubble = find.text('选项甲');
     await tester.tap(trigger);
-    await tester.pump();
-    await tester.pump();
-    expect(tester.getSize(bubble).width, 206);
-    expect(find.byKey(const ValueKey('glass-gel-transform')), findsNothing);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(bubble, findsOneWidget);
+    final target = Focus.of(tester.element(find.text('选项丙')));
+    for (var i = 0; i < 4 && !target.hasPrimaryFocus; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(target.hasPrimaryFocus, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(selected, 3);
@@ -213,7 +114,7 @@ void main() {
       addTearDown(harness.dispose);
       await tester.pumpWidget(harness.app(reduceMotion: false));
       await tester.pumpAndSettle();
-      Offset tab(String name) => tester.getCenter(find.byTooltip(name));
+      Offset tab(String name) => tester.getCenter(_tab(name));
       final origin = harness.router.routeInformationProvider.value.uri.path;
       final start = tab('首页');
       final target = tab('资料库');
@@ -222,8 +123,6 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 90));
       expect(harness.router.routeInformationProvider.value.uri.path, origin);
-      expect(tab('首页'), start);
-      expect(tab('资料库'), target);
       await pointer.cancel();
       await tester.pumpAndSettle();
       expect(harness.router.routeInformationProvider.value.uri.path, origin);
@@ -249,19 +148,17 @@ void main() {
       addTearDown(app.dispose);
       await tester.pumpWidget(app.app(reduceMotion: false));
       await tester.pumpAndSettle();
-      Offset tab(String text) => tester.getCenter(find.byTooltip(text));
+      Offset tab(String text) => tester.getCenter(_tab(text));
       String path() => app.router.routeInformationProvider.value.uri.path;
       final home = tab('首页');
       final radio = tab('电台');
       final library = tab('资料库');
-      final lens = find.byKey(const ValueKey('tab-lens-face'));
       for (final delay in [100, 500, 700, 1500]) {
         final finger = await tester.startGesture(home);
         await tester.pump(Duration(milliseconds: delay));
         await finger.moveTo(library);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 130));
-        expect(tester.getCenter(lens).dx, closeTo(library.dx, 14));
         expect(path(), MusicDestination.home.path);
         await finger.cancel();
         await tester.pumpAndSettle();
@@ -271,7 +168,7 @@ void main() {
       await second.moveTo(radio);
       await second.up();
       await tester.pump(const Duration(milliseconds: 120));
-      expect(tester.getCenter(lens).dx, closeTo(home.dx, 1));
+      expect(path(), MusicDestination.home.path);
       await first.cancel();
       await tester.pumpAndSettle();
 
@@ -300,7 +197,7 @@ void main() {
     },
   );
 
-  testWidgets('real dock paints focus over selected and unselected labels', (
+  testWidgets('real dock focuses selected and unselected labels', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -313,20 +210,17 @@ void main() {
     addTearDown(() => manager.highlightStrategy = oldMode);
     await tester.pumpWidget(app.app());
     await tester.pumpAndSettle();
-    final ring = find.byKey(const ValueKey('dock-keyboard-focus'));
-    for (final name in ['首页', '搜索']) {
-      final control = find.byTooltip(name);
-      final label = find.descendant(of: control, matching: find.text(name));
-      Focus.of(tester.element(label)).requestFocus();
-      await tester.pumpAndSettle();
-      expect(ring, findsOneWidget);
-      expect(tester.getRect(ring).center, tester.getRect(control).center);
-
-      // The ring must be a sibling above the paint-only capsule, not inside
-      // the row that is clipped out of it.
-      final selection = find.byType(KgLiquidSelection);
-      expect(find.descendant(of: selection, matching: ring), findsOneWidget);
-      expect(find.descendant(of: control, matching: ring), findsNothing);
+    for (final destination in [
+      MusicDestination.home,
+      MusicDestination.search,
+    ]) {
+      final control = find.bySemanticsIdentifier('kg-dock-${destination.name}');
+      final focus = find
+          .descendant(of: control, matching: find.byType(Focus))
+          .first;
+      tester.widget<Focus>(focus).focusNode!.requestFocus();
+      await tester.pump();
+      expect(tester.widget<Focus>(focus).focusNode!.hasFocus, isTrue);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
@@ -348,8 +242,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final home = tester.getCenter(find.byTooltip('首页'));
-      final library = find.byTooltip('资料库');
+      final home = tester.getCenter(_tab('首页'));
+      final library = _tab('资料库');
       final position = tester.getCenter(library);
       expect(position.dx, lessThan(home.dx));
       final finger = await tester.startGesture(home);
@@ -357,10 +251,7 @@ void main() {
       await finger.up();
       await tester.pumpAndSettle();
       expect(app.router.routeInformationProvider.value.uri.path, '/library');
-      final search = find.descendant(
-        of: find.byTooltip('搜索'),
-        matching: find.text('搜索'),
-      );
+      final search = _tab('搜索');
       Focus.of(tester.element(search)).requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -369,260 +260,6 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
-
-  testWidgets('tab lens keeps its silhouette at release and can be regrabbed', (
-    tester,
-  ) async {
-    final surface = GlobalKey();
-    final selected = ValueNotifier<int>(0);
-    addTearDown(selected.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Center(
-          child: RepaintBoundary(
-            key: surface,
-            child: ColoredBox(
-              color: Colors.black,
-              child: SizedBox(
-                width: 320,
-                height: 56,
-                child: ValueListenableBuilder<int>(
-                  valueListenable: selected,
-                  builder: (context, index, child) => KgLiquidSelection(
-                    selectedIndex: index,
-                    count: 5,
-                    onSelected: (index) => selected.value = index,
-                    fill: Colors.red,
-                    child: const ColoredBox(color: Colors.transparent),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    Future<({int width, double center})> outline() async {
-      final boundary = tester.renderObject<RenderRepaintBoundary>(
-        find.byKey(surface),
-      );
-      final shape = await tester.runAsync(() async {
-        final image = boundary.toImageSync();
-        try {
-          final rgba = (await image.toByteData(
-            format: ui.ImageByteFormat.rawRgba,
-          ))!;
-          final y = image.height ~/ 2;
-          final pixels = [
-            for (var x = 0; x < image.width; x++)
-              if (rgba.getUint8((y * image.width + x) * 4) > 32) x,
-          ];
-          return (
-            width: pixels.last - pixels.first + 1,
-            center: (pixels.first + pixels.last) / 2,
-          );
-        } finally {
-          image.dispose();
-        }
-      });
-      return shape!;
-    }
-
-    final rect = tester.getRect(find.byKey(surface));
-    final first = Offset(rect.left + 32, rect.center.dy);
-    final resting = await outline();
-    final drag = await tester.startGesture(first);
-    await drag.moveBy(const Offset(169, 0));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 85));
-    final held = await outline();
-    expect(held.width, greaterThan(resting.width + 8));
-    await drag.up();
-    await tester.pump();
-    expect(selected.value, 3);
-    final released = await outline();
-    expect(released.width, closeTo(held.width, 1));
-    expect(released.center, closeTo(held.center, 1));
-    await tester.pumpAndSettle();
-
-    selected.value = 4;
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 48));
-    final inFlight = await outline();
-    final pickup = await tester.startGesture(
-      Offset(rect.left + inFlight.center, rect.center.dy),
-    );
-    await pickup.moveBy(const Offset(-24, 0));
-    await pickup.moveBy(const Offset(-10, 0));
-    await tester.pump();
-    final caught = await outline();
-    expect(caught.center, closeTo(inFlight.center, 1));
-    await tester.pump(const Duration(milliseconds: 80));
-    final captured = await outline();
-    expect(captured.center - inFlight.center, inInclusiveRange(-36, -7));
-    await pickup.cancel();
-    await tester.pumpAndSettle();
-    expect(selected.value, 4);
-  });
-
-  testWidgets('solid lens tints only the covered part of a label', (
-    tester,
-  ) async {
-    final surface = GlobalKey();
-    const accent = Color(0xFF0068D7);
-    var selected = 0;
-    Widget label(Color color) => Stack(
-      children: [
-        Positioned(
-          left: 100,
-          width: 80,
-          top: 36,
-          height: 8,
-          child: ColoredBox(color: color),
-        ),
-      ],
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Center(
-          child: RepaintBoundary(
-            key: surface,
-            child: SizedBox(
-              width: 288,
-              height: 80,
-              child: KgLiquidSelection(
-                selectedIndex: 0,
-                count: 3,
-                fill: Colors.transparent,
-                optics: false,
-                accentInk: (color: accent, child: label(accent)),
-                onSelected: (value) => selected = value,
-                labels: label(Colors.white),
-                child: const ColoredBox(color: Colors.black),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    final face = find.byKey(const ValueKey('tab-lens-face'));
-    final bounds = tester.getRect(find.byKey(surface));
-    final finger = await tester.startGesture(tester.getCenter(face));
-    await finger.moveBy(const Offset(32, 0));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    final edge = (tester.getRect(face).right - bounds.left).floor();
-    expect(edge, inInclusiveRange(110, 170));
-    final boundary = tester.renderObject<RenderRepaintBoundary>(
-      find.byKey(surface),
-    );
-    final colors = await tester.runAsync(() async {
-      final image = boundary.toImageSync();
-      try {
-        final rgba = (await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        ))!;
-        Color at(int x) {
-          final start = (image.width * 40 + x) * 4;
-          return Color.fromARGB(
-            rgba.getUint8(start + 3),
-            rgba.getUint8(start),
-            rgba.getUint8(start + 1),
-            rgba.getUint8(start + 2),
-          );
-        }
-
-        return (at(edge - 6), at(edge + 6));
-      } finally {
-        image.dispose();
-      }
-    });
-    expect(colors, (accent, Colors.white));
-    expect(selected, 0);
-    expect(find.byType(KgGlassBackdrop), findsNothing);
-    await finger.cancel();
-    await tester.pumpAndSettle();
-    expect(selected, 0);
-  });
-
-  testWidgets('holding across reversals lifts and reshapes the lens', (
-    tester,
-  ) async {
-    var selected = 0;
-    final reduce = ValueNotifier<bool>(false);
-    addTearDown(reduce.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ValueListenableBuilder<bool>(
-          valueListenable: reduce,
-          builder: (context, reduced, _) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
-            child: Center(
-              child: SizedBox(
-                width: 340,
-                height: 60,
-                child: KgLiquidSelection(
-                  selectedIndex: 0,
-                  count: 5,
-                  fill: Colors.red,
-                  optics: false,
-                  onSelected: (value) => selected = value,
-                  child: const ColoredBox(color: Colors.black),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    final face = find.byKey(const ValueKey('tab-lens-face'));
-    Rect lens() => tester.getRect(face);
-    final resting = lens();
-    final finger = await tester.startGesture(resting.center);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    final raised = lens();
-    expect(raised.width, greaterThan(resting.width + 12));
-    expect(raised.top, lessThan(resting.top - 6));
-    expect(raised.bottom, greaterThan(resting.bottom + 6));
-
-    Future<void> move(int time, double dx) async {
-      await finger.moveBy(
-        Offset(dx, 0),
-        timeStamp: Duration(milliseconds: time),
-      );
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-
-    await move(116, 36);
-    await move(132, 34);
-    await move(148, 34);
-    await tester.pump(const Duration(milliseconds: 86));
-    final right = lens();
-    expect(right.center.dy, lessThan(raised.center.dy - 2));
-    await move(244, -32);
-    await move(260, -32);
-    await move(276, -32);
-    final rebound = lens();
-    await tester.pump(const Duration(milliseconds: 115));
-    final left = lens();
-    expect(rebound.width, greaterThan(left.width + 1));
-    expect(left.center.dx, lessThan(right.center.dx - 40));
-    expect(right.height, closeTo(left.height, 0.001));
-    expect(selected, 0);
-    expect(find.byKey(const ValueKey('tab-lens-refraction')), findsNothing);
-    await finger.cancel();
-    await tester.pumpAndSettle();
-    expect(lens(), resting);
-
-    reduce.value = true;
-    await tester.pumpAndSettle();
-    final still = await tester.startGesture(resting.center);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(lens(), resting);
-    await still.cancel();
-  });
 
   testWidgets(
     'a song row long press opens the contextual menu without starting playback',
@@ -635,14 +272,14 @@ void main() {
       await tester.pumpAndSettle();
       harness.router.go('/search');
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '海');
+      await tester.enterText(find.byType(EditableText), '海');
       await tester.pump(const Duration(milliseconds: 550));
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
       final action = find.byTooltip('更多操作').first;
       expect(action.hitTestable(), findsOneWidget);
       final tile = find
-          .ancestor(of: action, matching: find.byType(ListTile))
+          .ancestor(of: action, matching: find.byType(glass.GlassListTile))
           .first;
       await tester.longPressAt(tester.getCenter(tile));
       await tester.pumpAndSettle();
@@ -707,7 +344,7 @@ void main() {
       expect(after.left, greaterThan(before.left + 50));
       expect(after.top, greaterThan(before.top + 40));
       expect(find.byTooltip('下一首'), findsNothing);
-      await tester.tap(find.byTooltip('展开导航'));
+      await tester.tap(find.bySemanticsLabel(RegExp('展开导航')));
       await tester.pumpAndSettle();
       expect(tester.getRect(player), before);
       expect(find.byType(MusicTabBar), findsOneWidget);

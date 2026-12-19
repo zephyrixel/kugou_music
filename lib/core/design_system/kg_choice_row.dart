@@ -1,9 +1,7 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 
-/// Choice content shared by an anchored menu and an inset picker sheet.
+/// Choice label and details inside the library button used in the picker.
 /// The containing route still owns focus, hit-testing and selection actions.
 class KgChoiceRow extends StatelessWidget {
   const KgChoiceRow({
@@ -29,45 +27,6 @@ class KgChoiceRow extends StatelessWidget {
 
   static TextStyle _detailStyle(BuildContext context) =>
       Theme.of(context).textTheme.bodySmall!.copyWith(height: 1.3);
-
-  /// A popup needs this before it can animate its surface to the destination.
-  static double heightFor(
-    BuildContext context, {
-    required double width,
-    required String label,
-    required TextStyle titleStyle,
-    String? detail,
-    required bool hasMark,
-    required bool hasIcon,
-  }) {
-    final available = math.max(
-      1.0,
-      width -
-          2 * _horizontal -
-          (hasIcon ? _leadingWidth : 0) -
-          (hasMark ? _markWidth : 0),
-    );
-    double textHeight(String content, TextStyle style) {
-      final painter = TextPainter(
-        text: TextSpan(text: content, style: style),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        maxLines: 2,
-        ellipsis: '…',
-      )..layout(maxWidth: available);
-      final result = painter.height;
-      painter.dispose();
-      return result;
-    }
-
-    final detailHeight = detail == null
-        ? 0.0
-        : _detailGap + textHeight(detail, _detailStyle(context));
-    return math.max(
-      48.0,
-      2 * _vertical + textHeight(label, titleStyle) + detailHeight,
-    );
-  }
 
   @override
   Widget build(BuildContext context) {

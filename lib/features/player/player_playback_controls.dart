@@ -6,11 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:kgmusic/core/design_system/kg_theme.dart';
-import 'package:kgmusic/core/design_system/kg_liquid_thumb.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/features/player/player_command.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/features/player/player_transport_state.dart';
 
 /// Only live transport state repaints these buttons; cover, lyrics and queue
@@ -157,8 +158,8 @@ class _PlayerPlaybackControlsState extends State<PlayerPlaybackControls>
                 onLongPressStart: enabled ? (_) => _start(step) : null,
                 onLongPressEnd: (_) => _stop(step),
                 onLongPressCancel: () => _stop(step),
-                child: IconButton(
-                  color: color,
+                child: KgGlassAction(
+                  foregroundColor: color,
                   onPressed: enabled
                       ? playerCommand(
                           handler,
@@ -167,7 +168,7 @@ class _PlayerPlaybackControlsState extends State<PlayerPlaybackControls>
                               : handler.skipToNext,
                         )
                       : null,
-                  icon: Icon(
+                  child: Icon(
                     backward
                         ? CupertinoIcons.backward_fill
                         : CupertinoIcons.forward_fill,
@@ -243,12 +244,10 @@ class PlayerPlayPauseButton extends StatelessWidget {
     final supportLabel = preparing ? '正在准备歌曲' : transport.activityLabel;
     return Semantics(
       value: supportLabel,
-      child: IconButton(
+      child: KgGlassAction.icon(
         tooltip: pause ? '暂停' : '播放',
-        style: IconButton.styleFrom(
-          minimumSize: minimumSize == null ? null : Size.square(minimumSize!),
-          foregroundColor: color,
-        ),
+        minimumSize: minimumSize == null ? null : Size.square(minimumSize!),
+        foregroundColor: color,
         onPressed: preparing
             ? null
             : playerCommand(handler, pause ? handler.pause : handler.play),
@@ -314,26 +313,21 @@ class PlayerVolumeSlider extends StatelessWidget {
             child: StreamBuilder<double>(
               stream: handler.volumeStream.distinct(),
               initialData: handler.volume,
-              builder: (context, snapshot) => SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  activeTrackColor: colors.textMuted,
-                  inactiveTrackColor: colors.textMuted.withValues(alpha: 0.28),
-                  thumbColor: colors.textPrimary,
-                  trackHeight: 5,
-                  thumbShape: KgLiquidThumb(
-                    reduced: MediaQuery.disableAnimationsOf(context),
-                  ),
-                ),
-                child: Slider(
-                  key: const ValueKey('player-volume'),
-                  value: (snapshot.data ?? 1).clamp(0, 1),
-                  semanticFormatterCallback: (value) =>
-                      '${(100 * value).round()}%',
-                  onChanged: (value) => unawaited(
-                    handler.setVolume(value).catchError((Object _) {
-                      if (context.mounted) showAppError(context, '未能调整播放器音量');
-                    }),
-                  ),
+              builder: (context, snapshot) => glass.GlassSlider(
+                key: const ValueKey('player-volume'),
+                label: '播放器音量',
+                activeColor: colors.textMuted,
+                inactiveColor: colors.textMuted.withValues(alpha: 0.28),
+                thumbColor: colors.textPrimary,
+                trackHeight: 5,
+                thumbRadius: 12,
+                value: (snapshot.data ?? 1).clamp(0, 1),
+                semanticFormatterCallback: (value) =>
+                    '${(100 * value).round()}%',
+                onChanged: (value) => unawaited(
+                  handler.setVolume(value).catchError((Object _) {
+                    if (context.mounted) showAppError(context, '未能调整播放器音量');
+                  }),
                 ),
               ),
             ),

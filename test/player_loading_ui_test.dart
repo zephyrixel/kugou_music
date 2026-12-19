@@ -1,6 +1,7 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
@@ -45,8 +46,8 @@ void main() {
       expect(inside(find.byType(CircularProgressIndicator)), findsNothing);
       expect(
         tester
-            .widget<IconButton>(
-              find.descendant(of: button, matching: find.byType(IconButton)),
+            .widget<KgGlassAction>(
+              find.descendant(of: button, matching: find.byType(KgGlassAction)),
             )
             .onPressed,
         isNull,

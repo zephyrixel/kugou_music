@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_glass_row.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/downloads/download_manager.dart';
 import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/models/playback.dart';
@@ -196,7 +198,7 @@ class _DownloadPickerState extends State<_DownloadPicker> {
                           if (widget.selectTracks)
                             Align(
                               alignment: AlignmentDirectional.centerEnd,
-                              child: TextButton(
+                              child: KgGlassAction(
                                 onPressed: () => setState(() {
                                   _selected.clear();
                                   if (!allSelected) {
@@ -229,7 +231,8 @@ class _DownloadPickerState extends State<_DownloadPicker> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: SizedBox(
                 width: double.infinity,
-                child: FilledButton(
+                child: KgGlassAction(
+                  kind: KgGlassActionKind.primary,
                   onPressed: selection.isEmpty
                       ? null
                       : () => Navigator.pop(context, (
@@ -263,7 +266,7 @@ class _DownloadPickerState extends State<_DownloadPicker> {
     return Semantics(
       container: true,
       checked: selected,
-      child: ListTile(
+      child: KgGlassRow(
         leading: SongArtwork(
           url: song.artworkUrl,
           cacheId: 'song:${song.id}',

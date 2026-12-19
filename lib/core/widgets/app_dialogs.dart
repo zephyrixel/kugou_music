@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:kgmusic/core/widgets/kg_text_editing.dart';
 import 'package:kgmusic/core/widgets/kg_overlays.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
-import 'package:kgmusic/core/design_system/kg_theme.dart';
-import 'package:kgmusic/core/design_system/kg_glass.dart';
-import 'package:kgmusic/core/widgets/kg_form_group.dart';
 import 'package:kgmusic/core/widgets/kg_settings_group.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 Future<bool> confirmDialog(
   BuildContext context, {
@@ -15,112 +12,35 @@ Future<bool> confirmDialog(
   String confirmLabel = '确认',
   bool destructive = false,
 }) async {
-  final accepted = await showKgDialog<bool>(
+  final navigator = Navigator.of(context, rootNavigator: true);
+  var answered = false;
+  void answer(bool value) {
+    if (answered) return;
+    answered = true;
+    navigator.pop(value);
+  }
+
+  final accepted = await GlassDialog.show<bool>(
     context: context,
-    builder: (context) => _ConfirmationSurface(
-      title: title,
-      message: content,
-      cancelLabel: cancelLabel,
-      confirmLabel: confirmLabel,
-      destructive: destructive,
-    ),
+    title: title,
+    message: content,
+    barrierDismissible: true,
+    maxWidth: 320,
+    actions: [
+      GlassDialogAction(
+        label: cancelLabel,
+        isPrimary: destructive,
+        onPressed: () => answer(false),
+      ),
+      GlassDialogAction(
+        label: confirmLabel,
+        isPrimary: !destructive,
+        isDestructive: destructive,
+        onPressed: () => answer(true),
+      ),
+    ],
   );
   return accepted == true;
-}
-
-/// A short interruption, not a miniature form. Keep both choices inline
-/// at regular sizes and stack them when dynamic type makes the labels long.
-class _ConfirmationSurface extends StatelessWidget {
-  const _ConfirmationSurface({
-    required this.title,
-    required this.message,
-    required this.cancelLabel,
-    required this.confirmLabel,
-    required this.destructive,
-  });
-
-  final String title;
-  final String? message;
-  final String cancelLabel;
-  final String confirmLabel;
-  final bool destructive;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = KgColors.of(context);
-    final largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
-    const radius = 30.0;
-    final cancel = FilledButton.tonal(
-      autofocus: true,
-      onPressed: () => Navigator.pop(context, false),
-      child: Text(cancelLabel, textAlign: TextAlign.center),
-    );
-    final confirm = FilledButton(
-      style: destructive
-          ? FilledButton.styleFrom(
-              backgroundColor: colors.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            )
-          : null,
-      onPressed: () => Navigator.pop(context, true),
-      child: Text(confirmLabel, textAlign: TextAlign.center),
-    );
-    return Dialog(
-      key: const ValueKey('kg-confirmation'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-      constraints: const BoxConstraints(maxWidth: 320, minWidth: 240),
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(radius)),
-      ),
-      child: KgGlass(
-        radius: radius,
-        role: KgGlassRole.menu,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 22, 18, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              if (message case final content?) ...[
-                const SizedBox(height: 7),
-                Text(
-                  content,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: colors.textMuted),
-                ),
-              ],
-              const SizedBox(height: 20),
-              if (largeText)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [confirm, const SizedBox(height: 8), cancel],
-                )
-              else
-                Row(
-                  children: [
-                    Expanded(child: cancel),
-                    const SizedBox(width: 8),
-                    Expanded(child: confirm),
-                  ],
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Simple name + optional private switch dialog.
@@ -238,12 +158,15 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
         style: Theme.of(context).textTheme.titleMedium,
       ),
     );
-    final cancel = FilledButton.tonal(
-      onPressed: () => Navigator.pop(context),
+    final cancel = GlassButton.custom(
+      size: GlassButtonSize.large,
+      onTap: () => Navigator.pop(context),
       child: const Text('取消'),
     );
-    final confirm = FilledButton(
-      onPressed: _submit,
+    final confirm = GlassButton.custom(
+      size: GlassButtonSize.large,
+      style: GlassButtonStyle.prominent,
+      onTap: _submit,
       child: Text(widget.confirmLabel),
     );
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
@@ -284,50 +207,50 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  KgFormGroup(
-                    children: [
-                      TextFormField(
-                        contextMenuBuilder: kgTextSelectionToolbar,
-                        selectionControls: kgTextSelectionControls,
+                  FormField<String>(
+                    initialValue: widget.name,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? '请输入歌单名称'
+                        : null,
+                    builder: (field) => GlassFormField(
+                      label: '歌单名称',
+                      errorText: field.errorText,
+                      child: GlassTextField(
+                        surfaceStyle: GlassSurfaceStyle.solid,
                         controller: _name,
                         autofocus: !widget.editing,
                         textInputAction: widget.editing
                             ? TextInputAction.next
                             : TextInputAction.done,
-                        onFieldSubmitted: widget.editing
-                            ? null
-                            : (_) => _submit(),
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
-                        validator: (value) =>
-                            value == null || value.trim().isEmpty
-                            ? '请输入歌单名称'
-                            : null,
-                        decoration: kgFormInput(context, label: '歌单名称'),
+                        onChanged: field.didChange,
+                        onSubmitted: widget.editing ? null : (_) => _submit(),
                       ),
-                      if (widget.editing) ...[
-                        TextFormField(
-                          contextMenuBuilder: kgTextSelectionToolbar,
-                          selectionControls: kgTextSelectionControls,
-                          controller: _intro,
-                          minLines: 2,
-                          maxLines: 3,
-                          decoration: kgFormInput(context, label: '简介'),
-                        ),
-                        TextFormField(
-                          contextMenuBuilder: kgTextSelectionToolbar,
-                          selectionControls: kgTextSelectionControls,
-                          controller: _tags,
-                          textInputAction: TextInputAction.done,
-                          onFieldSubmitted: (_) => _submit(),
-                          decoration: kgFormInput(
-                            context,
-                            label: '标签',
-                            helper: '用逗号分隔',
-                          ),
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
+                  if (widget.editing) ...[
+                    const SizedBox(height: KgSpacing.sm),
+                    GlassFormField(
+                      label: '简介',
+                      child: GlassTextField(
+                        surfaceStyle: GlassSurfaceStyle.solid,
+                        controller: _intro,
+                        minLines: 2,
+                        maxLines: 3,
+                      ),
+                    ),
+                    const SizedBox(height: KgSpacing.sm),
+                    GlassFormField(
+                      label: '标签',
+                      helperText: '用逗号分隔',
+                      child: GlassTextField(
+                        surfaceStyle: GlassSurfaceStyle.solid,
+                        controller: _tags,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _submit(),
+                      ),
+                    ),
+                  ],
                   if (widget.showPrivate) ...[
                     const SizedBox(height: KgSpacing.sm),
                     KgSettingsGroup(

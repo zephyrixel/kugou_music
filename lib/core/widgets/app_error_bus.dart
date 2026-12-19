@@ -11,11 +11,13 @@ class AppErrorListener extends StatefulWidget {
     super.key,
     required this.bus,
     required this.messengerKey,
+    required this.navigatorKey,
     required this.child,
   });
 
   final AppErrorBus bus;
   final GlobalKey<ScaffoldMessengerState> messengerKey;
+  final GlobalKey<NavigatorState> navigatorKey;
   final Widget child;
 
   @override
@@ -41,7 +43,11 @@ class _AppErrorListenerState extends State<AppErrorListener> {
     _subscription?.cancel();
     _subscription = widget.bus.messages.listen((message) {
       if (!mounted) return;
-      showAppErrorWithMessenger(widget.messengerKey, message);
+      showAppErrorWithMessenger(
+        widget.messengerKey,
+        message,
+        overlay: widget.navigatorKey.currentState?.overlay,
+      );
     });
   }
 

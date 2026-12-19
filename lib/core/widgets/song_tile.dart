@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_glass_row.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/song.dart';
@@ -43,27 +44,16 @@ class SongTile extends StatelessWidget {
           : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: KgSpacing.xs),
-        child: Material(
-          color: Colors.transparent,
+        child: ClipRRect(
           borderRadius: BorderRadius.circular(KgRadii.medium),
-          clipBehavior: Clip.antiAlias,
-          child: Ink(
-            decoration: BoxDecoration(color: current ? colors.selected : null),
-            child: ListTile(
-              minTileHeight: style == SongTileVariant.compact ? 64 : 72,
-              selected: current,
-              selectedColor: colors.textPrimary,
-              selectedTileColor: Colors.transparent,
+          child: ColoredBox(
+            color: current ? colors.selected : const Color(0x00000000),
+            child: KgGlassRow(
+              minimumHeight: style == SongTileVariant.compact ? 64 : 72,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: KgSpacing.sm,
                 vertical: 6,
               ),
-              horizontalTitleGap: KgSpacing.sm,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(KgRadii.medium),
-              ),
-              hoverColor: KgColors.of(context).hover,
-              splashColor: KgColors.of(context).pressed,
               onTap: onTap,
               leading: switch (style) {
                 SongTileVariant.artwork => SongArtwork(

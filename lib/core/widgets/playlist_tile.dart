@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_glass_row.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
@@ -26,18 +27,13 @@ class PlaylistTile extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.transparent,
+  Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(KgRadii.medium),
-    clipBehavior: Clip.antiAlias,
-    child: ListTile(
-      enabled: enabled,
-      minTileHeight: 76,
-      horizontalTitleGap: KgSpacing.sm,
+    child: KgGlassRow(
+      minimumHeight: 76,
+
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(KgRadii.medium),
-      ),
+
       onTap: enabled ? onTap : null,
       leading: Hero(
         tag: 'playlist-artwork:$cacheId',

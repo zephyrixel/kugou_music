@@ -4,14 +4,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/app/music_destination.dart';
 import 'package:kgmusic/app/player_navigation.dart';
-import 'package:kgmusic/core/design_system/kg_glass.dart';
-import 'package:kgmusic/core/design_system/kg_glass_backdrop.dart';
 import 'package:kgmusic/core/models/song.dart';
-import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'support/ui_app_harness.dart';
+
+Finder _tab(MusicDestination destination) =>
+    find.bySemanticsIdentifier('kg-dock-${destination.name}');
 
 void main() {
   testWidgets('all five destinations keep one persistent playback surface', (
@@ -23,22 +24,28 @@ void main() {
     addTearDown(harness.dispose);
     await tester.pumpWidget(harness.app());
     await tester.pumpAndSettle();
-    final bar = find.byType(MusicTabBar);
     for (final tab in MusicDestination.values) {
+      expect(_tab(tab), findsOneWidget);
       expect(
-        find.descendant(of: bar, matching: find.bySemanticsLabel(tab.label)),
-        findsOneWidget,
+        tester.getSemantics(_tab(tab)),
+        matchesSemantics(
+          identifier: 'kg-dock-${tab.name}',
+          label: tab.label,
+          isButton: true,
+          hasSelectedState: true,
+          isSelected: tab == MusicDestination.home,
+          hasTapAction: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          isFocusable: true,
+          hasFocusAction: true,
+        ),
       );
     }
     final player = tester.state(find.byType(MiniPlayer));
     final item = harness.handler.mediaItem.value;
     for (final tab in MusicDestination.values) {
-      await tester.tap(
-        find.descendant(
-          of: find.byType(MusicTabBar),
-          matching: find.byTooltip(tab.label),
-        ),
-      );
+      await tester.tap(_tab(tab));
       await tester.pumpAndSettle();
       expect(harness.router.routerDelegate.state.uri.path, tab.path);
       expect(tester.state(find.byType(MiniPlayer)), same(player));
@@ -57,10 +64,7 @@ void main() {
     await tester.pumpWidget(harness.app());
     await tester.pumpAndSettle();
 
-    final tabBar = find.byType(MusicTabBar);
-    final bar = tester.getRect(
-      find.descendant(of: tabBar, matching: find.byType(KgGlass)),
-    );
+    final bar = tester.getRect(find.byType(GlassTabBar));
     final mini = tester.getRect(find.byType(MiniPlayer));
     expect(bar.size, const Size(350, 61));
     expect(mini.width, closeTo(350, 0.001));
@@ -71,20 +75,48 @@ void main() {
       tester.getSize(find.byTooltip('下一首')).shortestSide,
       greaterThanOrEqualTo(48),
     );
+  });
 
-    await tester.tap(
-      find.descendant(of: tabBar, matching: find.byTooltip('搜索')),
-    );
-    await tester.pumpAndSettle();
-    final field = find.byType(TextField);
-    final emptySize = tester.getSize(field);
-    expect(emptySize.height, closeTo(48, 0.001));
-    await tester.enterText(field, '海');
-    await tester.pumpAndSettle();
-    expect(tester.getSize(field), emptySize);
-    final scopes = find.byWidgetPredicate((w) => w is KgChoiceTabs);
-    expect(tester.getSize(scopes).height, greaterThanOrEqualTo(48));
-    expect(find.byTooltip('清空搜索').hitTestable(), findsOneWidget);
+  testWidgets('a minimized dock sits at the reading start in both directions', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var expansions = 0;
+
+    for (final direction in TextDirection.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: direction,
+            child: Scaffold(
+              bottomNavigationBar: MusicTabBar(
+                key: ValueKey(direction),
+                selectedIndex: MusicDestination.library.index,
+                minimized: true,
+                density: 1,
+                onExpand: () => expansions++,
+                onDestinationSelected: (_) =>
+                    fail('Compact dock changes route'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final compact = find.bySemanticsLabel('展开导航：资料库');
+      expect(compact, findsOneWidget);
+      final rect = tester.getRect(compact);
+      expect(rect.width, closeTo(62, 0.01));
+      final leading = direction == TextDirection.ltr
+          ? rect.left
+          : 390 - rect.right;
+      expect(leading, closeTo(20, 0.01));
+      await tester.tap(compact);
+      await tester.pumpAndSettle();
+    }
+    expect(expansions, 2);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('gesture can take over before the player entrance settles', (
@@ -232,75 +264,80 @@ void main() {
   ) async {
     await tester.binding.setSurfaceSize(const Size(840, 270));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final semantics = tester.ensureSemantics();
-    try {
-      final harness = await UiAppHarness.create();
-      addTearDown(harness.dispose);
-      await tester.pumpWidget(harness.app(textScale: 2));
-      await tester.pumpAndSettle();
+    final harness = await UiAppHarness.create();
+    addTearDown(harness.dispose);
+    await tester.pumpWidget(harness.app(textScale: 2));
+    await tester.pumpAndSettle();
 
-      final sidebar = find.byType(MusicSidebar);
-      expect(sidebar, findsOneWidget);
-      final search = find.byKey(const ValueKey(MusicDestination.search));
-      // Begin in the sidebar's group; tabs must scroll the clipped final row
-      // into view, not skip it or move focus to the content pane prematurely.
-      final firstLabel = find.descendant(
+    final sidebar = find.byType(MusicSidebar);
+    expect(sidebar, findsOneWidget);
+    final search = find.byKey(const ValueKey(MusicDestination.search));
+    // Begin in the sidebar's group; tabs must scroll the clipped final row
+    // into view, not skip it or move focus to the content pane prematurely.
+    final firstLabel = find.descendant(
+      of: sidebar,
+      matching: find.text(MusicDestination.home.label),
+    );
+    Focus.of(tester.element(firstLabel)).requestFocus();
+    await tester.pumpAndSettle();
+    for (final destination in MusicDestination.values.skip(1)) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      final label = find.descendant(
         of: sidebar,
-        matching: find.text(MusicDestination.home.label),
+        matching: find.text(destination.label),
       );
-      Focus.of(tester.element(firstLabel)).requestFocus();
-      await tester.pumpAndSettle();
-      for (final destination in MusicDestination.values.skip(1)) {
-        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-        await tester.pumpAndSettle();
-        final label = find.descendant(
-          of: sidebar,
-          matching: find.text(destination.label),
-        );
-        expect(Focus.of(tester.element(label)).hasFocus, isTrue);
-      }
-      expect(search.hitTestable(), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(harness.router.routerDelegate.state.uri.path, '/search');
-      expect(
-        tester.getSemantics(search),
-        matchesSemantics(
-          label: '搜索',
-          isButton: true,
-          isSelected: true,
-          hasSelectedState: true,
-          hasTapAction: true,
-          isFocusable: true,
-          hasFocusAction: true,
-        ),
-      );
-      expect(find.byType(TextField).hitTestable(), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    } finally {
-      semantics.dispose();
+      expect(Focus.of(tester.element(label)).hasFocus, isTrue);
     }
-  });
-
-  testWidgets('reduced transparency preserves controls without a backdrop', (
-    tester,
-  ) async {
-    Future<void> render(bool solid) => tester.pumpWidget(
-      MaterialApp(
-        home: KgGlassSettings(
-          solid: solid,
-          child: Center(
-            child: KgGlass(
-              child: TextButton(onPressed: () {}, child: const Text('操作')),
-            ),
-          ),
-        ),
+    expect(search.hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(harness.router.routerDelegate.state.uri.path, '/search');
+    expect(
+      tester.getSemantics(
+        find.descendant(of: sidebar, matching: find.bySemanticsLabel('搜索')),
+      ),
+      matchesSemantics(
+        label: '搜索',
+        isButton: true,
+        isSelected: true,
+        hasSelectedState: true,
+        hasTapAction: true,
+        hasEnabledState: true,
+        isEnabled: true,
+        isFocusable: true,
+        hasFocusAction: true,
       ),
     );
-    await render(false);
-    expect(find.byType(KgGlassBackdrop), findsOneWidget);
-    await render(true);
-    expect(find.byType(KgGlassBackdrop), findsNothing);
-    expect(find.text('操作').hitTestable(), findsOneWidget);
+    expect(find.byType(GlassTextField).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'reduced transparency uses the shader-free dock and still routes',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final harness = await UiAppHarness.create();
+      addTearDown(harness.dispose);
+
+      await tester.pumpWidget(harness.app());
+      await tester.pumpAndSettle();
+      final bar = find.byType(GlassTabBar);
+      expect(tester.widget<GlassTabBar>(bar).quality, isNull);
+
+      await harness.settings.setReduceTransparency(true);
+      await tester.pumpAndSettle();
+      final solid = tester.widget<GlassTabBar>(bar);
+      expect(solid.quality, GlassQuality.minimal);
+      expect(solid.settings?.blur, 0);
+      expect(solid.settings?.glassColor.a, 1);
+      expect(solid.indicatorLens, IndicatorLensOptics.disabled);
+
+      await tester.tap(_tab(MusicDestination.library));
+      await tester.pumpAndSettle();
+      expect(harness.router.routerDelegate.state.uri.path, '/library');
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

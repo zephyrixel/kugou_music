@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/app_shell.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:kgmusic/features/search/search_screen.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
 import 'support/ui_app_harness.dart';
 
@@ -57,7 +58,9 @@ void main() {
       same(editor),
     );
     expect(
-      tester.widget<TextField>(find.byType(TextField)).decoration?.hintText,
+      tester
+          .widget<glass.GlassTextField>(find.byType(glass.GlassTextField))
+          .placeholder,
       '搜索公开歌单',
     );
     expect(tester.takeException(), isNull);
@@ -68,7 +71,7 @@ void main() {
     'one search editor follows the IME and retains composition on rotate',
     (tester) async {
       final harness = await _start(tester);
-      final field = find.byType(TextField);
+      final field = find.byType(glass.GlassTextField);
       final editable = find.byType(EditableText);
       final originalEditor = tester.state<EditableTextState>(editable);
       final initial = tester.getRect(field);
@@ -111,7 +114,12 @@ void main() {
       tester.view.physicalSize = const Size(390, 844);
       await _inset(tester, 0);
       await tester.pumpAndSettle();
-      expect(tester.getRect(field), initial);
+      // The library can grow the field when the clear action appears; the
+      // editor should still return to its header anchor, not remain docked.
+      final returned = tester.getRect(field);
+      expect(returned.topLeft, initial.topLeft);
+      expect(returned.width, initial.width);
+      expect(field.hitTestable(), findsOneWidget);
       expect(mini.hitTestable(), findsOneWidget);
       expect(tester.state<EditableTextState>(editable), same(originalEditor));
       expect(originalEditor.widget.controller.value, input);
@@ -133,7 +141,7 @@ void main() {
     'Android tablet sidebar switches branch and dismisses search IME',
     (tester) async {
       final harness = await _start(tester, size: const Size(980, 740));
-      final field = find.byType(TextField);
+      final field = find.byType(glass.GlassTextField);
       await tester.tap(field);
       await tester.pump();
       final editor = tester.state<EditableTextState>(find.byType(EditableText));
@@ -169,7 +177,7 @@ void main() {
           reduceMotion: direction == TextDirection.rtl,
           direction: direction,
         );
-        final field = find.byType(TextField);
+        final field = find.byType(glass.GlassTextField);
         final editable = find.byType(EditableText);
         final editor = tester.state<EditableTextState>(editable);
         await tester.tap(field);
@@ -217,7 +225,7 @@ void main() {
 
   testWidgets('desktop search remains anchored in the header', (tester) async {
     await _start(tester);
-    final field = find.byType(TextField);
+    final field = find.byType(glass.GlassTextField);
     expect(find.byKey(const ValueKey('search-input-handoff')), findsNothing);
     final initial = tester.getRect(field);
     await tester.tap(field);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/library/library_models.dart';
@@ -89,7 +90,7 @@ class _SongFavoriteButtonState extends ConsumerState<SongFavoriteButton>
     });
     final favorite = ref.watch(songIsFavoriteProvider(widget.song.id));
     final liked = favorite.value ?? false;
-    return IconButton(
+    return KgGlassAction.icon(
       tooltip: liked ? '取消喜欢' : '添加到我喜欢',
       onPressed:
           _saving || favorite.isLoading || !ref.watch(libraryReadyProvider)
@@ -107,7 +108,7 @@ class _SongFavoriteButtonState extends ConsumerState<SongFavoriteButton>
           ),
         ),
       ),
-      color: liked ? KgColors.of(context).accent : null,
+      foregroundColor: liked ? KgColors.of(context).accent : null,
     );
   }
 }

@@ -1,6 +1,9 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
+import 'package:kgmusic/core/widgets/kg_glass_row.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 
@@ -25,21 +28,19 @@ class KgBusyIndicator extends StatelessWidget {
   );
 }
 
-/// A thin, continuous track. Only determinate transfers announce percentages;
-/// reduced motion leaves an unknown transfer's track still.
+/// Report the transfer progress once to assistive technology. An unknown
+/// transfer is still and has no invented percentage under Reduce Motion.
 class KgLinearProgress extends StatelessWidget {
   const KgLinearProgress({
     super.key,
     this.value,
     this.minHeight = 4,
-    this.borderRadius,
     this.backgroundColor,
     this.label = '正在加载',
   });
 
   final double? value;
   final double minHeight;
-  final BorderRadius? borderRadius;
   final Color? backgroundColor;
   final String label;
 
@@ -47,71 +48,26 @@ class KgLinearProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final progress = value?.clamp(0.0, 1.0).toDouble();
     final colors = KgColors.of(context);
-    final radius = borderRadius ?? BorderRadius.circular(minHeight / 2);
-    final ink = DecoratedBox(
-      decoration: BoxDecoration(color: colors.accent, borderRadius: radius),
-    );
     return Semantics(
       container: true,
       label: label,
       value: progress == null ? null : '${(progress * 100).round()}%',
-      child: ClipRRect(
-        borderRadius: radius,
-        child: ColoredBox(
-          color: backgroundColor ?? colors.divider,
-          child: SizedBox(
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: double.infinity,
+          child: glass.GlassProgressIndicator.linear(
             height: minHeight,
-            width: double.infinity,
-            child: progress != null
-                ? FractionallySizedBox(
-                    alignment: AlignmentDirectional.centerStart,
-                    widthFactor: progress,
-                    child: ink,
-                  )
-                : MediaQuery.disableAnimationsOf(context)
-                ? null
-                : _IndeterminateTrack(child: ink),
+            minWidth: 0,
+            value:
+                progress ??
+                (MediaQuery.disableAnimationsOf(context) ? 0 : null),
+            color: colors.accent,
+            backgroundColor: backgroundColor ?? colors.divider,
           ),
         ),
       ),
     );
   }
-}
-
-class _IndeterminateTrack extends StatefulWidget {
-  const _IndeterminateTrack({required this.child});
-  final Widget child;
-
-  @override
-  State<_IndeterminateTrack> createState() => _IndeterminateTrackState();
-}
-
-class _IndeterminateTrackState extends State<_IndeterminateTrack>
-    with SingleTickerProviderStateMixin {
-  late final _position = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _position.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _position,
-    child: widget.child,
-    builder: (context, child) => FractionallySizedBox(
-      alignment: AlignmentDirectional(
-        Curves.easeInOut.transform(_position.value) * 2 - 1,
-        0,
-      ),
-      widthFactor: 0.28,
-      child: child,
-    ),
-  );
 }
 
 class KgLoadingView extends StatelessWidget {
@@ -181,13 +137,13 @@ class KgSongListSkeleton extends StatelessWidget {
         (index) => const ExcludeSemantics(
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: KgSpacing.xs),
-            child: ListTile(
-              minTileHeight: 72,
+            child: KgGlassRow(
+              minimumHeight: 72,
               contentPadding: EdgeInsets.symmetric(
                 horizontal: KgSpacing.sm,
                 vertical: 6,
               ),
-              horizontalTitleGap: KgSpacing.sm,
+
               leading: KgSkeleton(height: 48, width: 48),
               title: FractionallySizedBox(
                 alignment: Alignment.centerLeft,
@@ -235,7 +191,8 @@ class KgErrorView extends StatelessWidget {
         ],
         Text(message, textAlign: TextAlign.center),
         const SizedBox(height: 12),
-        OutlinedButton.icon(
+        KgGlassAction.icon(
+          kind: KgGlassActionKind.secondary,
           onPressed: onRetry,
           icon: const Icon(CupertinoIcons.arrow_clockwise),
           label: const Text('重试'),

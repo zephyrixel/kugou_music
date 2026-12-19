@@ -1,10 +1,13 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoTheme, CupertinoThemeData;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/delegated_transition_page.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/features/player/player_artwork_frame.dart';
@@ -43,62 +46,67 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
               textTheme: dark.textTheme.apply(fontFamily: font),
               primaryTextTheme: dark.primaryTextTheme.apply(fontFamily: font),
             ),
-      child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: kgSystemUiOverlayStyle,
-        child: Scaffold(
-          extendBodyBehindAppBar: true,
-          appBar: AppBar(
-            automaticallyImplyLeading: false,
-            forceMaterialTransparency: true,
-            systemOverlayStyle: kgSystemUiOverlayStyle,
-            toolbarHeight: 48,
-            centerTitle: true,
-            title: const _PlayerGrabber(),
-          ),
-          body: PlayerMediaBuilder(
-            handler: handler,
-            builder: (context, item, preparing, issue) {
-              final hasPlayer = item != null || preparing;
-              final colors = KgColors.of(context);
-              final source = playerArtworkSource(context, item);
-              return PlayerArtworkReady(
-                source: source,
-                builder: (context, frames) => Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    PlayerBackdrop(
-                      handler: handler,
-                      frames: frames,
-                      base: hasPlayer ? colors.elevatedHigh : colors.background,
-                    ),
-                    if (hasPlayer)
-                      _PlayerContent(
+      child: CupertinoTheme(
+        // Library menus resolve their label ink through CupertinoTheme.
+        // Keep it matched to the always-dark immersive player.
+        data: const CupertinoThemeData(brightness: Brightness.dark),
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: kgSystemUiOverlayStyle,
+          child: Scaffold(
+            extendBodyBehindAppBar: true,
+            appBar: glass.GlassAppBar(
+              surfaceStyle: glass.GlassAppBarSurfaceStyle.transparent,
+              toolbarHeight: 48,
+              centerTitle: true,
+              title: const _PlayerGrabber(),
+            ),
+            body: PlayerMediaBuilder(
+              handler: handler,
+              builder: (context, item, preparing, issue) {
+                final hasPlayer = item != null || preparing;
+                final colors = KgColors.of(context);
+                final source = playerArtworkSource(context, item);
+                return PlayerArtworkReady(
+                  source: source,
+                  builder: (context, frames) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      PlayerBackdrop(
                         handler: handler,
-                        item: item,
-                        issue: issue,
                         frames: frames,
-                        requestedArtwork: source,
-                        pane: item == null ? PlayerPane.artwork : _pane,
-                        lyricsKey: _lyricsKey,
-                        controlsKey: _controlsKey,
-                        onPaneChanged: (pane) => setState(() => _pane = pane),
-                      )
-                    else if (issue case final failure?)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: PlayerIssueNotice(
-                            handler: handler,
-                            issue: failure,
+                        base: hasPlayer
+                            ? colors.elevatedHigh
+                            : colors.background,
+                      ),
+                      if (hasPlayer)
+                        _PlayerContent(
+                          handler: handler,
+                          item: item,
+                          issue: issue,
+                          frames: frames,
+                          requestedArtwork: source,
+                          pane: item == null ? PlayerPane.artwork : _pane,
+                          lyricsKey: _lyricsKey,
+                          controlsKey: _controlsKey,
+                          onPaneChanged: (pane) => setState(() => _pane = pane),
+                        )
+                      else if (issue case final failure?)
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: PlayerIssueNotice(
+                              handler: handler,
+                              issue: failure,
+                            ),
                           ),
-                        ),
-                      )
-                    else
-                      const Center(child: Text('暂无正在播放的歌曲')),
-                  ],
-                ),
-              );
-            },
+                        )
+                      else
+                        const Center(child: Text('暂无正在播放的歌曲')),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -115,20 +123,18 @@ class _PlayerGrabber extends StatelessWidget {
     child: SizedBox(
       width: 112,
       height: 48,
-      child: Tooltip(
-        message: '收起播放器',
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: () => Navigator.of(context).maybePop(),
-          child: const Center(
-            child: SizedBox(
-              width: 36,
-              height: 4,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: Color(0xADFFFFFF),
-                  shape: StadiumBorder(),
-                ),
+      child: KgGlassAction(
+        tooltip: '收起播放器',
+        padding: EdgeInsets.zero,
+        onPressed: () => Navigator.of(context).maybePop(),
+        child: const Center(
+          child: SizedBox(
+            width: 36,
+            height: 4,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: Color(0xADFFFFFF),
+                shape: StadiumBorder(),
               ),
             ),
           ),

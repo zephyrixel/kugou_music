@@ -1,35 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 
-/// Uses the control's own Material states; never adds a competing recognizer.
-/// Only paint scales, so the control keeps its original touch target.
-class KgPressFeedback extends StatelessWidget {
-  const KgPressFeedback({
-    super.key,
-    required this.states,
-    required this.child,
-    this.pressedScale = 0.96,
-  });
-
-  final Set<WidgetState> states;
-  final Widget child;
-  final double pressedScale;
-
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.disableAnimationsOf(context)) return child;
-    final pressed =
-        states.contains(WidgetState.pressed) &&
-        !states.contains(WidgetState.disabled);
-    return AnimatedScale(
-      scale: pressed ? pressedScale : 1,
-      duration: pressed ? KgMotion.press : KgMotion.medium,
-      curve: pressed ? KgMotion.standard : KgMotion.rebound,
-      child: child,
-    );
-  }
-}
-
 /// Fades obsolete content out without keeping its actions or focus alive.
 class KgStateTransition extends StatelessWidget {
   const KgStateTransition({

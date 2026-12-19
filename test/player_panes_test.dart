@@ -5,6 +5,7 @@ import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/features/player/lyrics/lyrics_panel.dart';
 import 'package:kgmusic/features/player/player_queue_sheet.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'support/player_ui_harness.dart';
 import 'support/ui_app_harness.dart';
@@ -198,9 +199,18 @@ void main() {
 
     await tester.tap(qualityButton);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('glass-popup-bubble')), findsOneWidget);
+    final qualityItems = find.byType(GlassMenuItem);
+    expect(qualityItems, findsWidgets);
+    // The immersive player stays dark even in a light app. Verify the
+    // package's rendered labels, not the adapter's unevaluated colors.
+    final firstTitle = tester.widget<GlassMenuItem>(qualityItems.first).title;
+    final rendered = tester.widget<Text>(
+      find.descendant(of: qualityItems.first, matching: find.text(firstTitle)),
+    );
+    expect(rendered.style!.color!.computeLuminance(), greaterThan(0.55));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
+    expect(qualityItems, findsNothing);
     await tester.tap(queueButton);
     await tester.pumpAndSettle();
     expect(queue, findsOneWidget);

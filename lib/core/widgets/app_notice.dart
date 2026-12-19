@@ -1,7 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
-import 'package:kgmusic/core/design_system/kg_theme.dart';
-import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
 /// At most one transient notice per shell. A new error immediately replaces a
 /// success; successes never evict an error. No visual backlog may follow the
@@ -13,6 +14,12 @@ class _Notice {
   final String message;
   final bool isError;
   bool routeScoped;
+  late final OverlayEntry entry;
+
+  void dismiss() {
+    entry.remove();
+    entry.dispose();
+  }
 }
 
 void showAppError(BuildContext context, String message) =>
@@ -23,18 +30,27 @@ void showAppMessage(BuildContext context, String message) =>
 
 void showAppErrorWithMessenger(
   GlobalKey<ScaffoldMessengerState> messengerKey,
-  String message,
-) {
+  String message, {
+  required OverlayState? overlay,
+}) {
   final messenger = messengerKey.currentState;
   final context = messengerKey.currentContext;
-  if (messenger == null || context == null) return;
-  _showNotice(context, messenger, message, isError: true, routeScoped: false);
+  if (messenger == null || context == null || overlay == null) return;
+  _showNotice(
+    context,
+    overlay,
+    messenger,
+    message,
+    isError: true,
+    routeScoped: false,
+  );
 }
 
 void clearAppNotice(ScaffoldMessengerState messenger) {
-  if (_activeNotices[messenger] == null) return;
+  final notice = _activeNotices[messenger];
+  if (notice == null) return;
   _activeNotices[messenger] = null;
-  messenger.removeCurrentSnackBar();
+  notice.dismiss();
 }
 
 /// Route notifications can occur while Navigator is building. Only dismiss
@@ -63,12 +79,21 @@ void _showFromRoute(
     return;
   }
   final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) return;
-  _showNotice(context, messenger, message, isError: isError, routeScoped: true);
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (messenger == null || overlay == null) return;
+  _showNotice(
+    context,
+    overlay,
+    messenger,
+    message,
+    isError: isError,
+    routeScoped: true,
+  );
 }
 
 void _showNotice(
   BuildContext context,
+  OverlayState overlay,
   ScaffoldMessengerState messenger,
   String message, {
   required bool isError,
@@ -84,53 +109,88 @@ void _showNotice(
       return;
     }
   }
-  // Intentionally remove in place instead of asking Flutter to advance a
-  // queue. The framework cancels the old timer synchronously here, including
-  // for a zero-length animation when reduced motion is enabled.
   clearAppNotice(messenger);
   final notice = _Notice(message, isError, routeScoped: routeScoped);
-  final colors = KgColors.of(context);
-  final visible = messenger.showSnackBar(
-    SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: colors.elevatedHigh,
-      elevation: 2,
-      showCloseIcon: isError,
-      closeIconColor: colors.textPrimary,
-      shape: RoundedSuperellipseBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: colors.borderHighlight),
-      ),
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 13, 16, 13),
-      content: Row(
-        children: [
-          ExcludeSemantics(
-            child: Icon(
-              isError
-                  ? CupertinoIcons.exclamationmark_circle
-                  : CupertinoIcons.checkmark_circle,
-              color: isError ? colors.error : colors.textMuted,
-              size: 19,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(message, style: TextStyle(color: colors.textPrimary)),
-          ),
-        ],
-      ),
-    ),
-    snackBarAnimationStyle: MediaQuery.maybeDisableAnimationsOf(context) == true
-        ? AnimationStyle.noAnimation
-        : const AnimationStyle(
-            duration: KgMotion.fast,
-            reverseDuration: KgMotion.fast,
-          ),
+  final themes = routeScoped
+      ? InheritedTheme.capture(from: context, to: overlay.context)
+      : null;
+
+  void dismiss() {
+    if (identical(_activeNotices[messenger], notice)) clearAppNotice(messenger);
+  }
+
+  notice.entry = OverlayEntry(
+    builder: (context) {
+      final child = _NoticeTimer(
+        onTimeout: dismiss,
+        child: _noticeContent(context, notice, dismiss),
+      );
+      return themes?.wrap(child) ?? child;
+    },
   );
   _activeNotices[messenger] = notice;
-  visible.closed.then((_) {
-    if (identical(_activeNotices[messenger], notice)) {
-      _activeNotices[messenger] = null;
-    }
-  });
+  overlay.insert(notice.entry);
+}
+
+Widget _noticeContent(
+  BuildContext context,
+  _Notice notice,
+  VoidCallback dismiss,
+) => PositionedDirectional(
+  start: 16,
+  end: 16,
+  top: MediaQuery.paddingOf(context).top + 12,
+  child: Align(
+    alignment: Alignment.topCenter,
+    child: glass.GlassToast(
+      message: notice.message,
+      position: glass.GlassToastPosition.top,
+      type: notice.isError
+          ? glass.GlassToastType.error
+          : glass.GlassToastType.neutral,
+      icon: Icon(
+        notice.isError
+            ? CupertinoIcons.exclamationmark_circle
+            : CupertinoIcons.checkmark_circle,
+      ),
+      action: notice.isError
+          ? glass.GlassToastAction(
+              label: MaterialLocalizations.of(context).closeButtonTooltip,
+              onPressed: dismiss,
+            )
+          : null,
+      dismissible: false,
+    ),
+  ),
+);
+
+/// Own the timeout in the overlay subtree so disposal also stops the timer
+/// when the whole app disappears before the toast expires.
+class _NoticeTimer extends StatefulWidget {
+  const _NoticeTimer({required this.onTimeout, required this.child});
+
+  final VoidCallback onTimeout;
+  final Widget child;
+
+  @override
+  State<_NoticeTimer> createState() => _NoticeTimerState();
+}
+
+class _NoticeTimerState extends State<_NoticeTimer> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(seconds: 4), widget.onTimeout);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
-import 'package:kgmusic/core/design_system/kg_tokens.dart';
-import 'package:kgmusic/core/widgets/kg_layout.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
 class KgSettingsTile extends StatelessWidget {
   const KgSettingsTile({
@@ -30,19 +29,8 @@ class KgSettingsTile extends StatelessWidget {
         : destructive
         ? KgColors.of(context).error
         : null;
-    return ListTile(
-      enabled: enabled,
-      minLeadingWidth: 32,
-      horizontalTitleGap: KgSpacing.sm,
-      leading: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          color: KgColors.of(context).borderSubtle,
-          borderRadius: BorderRadius.circular(KgRadii.small),
-        ),
-        child: Icon(icon, color: color, size: 20),
-      ),
+    return glass.GlassListTile(
+      leading: Icon(icon, color: color, size: 20),
       title: Text(title, style: color == null ? null : TextStyle(color: color)),
       subtitle: subtitle == null
           ? null
@@ -89,36 +77,33 @@ class KgToggleRow extends StatelessWidget {
   final ValueChanged<bool>? onChanged;
 
   @override
-  Widget build(BuildContext context) => Theme(
-    data: Theme.of(context).copyWith(platform: TargetPlatform.iOS),
-    child: SwitchListTile.adaptive(
-      title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle!),
-      value: value,
-      onChanged: onChanged,
+  Widget build(BuildContext context) => GestureDetector(
+    // The switch remains the sole keyboard/screen-reader action. Tapping the
+    // rest of the row with a pointer is still a convenience, as before.
+    excludeFromSemantics: true,
+    behavior: HitTestBehavior.opaque,
+    onTap: onChanged == null ? null : () => onChanged!(!value),
+    child: MergeSemantics(
+      child: glass.GlassListTile(
+        title: Text(title),
+        subtitle: subtitle == null ? null : Text(subtitle!),
+        trailing: glass.GlassSwitch(value: value, onChanged: onChanged),
+      ),
     ),
   );
 }
 
-/// Shared visual container for compact settings made from [ListTile] rows.
+/// Grouped library surface shared by settings, downloads and diagnostics.
 class KgSettingsGroup extends StatelessWidget {
   const KgSettingsGroup({super.key, required this.children});
 
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => KgSurface(
-    padding: EdgeInsets.zero,
+  Widget build(BuildContext context) => glass.GlassGroupedSection(
+    margin: EdgeInsets.zero,
+    surfaceStyle: glass.GlassSurfaceStyle.solid,
     color: KgColors.of(context).elevated,
-    gradient: null,
-    radius: 14,
-    child: Column(
-      children: [
-        for (var index = 0; index < children.length; index++) ...[
-          if (index > 0) const Divider(height: 1, indent: 60, endIndent: 16),
-          children[index],
-        ],
-      ],
-    ),
+    children: children,
   );
 }

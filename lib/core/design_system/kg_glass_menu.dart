@@ -1,12 +1,7 @@
-import 'dart:math' as math;
-import 'dart:ui' as ui;
-
-import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
-import 'package:flutter/services.dart';
-import 'package:kgmusic/core/design_system/kg_choice_row.dart';
-import 'package:kgmusic/core/design_system/kg_glass.dart';
-import 'package:kgmusic/core/design_system/kg_theme.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show Tooltip;
+import 'package:flutter/scheduler.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 /// Data for a single native-style action. Unavailable choices stay visible.
 class KgGlassMenuItem<T> {
@@ -29,7 +24,7 @@ class KgGlassMenuItem<T> {
   final bool startsGroup;
 }
 
-/// Open from a control or from a small physical contact rect on a list row.
+/// A contact-anchored menu for row long-press and secondary click.
 Future<T?> showKgGlassMenu<T>(
   BuildContext context, {
   required List<KgGlassMenuItem<T>> items,
@@ -37,28 +32,67 @@ Future<T?> showKgGlassMenu<T>(
   Rect? globalAnchor,
 }) async {
   if (items.isEmpty) return null;
-  final navigator = Navigator.of(context, rootNavigator: true);
-  final overlay = navigator.overlay!.context.findRenderObject() as RenderBox;
-  final target = context.findRenderObject() as RenderBox;
-  final anchor = globalAnchor == null
-      ? target.localToGlobal(Offset.zero, ancestor: overlay) & target.size
-      : overlay.globalToLocal(globalAnchor.topLeft) & globalAnchor.size;
-  final route = _KgGlassMenuRoute<T>(
-    anchor: anchor,
-    asContact: globalAnchor != null,
-    items: items,
-    initialValue: initialValue,
-    reduceMotion: MediaQuery.disableAnimationsOf(context),
-    themes: InheritedTheme.capture(from: context, to: navigator.context),
+  final target = context.findRenderObject();
+  if (globalAnchor == null && target is! RenderBox) return null;
+
+  // The library pops its own route before dispatching the selected action.
+  // Don't open an action's follow-up route while the return morph is running.
+  final routeKey = GlobalKey();
+  T? selection;
+  ModalRoute<void>? menuRoute;
+  await showGlassContextMenu<void>(
+    context: context,
+    targetRect:
+        globalAnchor ??
+        ((target as RenderBox).localToGlobal(Offset.zero) & target.size),
+    routeStaticKey: routeKey,
+    menuWidth: _menuWidth(context),
+    actions: [
+      for (var i = 0; i < items.length; i++) ...[
+        if (i > 0 && items[i].startsGroup) const GlassMenuDivider(height: 8),
+        _contextAction(items[i], initialValue, () {
+          selection = items[i].value;
+          final routeContext = routeKey.currentContext;
+          if (routeContext != null) menuRoute = ModalRoute.of(routeContext);
+        }),
+      ],
+    ],
   );
-  final result = await navigator.push<T>(route);
-  await route.completed;
-  return result;
+  await menuRoute?.completed;
+  return selection;
 }
 
-/// An anchored menu that grows out of the tapped control rather than
-/// presenting a disconnected Material rectangle. PopupRoute still owns the
-/// barrier, focus stack, semantics, and back-button behavior.
+Widget _contextAction<T>(
+  KgGlassMenuItem<T> item,
+  T? initialValue,
+  VoidCallback select,
+) => GlassContextMenuAction(
+  enabled: item.enabled,
+  isDestructive: item.destructive,
+  icon: item.icon == null ? null : Icon(item.icon),
+  isSelected: item.value == initialValue,
+  onPressed: select,
+  height: item.detail == null ? 44 : 54,
+  child: Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(item.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      if (item.detail case final detail?)
+        Text(
+          detail,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12),
+        ),
+    ],
+  ),
+);
+
+double _menuWidth(BuildContext context) =>
+    (MediaQuery.sizeOf(context).width - 24).clamp(0, 276).toDouble();
+
+/// Root-overlay library menu; the adapter only supplies selection and focus.
 class KgGlassMenuButton<T> extends StatefulWidget {
   const KgGlassMenuButton({
     super.key,
@@ -71,6 +105,7 @@ class KgGlassMenuButton<T> extends StatefulWidget {
     this.child,
     this.padding,
     this.iconSize,
+    this.triggerStyle = GlassButtonStyle.transparent,
   }) : assert(icon == null || child == null);
 
   final String tooltip;
@@ -82,14 +117,18 @@ class KgGlassMenuButton<T> extends StatefulWidget {
   final Widget? child;
   final EdgeInsetsGeometry? padding;
   final double? iconSize;
+  final GlassButtonStyle triggerStyle;
 
   @override
   State<KgGlassMenuButton<T>> createState() => _KgGlassMenuButtonState<T>();
 }
 
 class _KgGlassMenuButtonState<T> extends State<KgGlassMenuButton<T>> {
+  final _menu = GlassMenuController();
   final _triggerFocus = FocusNode();
-  bool _open = false;
+  bool _showing = false;
+  bool _restoreFocus = false;
+  KgGlassMenuItem<T>? _pending;
 
   @override
   void dispose() {
@@ -97,372 +136,95 @@ class _KgGlassMenuButtonState<T> extends State<KgGlassMenuButton<T>> {
     super.dispose();
   }
 
-  Future<void> _show() async {
-    if (_open || !widget.enabled) return;
-    final items = widget.itemBuilder(context);
-    if (items.isEmpty) return;
-    final restoreFocus = _triggerFocus.hasFocus;
-    _open = true;
-    try {
-      final result = await showKgGlassMenu<T>(
-        context,
-        items: items,
-        initialValue: widget.initialValue,
-      );
-      if (!mounted) return;
-      // The popup lives on the root navigator while the trigger may live on a
-      // nested navigator. Keep the keyboard return target without taking
-      // focus for a pointer-only opening or a route that is no longer visible.
-      if (restoreFocus &&
-          widget.enabled &&
-          (ModalRoute.isCurrentOf(context) ?? true)) {
-        _triggerFocus.requestFocus();
-      }
-      if (result != null) widget.onSelected?.call(result);
-    } finally {
-      _open = false;
+  void _open() {
+    if (_showing) return;
+    _restoreFocus = _triggerFocus.hasFocus;
+    _menu.open();
+    if (_menu.isOpen) setState(() => _showing = true);
+  }
+
+  Future<void> _afterClose() async {
+    while (mounted && _menu.isOpen) {
+      await SchedulerBinding.instance.endOfFrame;
     }
+    if (!mounted || !_showing) return;
+    final selection = _pending;
+    _pending = null;
+    setState(() => _showing = false);
+    if (!(ModalRoute.isCurrentOf(context) ?? true)) return;
+    if (_restoreFocus && widget.enabled) _triggerFocus.requestFocus();
+    if (selection != null) widget.onSelected?.call(selection.value);
   }
-
-  @override
-  Widget build(BuildContext context) => widget.child == null
-      ? IconButton(
-          tooltip: widget.tooltip,
-          focusNode: _triggerFocus,
-          padding: widget.padding,
-          iconSize: widget.iconSize,
-          onPressed: widget.enabled ? _show : null,
-          icon: widget.icon ?? const Icon(Icons.more_horiz_rounded),
-        )
-      : Tooltip(
-          message: widget.tooltip,
-          child: InkWell(
-            focusNode: _triggerFocus,
-            onTap: widget.enabled ? _show : null,
-            customBorder: const StadiumBorder(),
-            child: widget.child,
-          ),
-        );
-}
-
-class _KgGlassMenuRoute<T> extends PopupRoute<T> {
-  _KgGlassMenuRoute({
-    required this.anchor,
-    required this.asContact,
-    required this.items,
-    required this.initialValue,
-    required this.reduceMotion,
-    required this.themes,
-  }) : super(
-         requestFocus: true,
-         traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-       );
-
-  final Rect anchor;
-  final bool asContact;
-  final List<KgGlassMenuItem<T>> items;
-  final T? initialValue;
-  final bool reduceMotion;
-  final CapturedThemes themes;
-
-  @override
-  bool get barrierDismissible => true;
-
-  @override
-  String get barrierLabel => '关闭菜单';
-
-  @override
-  Color? get barrierColor => null;
-
-  @override
-  Duration get transitionDuration =>
-      reduceMotion ? Duration.zero : const Duration(milliseconds: 285);
-
-  @override
-  Duration get reverseTransitionDuration =>
-      reduceMotion ? Duration.zero : const Duration(milliseconds: 205);
-
-  @override
-  Simulation? createSimulation({required bool forward}) {
-    if (reduceMotion) return null;
-    final current = controller!;
-    // On mid-entrance dismissal, preserve the instantaneous opening velocity.
-    // The menu coasts one or two frames before turning instead of snapping.
-    final rate = asContact ? 25.0 : 23.0;
-    return SpringSimulation(
-      SpringDescription.withDampingRatio(mass: 1, stiffness: rate * rate),
-      current.value,
-      forward ? 1 : 0,
-      current.velocity.clamp(-8, 8),
-      tolerance: const Tolerance(distance: 0.0005, velocity: 0.01),
-      snapToEnd: true,
-    );
-  }
-
-  @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) => themes.wrap(
-    _AnchoredGlassMenu<T>(
-      animation: animation,
-      anchor: anchor,
-      asContact: asContact,
-      items: items,
-      initialValue: initialValue,
-    ),
-  );
-}
-
-class _AnchoredGlassMenu<T> extends StatelessWidget {
-  const _AnchoredGlassMenu({
-    required this.animation,
-    required this.anchor,
-    required this.asContact,
-    required this.items,
-    required this.initialValue,
-  });
-
-  final Animation<double> animation;
-  final Rect anchor;
-  final bool asContact;
-  final List<KgGlassMenuItem<T>> items;
-  final T? initialValue;
 
   @override
   Widget build(BuildContext context) {
-    final colors = KgColors.of(context);
-    final safe = MediaQuery.paddingOf(context);
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const inset = 10.0;
-        final usable = Rect.fromLTRB(
-          safe.left + inset,
-          safe.top + inset,
-          math.max(
-            safe.left + inset + 1,
-            constraints.maxWidth - safe.right - inset,
-          ),
-          math.max(
-            safe.top + inset + 1,
-            constraints.maxHeight - math.max(safe.bottom, keyboard) - inset,
-          ),
-        );
-        final textRatio = MediaQuery.textScalerOf(context).scale(14) / 14;
-        final width = math.min(
-          usable.width,
-          (206 * textRatio).clamp(206.0, 300.0),
-        );
-        final style = Theme.of(
-          context,
-        ).textTheme.bodyMedium!.copyWith(fontSize: 15, height: 1.15);
-        final rowHeights = [
-          for (final item in items)
-            KgChoiceRow.heightFor(
-              context,
-              width: width,
-              label: item.label,
-              titleStyle: style,
-              detail: item.detail,
-              hasMark: initialValue != null,
-              hasIcon: item.icon != null,
-            ),
-        ];
-        bool dividerBefore(int index) => index > 0 && items[index].startsGroup;
-        const dividerHeight = 11.0;
-        final separators = List.generate(
-          items.length,
-          dividerBefore,
-        ).where((value) => value).length;
-        final height = math.min(
-          usable.height,
-          12.0 +
-              separators * dividerHeight +
-              rowHeights.fold<double>(0, (sum, item) => sum + item),
-        );
-        final below =
-            anchor.top + height <= usable.bottom ||
-            usable.bottom - anchor.center.dy >= anchor.center.dy - usable.top;
-        final left = (rtl ? anchor.left : anchor.right - width).clamp(
-          usable.left,
-          usable.right - width,
-        );
-        final top = (below ? anchor.top : anchor.bottom - height).clamp(
-          usable.top,
-          usable.bottom - height,
-        );
-        final target = Rect.fromLTWH(left, top, width, height);
-        final anchorWidth = math.min(anchor.width, usable.width);
-        final anchorHeight = math.min(anchor.height, usable.height);
-        final initial = Rect.fromLTWH(
-          anchor.left.clamp(usable.left, usable.right - anchorWidth),
-          anchor.top.clamp(usable.top, usable.bottom - anchorHeight),
-          anchorWidth,
-          anchorHeight,
-        );
-        final alignment = Alignment(rtl ? -1 : 1, below ? -1 : 1);
-        final selected = initialValue != null
-            ? items.indexWhere(
-                (item) => item.value == initialValue && item.enabled,
-              )
-            : -1;
-        final firstEnabled = items.indexWhere((item) => item.enabled);
-        final autoFocus = selected >= 0 ? selected : firstEnabled;
-        final list = CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                FocusManager.instance.primaryFocus?.nextFocus(),
-            const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                FocusManager.instance.primaryFocus?.previousFocus(),
-          },
-          child: Semantics(
-            role: ui.SemanticsRole.menu,
-            explicitChildNodes: true,
-            child: FocusTraversalGroup(
-              child: ListView(
-                primary: false,
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                children: [
-                  for (var index = 0; index < items.length; index++) ...[
-                    if (dividerBefore(index))
-                      Divider(
-                        height: dividerHeight,
-                        thickness: 1,
-                        indent: 12,
-                        endIndent: 12,
-                        color: colors.borderSubtle,
-                      ),
-                    SizedBox(
-                      height: rowHeights[index],
-                      child: _buildRow(
-                        context,
-                        items[index],
-                        colors,
-                        style,
-                        autofocus: autoFocus == index,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        );
-        return AnimatedBuilder(
-          animation: animation,
-          child: list,
-          builder: (context, child) {
-            final progress = animation.value.clamp(0.0, 1.0);
-            // A small contact first lifts, then becomes a menu. A button begins
-            // with its own material and expands along its attachment edge.
-            final widthT = asContact
-                ? const Interval(0.06, 1).transform(progress)
-                : progress;
-            final heightT = Interval(
-              asContact ? 0.20 : 0.11,
-              1,
-            ).transform(progress);
-            final vertical = Rect.lerp(initial, target, heightT)!;
-            final horizontal = Rect.lerp(initial, target, widthT)!;
-            final rect = Rect.fromLTWH(
-              horizontal.left,
-              vertical.top,
-              horizontal.width,
-              vertical.height,
-            );
-            final radius = ui.lerpDouble(
-              initial.shortestSide * 0.5,
-              18,
-              Curves.easeOut.transform(progress),
-            )!;
-            // Material clears into the real, stationary trigger before the
-            // route disappears. Both directions use the same continuous curve.
-            final strength = const Interval(
-              0,
-              0.55,
-              curve: Curves.easeInOut,
-            ).transform(progress);
-            final opacity = const Interval(
-              0.37,
-              0.88,
-              curve: Curves.easeOut,
-            ).transform(progress);
-            final acceptsInput =
-                animation.status != AnimationStatus.reverse && progress >= 0.72;
-            return Stack(
-              children: [
-                Positioned.fromRect(
-                  rect: rect,
-                  child: KgGlass(
-                    key: const ValueKey('glass-popup-bubble'),
-                    radius: radius,
-                    role: KgGlassRole.menu,
-                    strength: strength,
-                    interactive: true,
-                    child: ExcludeSemantics(
-                      excluding: !acceptsInput,
-                      child: IgnorePointer(
-                        ignoring: !acceptsInput,
-                        child: OverflowBox(
-                          alignment: alignment,
-                          minWidth: width,
-                          maxWidth: width,
-                          minHeight: height,
-                          maxHeight: height,
-                          child: Opacity(opacity: opacity, child: child),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        );
+    final items = widget.itemBuilder(context);
+    final enabled = widget.enabled && items.isNotEmpty;
+    final padding =
+        widget.padding ??
+        (widget.child == null ? const EdgeInsets.all(8) : EdgeInsets.zero);
+    return PopScope(
+      canPop: !_showing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _showing) _menu.close();
       },
+      child: GlassMenu(
+        controller: _menu,
+        autoAdjustToScreen: true,
+        useRootOverlay: true,
+        onClose: _afterClose,
+        menuWidth: _menuWidth(context),
+        menuSemanticLabel: '操作菜单',
+        triggerBuilder: (context, _) => Tooltip(
+          message: widget.tooltip,
+          excludeFromSemantics: true,
+          child: GlassButton.custom(
+            focusNode: _triggerFocus,
+            enabled: enabled,
+            width: widget.child == null ? 48 : null,
+            height: widget.child == null ? 48 : null,
+            onTap: _open,
+            label: widget.tooltip,
+            style: widget.triggerStyle,
+            shape: widget.child == null
+                ? const LiquidOval()
+                : const LiquidRoundedSuperellipse(borderRadius: 1000),
+            child: Padding(
+              padding: padding,
+              child:
+                  widget.child ??
+                  IconTheme.merge(
+                    data: IconThemeData(size: widget.iconSize ?? 24),
+                    child: widget.icon ?? const Icon(CupertinoIcons.ellipsis),
+                  ),
+            ),
+          ),
+        ),
+        items: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0 && items[i].startsGroup)
+              const GlassMenuDivider(height: 8),
+            _menuItem(items[i]),
+          ],
+        ],
+      ),
     );
   }
 
-  Widget _buildRow(
-    BuildContext context,
-    KgGlassMenuItem<T> item,
-    KgColors colors,
-    TextStyle style, {
-    required bool autofocus,
-  }) {
-    final selected = initialValue != null && item.value == initialValue;
-    final foreground = !item.enabled
-        ? colors.disabled
-        : item.destructive
-        ? colors.error
-        : colors.textPrimary;
-    void select() {
-      if (ModalRoute.isCurrentOf(context) ?? false) {
-        Navigator.of(context).pop<T>(item.value);
-      }
-    }
-
-    return Semantics(
-      role: ui.SemanticsRole.menuItem,
+  GlassMenuItem _menuItem(KgGlassMenuItem<T> item) {
+    final selected = item.value == widget.initialValue;
+    return GlassMenuItem(
+      title: item.label,
+      subtitle: item.detail,
       enabled: item.enabled,
-      selected: initialValue != null ? selected : null,
-      onTap: item.enabled ? select : null,
-      child: InkWell(
-        autofocus: autofocus,
-        excludeFromSemantics: true,
-        onTap: item.enabled ? select : null,
-        overlayColor: WidgetStatePropertyAll(colors.pressed),
-        child: KgChoiceRow(
-          label: item.label,
-          detail: item.detail,
-          titleStyle: style.copyWith(color: foreground),
-          selected: initialValue != null ? selected : null,
-          icon: item.icon,
-        ),
-      ),
+      isDestructive: item.destructive,
+      icon: item.icon == null ? null : Icon(item.icon),
+      height: item.detail == null ? 44 : 54,
+      semanticsSelected: selected,
+      trailing: selected
+          ? const Icon(CupertinoIcons.check_mark, size: 16)
+          : null,
+      onTap: () => _pending = item,
     );
   }
 }

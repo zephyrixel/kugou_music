@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_glass_row.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
@@ -31,11 +33,11 @@ class MembershipCard extends ConsumerWidget {
       ),
     ),
     error: (error, _) => KgSurface(
-      child: ListTile(
+      child: KgGlassRow(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.workspace_premium_outlined),
         title: const Text('会员状态加载失败'),
-        trailing: IconButton(
+        trailing: KgGlassAction.icon(
           tooltip: '重试',
           onPressed: () => ref.invalidate(userVipProvider),
           icon: const Icon(Icons.refresh_rounded),
@@ -57,7 +59,7 @@ class MembershipCard extends ConsumerWidget {
                   final stacked =
                       constraints.maxWidth < 220 ||
                       MediaQuery.textScalerOf(context).scale(14) > 21;
-                  final action = TextButton(
+                  final action = KgGlassAction(
                     onPressed: () => showMembershipActions(context, userId),
                     child: const Text('领取权益'),
                   );

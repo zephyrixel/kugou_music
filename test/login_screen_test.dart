@@ -1,23 +1,25 @@
-import 'package:flutter/cupertino.dart'
-    show CupertinoAdaptiveTextSelectionToolbar;
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoTextField;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/widgets/kg_brand_mark.dart';
 import 'package:kgmusic/core/widgets/kg_form_group.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/features/auth/auth_controller.dart';
 import 'package:kgmusic/features/auth/launch_placeholder.dart';
 import 'package:kgmusic/features/auth/login_screen.dart';
+
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
 import 'support/ui_app_harness.dart';
 
 void main() {
   final request = find.byKey(const ValueKey('request-sms-code'));
   final submit = find.byKey(const ValueKey('submit-sms-login'));
-  final phone = find.byType(TextField).at(0);
-  final code = find.byType(TextField).at(1);
+  final phone = find.byType(CupertinoTextField).at(0);
+  final code = find.byType(CupertinoTextField).at(1);
 
   testWidgets('cold boot, validation, resend, autofill and keyboard login', (
     tester,
@@ -35,18 +37,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.byType(KgFormGroup), findsOneWidget);
-    expect(find.byType(OutlinedButton), findsNothing);
+    expect(find.byType(glass.GlassFormField), findsNWidgets(2));
 
     await tester.enterText(phone, '13800138000');
     await tester.longPress(phone);
     await tester.pumpAndSettle();
-    expect(find.byType(CupertinoAdaptiveTextSelectionToolbar), findsOneWidget);
+    expect(find.byType(glass.GlassEditMenu), findsOneWidget);
     await tester.enterText(phone, '');
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(phone).autofillHints, [
+    expect(tester.widget<CupertinoTextField>(phone).autofillHints, [
       AutofillHints.telephoneNumberNational,
     ]);
-    expect(tester.widget<TextField>(code).autofillHints, [
+    expect(tester.widget<CupertinoTextField>(code).autofillHints, [
       AutofillHints.oneTimeCode,
     ]);
 
@@ -60,13 +62,13 @@ void main() {
     await tester.pump();
     expect(auth.requestedNumber, '+8613800138000');
     expect(find.text('正在发送'), findsOneWidget);
-    expect(tester.widget<TextButton>(request).onPressed, isNull);
+    expect(tester.widget<KgGlassAction>(request).onPressed, isNull);
 
     auth.completeSms();
     await tester.pumpAndSettle();
     expect(find.text('60 秒后可重发'), findsOneWidget);
-    expect(tester.widget<TextField>(code).focusNode!.hasFocus, isTrue);
-    expect(tester.widget<TextButton>(request).onPressed, isNull);
+    expect(tester.widget<CupertinoTextField>(code).focusNode!.hasFocus, isTrue);
+    expect(tester.widget<KgGlassAction>(request).onPressed, isNull);
 
     await tester.enterText(code, 'ab12');
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -79,12 +81,12 @@ void main() {
     await tester.pump();
     expect(auth.credentials, ('+8613800138000', '012345'));
     expect(find.text('正在登录'), findsOneWidget);
-    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    expect(tester.widget<KgGlassAction>(submit).onPressed, isNull);
 
     auth.completeLogin(success: false);
     await tester.pumpAndSettle();
     expect(find.text('验证码错误，请重试。'), findsOneWidget);
-    expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+    expect(tester.widget<KgGlassAction>(submit).onPressed, isNotNull);
 
     await tester.tap(submit);
     await tester.pump();
@@ -139,7 +141,7 @@ void main() {
     await tester.enterText(phone, '13800138000');
     await tester.testTextInput.receiveAction(TextInputAction.next);
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(code).focusNode!.hasFocus, isTrue);
+    expect(tester.widget<CupertinoTextField>(code).focusNode!.hasFocus, isTrue);
 
     tester.view.viewInsets = const FakeViewPadding(bottom: 260);
     addTearDown(tester.view.resetViewInsets);

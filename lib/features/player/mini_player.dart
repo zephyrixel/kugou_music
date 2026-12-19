@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/player_navigation.dart';
@@ -32,9 +33,7 @@ class MiniPlayer extends ConsumerWidget {
         final nextVisibility =
             1 - const Interval(0.20, 0.72).transform(density.clamp(0.0, 1.0));
         final nextInteractive = nextVisibility >= 0.86;
-        return KgGlass(
-          role: KgGlassRole.miniPlayer,
-          interactive: true,
+        return KgGlassPanel(
           child: Stack(
             alignment: Alignment.centerRight,
             children: [
@@ -77,6 +76,9 @@ class MiniPlayer extends ConsumerWidget {
                     child: InkWell(
                       key: const ValueKey('mini-player-open'),
                       customBorder: const StadiumBorder(),
+                      overlayColor: const WidgetStatePropertyAll(
+                        Colors.transparent,
+                      ),
                       onTap: () => openPlayer(
                         GoRouter.of(context),
                         dockContext: context,
@@ -114,7 +116,7 @@ class MiniPlayer extends ConsumerWidget {
                                     hint: preparing ? null : '长按打开播放队列',
                                     child: SizedBox.square(
                                       dimension: 48,
-                                      child: IconButton(
+                                      child: KgGlassAction.icon(
                                         tooltip: '下一首',
                                         onPressed: hasTracks
                                             ? playerCommand(

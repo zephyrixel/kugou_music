@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/widgets/kg_refresh.dart';
@@ -148,22 +149,31 @@ void main() {
     showAppError(context, '网络连接失败');
     await tester.pump();
 
-    var snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+    var toast = tester.widget<glass.GlassToast>(find.byType(glass.GlassToast));
+    expect(toast.type, glass.GlassToastType.error);
+    expect(
+      tester
+          .getSemantics(find.byType(glass.GlassToast))
+          .flagsCollection
+          .isLiveRegion,
+      isTrue,
+    );
     var text = tester.widget<Text>(find.text('网络连接失败'));
     expect(
-      _contrast(text.style!.color!, snackBar.backgroundColor!),
+      _contrast(text.style!.color!, KgColors.light.background),
       greaterThanOrEqualTo(4.5),
     );
 
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    clearAppNotice(ScaffoldMessenger.of(context));
     await tester.pumpAndSettle();
     showAppMessage(context, '已添加到歌单');
     await tester.pump();
 
-    snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+    toast = tester.widget<glass.GlassToast>(find.byType(glass.GlassToast));
+    expect(toast.type, glass.GlassToastType.neutral);
     text = tester.widget<Text>(find.text('已添加到歌单'));
     expect(
-      _contrast(text.style!.color!, snackBar.backgroundColor!),
+      _contrast(text.style!.color!, KgColors.light.background),
       greaterThanOrEqualTo(4.5),
     );
   });

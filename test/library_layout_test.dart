@@ -81,7 +81,7 @@ void main() {
     await tester.ensureVisible(add);
     await tester.tap(add);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'demo');
+    await tester.enterText(find.byType(EditableText), 'demo');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     final song = harness.handler.songs.first;

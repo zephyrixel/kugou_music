@@ -1,19 +1,10 @@
 import 'package:flutter/cupertino.dart'
     show
-        CupertinoAdaptiveTextSelectionToolbar,
         cupertinoDesktopTextSelectionHandleControls,
         cupertinoTextSelectionHandleControls;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/widgets.dart';
-
-/// The toolbar's buttons come from the same EditableText instance, so paste,
-/// selection rules and accessibility aren't reimplemented by the skin.
-Widget kgTextSelectionToolbar(
-  BuildContext context,
-  EditableTextState editable,
-) => CupertinoAdaptiveTextSelectionToolbar.editableText(
-  editableTextState: editable,
-);
 
 TextSelectionControls get kgTextSelectionControls =>
     switch (defaultTargetPlatform) {
@@ -24,3 +15,14 @@ TextSelectionControls get kgTextSelectionControls =>
       TargetPlatform.windows ||
       TargetPlatform.macOS => cupertinoDesktopTextSelectionHandleControls,
     };
+
+/// Let the library own control typography except for the app's font families.
+TextStyle kgTextFieldTypeface(BuildContext context) {
+  final body =
+      Theme.of(context).textTheme.bodyLarge ??
+      DefaultTextStyle.of(context).style;
+  return TextStyle(
+    fontFamily: body.fontFamily,
+    fontFamilyFallback: body.fontFamilyFallback,
+  );
+}

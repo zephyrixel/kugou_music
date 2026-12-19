@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
+import 'package:kgmusic/core/widgets/kg_glass_row.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/core/widgets/kg_back_button.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
@@ -150,20 +153,20 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       ),
     );
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
+      appBar: glass.GlassAppBar(
+        toolbarHeight: kToolbarHeight,
         leading: KgBackButton.forRoute(context),
         title: Text(_section == _Section.files ? '已下载' : '下载管理'),
         actions: [
           if (_section == _Section.queue)
-            IconButton(
+            KgGlassAction.icon(
               tooltip: '下载偏好设置',
               onPressed: () => context.push('/account/settings'),
               icon: const Icon(Icons.settings_outlined),
             ),
           if (_section == _Section.files &&
               data.value?.files.isNotEmpty == true)
-            TextButton(
+            KgGlassAction(
               onPressed: () => setState(() {
                 _selecting = !_selecting;
                 _selected.clear();
@@ -243,7 +246,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             itemCount: files.length + 1,
             itemBuilder: (context, index) {
               if (index == 0) {
-                return ListTile(
+                return KgGlassRow(
                   title: _selecting
                       ? Semantics(
                           label: '已选 ${selection.length} 项',
@@ -253,7 +256,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                       : Text('${files.length} 个文件 · ${_bytes(size)}'),
                   subtitle: _selecting ? null : const Text('离线文件不会随播放缓存清除'),
                   trailing: _selecting
-                      ? TextButton(
+                      ? KgGlassAction(
                           onPressed: () => setState(() {
                             _selected.clear();
                             if (selection.length != files.length) {
@@ -264,7 +267,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                             selection.length == files.length ? '取消全选' : '全选',
                           ),
                         )
-                      : IconButton(
+                      : KgGlassAction.icon(
                           tooltip: '播放已下载歌曲',
                           icon: const Icon(Icons.play_arrow_rounded),
                           onPressed: () => playSong(
@@ -283,7 +286,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
               return Semantics(
                 container: _selecting,
                 checked: _selecting ? selected : null,
-                child: ListTile(
+                child: KgGlassRow(
                   key: ValueKey('downloaded-${row.id}'),
                   leading: _songArtwork(song),
                   title: Text(
@@ -339,7 +342,8 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
               padding: EdgeInsets.only(bottom: reserved + 8, top: 4),
               child: SizedBox(
                 width: double.infinity,
-                child: FilledButton.tonal(
+                child: KgGlassAction(
+                  kind: KgGlassActionKind.secondary,
                   onPressed: () => _delete(manager, selection),
                   child: Text('移除 ${selection.length} 项'),
                 ),
@@ -362,7 +366,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             stream: manager.networkChanges,
             initialData: manager.networkAllowed,
             builder: (context, state) => state.data == false
-                ? const ListTile(
+                ? const KgGlassRow(
                     leading: Icon(Icons.wifi_rounded),
                     title: Text('等待 Wi-Fi 或以太网'),
                     subtitle: Text('进度已保留。可在下载偏好中调整网络限制。'),
@@ -375,7 +379,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             stream: manager.backgroundChanges,
             initialData: manager.backgroundAvailable,
             builder: (context, state) => state.data == false
-                ? const ListTile(
+                ? const KgGlassRow(
                     leading: Icon(Icons.info_outline_rounded),
                     title: Text('请保持应用在前台'),
                     subtitle: Text('系统未允许后台下载，切到后台时任务可能暂停。'),
@@ -438,9 +442,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   }) {
     final (:group, :count, :ready, :failed) = item;
     final active = ready + failed < count;
-    return ListTile(
+    return KgGlassRow(
       leading: opened
-          ? IconButton(
+          ? KgGlassAction.icon(
               tooltip: '返回批次列表',
               onPressed: () => setState(() => _group = null),
               icon: const Icon(Icons.chevron_left_rounded),
@@ -517,7 +521,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       DownloadState.failed => feedback!.reason,
       DownloadState.removing => feedback?.reason ?? '正在移除',
     };
-    return ListTile(
+    return KgGlassRow(
       key: ValueKey('download-job-${row.id}'),
       leading: _songArtwork(song),
       title: Text(song.title, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -605,14 +609,12 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       DownloadRecovery.anotherQuality => '另选音质',
       DownloadRecovery.openQueue => '查看下载任务',
     };
-    return TextButton(
+    return KgGlassAction(
       key: ValueKey('download-recovery-${row.id}'),
       onPressed: _recovering.contains(row.id)
           ? null
           : () => _recoverTask(manager, row, action, alternatives),
-      style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Text(
         label,
         semanticsLabel: '$label：$songTitle，${row.preferred.label}音质',

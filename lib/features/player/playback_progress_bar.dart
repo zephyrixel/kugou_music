@@ -2,10 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
-import 'package:kgmusic/core/design_system/kg_liquid_thumb.dart';
-import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/song.dart';
-import 'package:kgmusic/features/player/seek_lens_track.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
 class PlaybackProgressBar extends StatefulWidget {
   const PlaybackProgressBar({
@@ -38,8 +36,22 @@ class PlaybackProgressBar extends StatefulWidget {
 }
 
 class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
+  static const _thumbRadius = 12.0;
   bool _dragging = false;
   double? _dragValue;
+
+  void _finishDrag() {
+    if (!_dragging) return;
+    setState(() {
+      _dragging = false;
+      _dragValue = null;
+    });
+  }
+
+  void _seek(double milliseconds) {
+    _finishDrag();
+    unawaited(widget.onSeek(Duration(milliseconds: milliseconds.round())));
+  }
 
   @override
   Widget build(BuildContext context) => StreamBuilder<Duration?>(
@@ -70,91 +82,72 @@ class _PlaybackProgressBarState extends State<PlaybackProgressBar> {
                   .toDouble()
                   .clamp(0, max)
                   .toDouble();
-              final useLens = widget.compactTrack && max > 1;
-              final reducedMotion = MediaQuery.disableAnimationsOf(context);
+              final colors = KgColors.of(context);
+              final trackHeight = widget.compactTrack ? 5.0 : 3.0;
               final visiblePosition = Duration(milliseconds: value.round());
               return Column(
                 children: [
                   SizedBox(
                     height: 48,
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(end: _dragging ? 1.0 : 0.0),
-                      duration: KgMotion.resolve(context, KgMotion.press),
-                      builder: (context, emphasis, child) => SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          trackHeight: widget.compactTrack
-                              ? 5 +
-                                    (useLens && reducedMotion
-                                        ? 0
-                                        : emphasis * 3)
-                              : 3 + emphasis,
-                          trackShape: useLens
-                              ? SeekLensTrack(
-                                  lift: reducedMotion ? 0 : emphasis,
-                                )
-                              : null,
-                          overlayColor: useLens
-                              ? WidgetStateColor.resolveWith(
-                                  (states) =>
-                                      states.contains(WidgetState.focused)
-                                      ? KgColors.of(context).focus
-                                      : Colors.transparent,
-                                )
-                              : null,
-                          activeTrackColor: widget.compactTrack
-                              ? KgColors.of(context).textPrimary
-                              : null,
-                          thumbColor: widget.compactTrack
-                              ? KgColors.of(context).textPrimary
-                              : null,
-                          thumbShape: useLens
-                              ? SliderComponentShape.noThumb
-                              : widget.compactTrack
-                              ? KgLiquidThumb(
-                                  reduced: MediaQuery.disableAnimationsOf(
-                                    context,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Positioned.fill(
+                          child: ExcludeSemantics(
+                            child: IgnorePointer(
+                              child: Center(
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: glass.GlassProgressIndicator.linear(
+                                    value: buffered / max,
+                                    height: trackHeight,
+                                    minWidth: 0,
+                                    color: colors.textMuted.withValues(
+                                      alpha: 0.42,
+                                    ),
+                                    backgroundColor: colors.textMuted
+                                        .withValues(alpha: 0.22),
                                   ),
-                                )
-                              : RoundSliderThumbShape(
-                                  enabledThumbRadius: 5 + emphasis * 3,
                                 ),
+                              ),
+                            ),
+                          ),
                         ),
-                        child: child!,
-                      ),
-                      child: Slider(
-                        padding: widget.compactTrack ? EdgeInsets.zero : null,
-                        semanticFormatterCallback: (value) => formatDuration(
-                          Duration(milliseconds: value.round()),
-                        ),
-                        value: value,
-                        max: max,
-                        secondaryTrackValue: buffered,
-                        onChangeStart: max <= 1
-                            ? null
-                            : (_) => setState(() {
-                                _dragging = true;
-                                _dragValue = value;
-                              }),
-                        onChanged: max <= 1
-                            ? null
-                            : (next) => setState(() {
-                                _dragging = true;
-                                _dragValue = next;
-                              }),
-                        onChangeEnd: max <= 1
-                            ? null
-                            : (next) {
-                                setState(() {
-                                  _dragging = false;
-                                  _dragValue = null;
-                                });
-                                unawaited(
-                                  widget.onSeek(
-                                    Duration(milliseconds: next.round()),
+                        Center(
+                          child: Listener(
+                            onPointerCancel: (_) => _finishDrag(),
+                            child: glass.GlassSlider(
+                              label: '播放进度',
+                              thumbRadius: _thumbRadius,
+                              trackHeight: trackHeight,
+                              activeColor: widget.compactTrack
+                                  ? colors.textPrimary
+                                  : colors.accent,
+                              inactiveColor: Colors.transparent,
+                              thumbColor: colors.textPrimary,
+                              semanticFormatterCallback: (value) =>
+                                  formatDuration(
+                                    Duration(milliseconds: value.round()),
                                   ),
-                                );
-                              },
-                      ),
+                              value: value,
+                              max: max,
+                              onChanged: max <= 1
+                                  ? null
+                                  : (next) => setState(() {
+                                      _dragging = true;
+                                      _dragValue = next;
+                                    }),
+                              onChangeStart: max <= 1
+                                  ? null
+                                  : (_) => setState(() {
+                                      _dragging = true;
+                                      _dragValue = value;
+                                    }),
+                              onChangeEnd: max <= 1 ? null : _seek,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   Row(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/models/playlist.dart';
@@ -54,8 +55,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final bar = find.byType(SliverAppBar);
-        final edge = find.descendant(
+        final bar = find.byType(glass.GlassAppBar);
+        final edge = find.ancestor(
           of: bar,
           matching: find.byType(KgScrollEdge),
         );

@@ -1,6 +1,7 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
@@ -164,7 +165,7 @@ class _QueueHeader extends StatelessWidget {
                 ],
                 icon: const Icon(Icons.repeat_rounded),
               ),
-            IconButton(
+            KgGlassAction.icon(
               tooltip: history ? '返回播放队列' : '最近播放',
               onPressed: onToggleHistory,
               icon: Icon(
@@ -175,13 +176,13 @@ class _QueueHeader extends StatelessWidget {
             ),
             if (!history &&
                 handler.supportsQueuePlacement(PlaybackQueuePlacement.end))
-              IconButton(
+              KgGlassAction.icon(
                 tooltip: '添加歌曲',
                 onPressed: () => showQueueSongPicker(context, handler),
                 icon: const Icon(Icons.add_rounded),
               ),
             if (!history)
-              IconButton(
+              KgGlassAction.icon(
                 tooltip: '清空待播',
                 onPressed: state.songs.length > state.currentIndex + 1
                     ? handler.clearUpcoming
@@ -216,17 +217,14 @@ class _QueueMode extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KgColors.of(context);
-    return IconButton(
+    return KgGlassAction.icon(
+      kind: KgGlassActionKind.plain,
       tooltip: tooltip,
       isSelected: selected,
-      style: IconButton.styleFrom(
-        foregroundColor: selected ? colors.background : colors.textPrimary,
-        backgroundColor: selected ? colors.textMuted : colors.borderSubtle,
-        minimumSize: const Size(72, 38),
-        padding: EdgeInsets.zero,
-        tapTargetSize: MaterialTapTargetSize.padded,
-        shape: const StadiumBorder(),
-      ),
+      foregroundColor: selected ? colors.background : colors.textPrimary,
+      backgroundColor: selected ? colors.textMuted : colors.borderSubtle,
+      minimumSize: const Size(72, 38),
+      padding: EdgeInsets.zero,
       onPressed: onTap,
       icon: Icon(icon, size: 20),
     );
@@ -257,7 +255,7 @@ class _QueueSongs extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
       buildDefaultDragHandles: false,
       footer: state.hasMore || state.loadingMore
-          ? TextButton.icon(
+          ? KgGlassAction.icon(
               onPressed: state.loadingMore
                   ? null
                   : () async {
@@ -370,7 +368,7 @@ class _QueueSongs extends StatelessWidget {
 
 Widget? _addSongsButton(BuildContext context, MusicAudioHandler handler) =>
     handler.supportsQueuePlacement(PlaybackQueuePlacement.end)
-    ? TextButton.icon(
+    ? KgGlassAction.icon(
         onPressed: () => showQueueSongPicker(context, handler),
         icon: const Icon(Icons.add_rounded),
         label: const Text('添加歌曲'),

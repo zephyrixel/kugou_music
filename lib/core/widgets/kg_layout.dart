@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
-import 'package:kgmusic/core/widgets/kg_motion.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 class KgPageHeader extends StatelessWidget {
   const KgPageHeader({
@@ -116,8 +116,8 @@ class KgSurface extends StatelessWidget {
   );
 }
 
-/// A single Material/InkWell pair for actionable content cards.
-class KgInteractiveSurface extends StatefulWidget {
+/// A content card whose interaction effects come from the package's button.
+class KgInteractiveSurface extends StatelessWidget {
   const KgInteractiveSurface({
     super.key,
     required this.child,
@@ -132,46 +132,20 @@ class KgInteractiveSurface extends StatefulWidget {
   final Gradient? gradient;
 
   @override
-  State<KgInteractiveSurface> createState() => _KgInteractiveSurfaceState();
-}
-
-class _KgInteractiveSurfaceState extends State<KgInteractiveSurface> {
-  final _states = WidgetStatesController();
-
-  @override
-  void dispose() {
-    _states.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    final body = KgSurface(padding: padding, gradient: gradient, child: child);
+    final action = onTap;
+    if (action == null) return body;
+    return GlassButton.custom(
+      onTap: action,
+      style: GlassButtonStyle.transparent,
+      shape: const LiquidRoundedSuperellipse(borderRadius: KgRadii.large),
+      interactionScale: 1.015,
+      stretch: 0.10,
+      persistPressOnDrag: false,
+      child: body,
+    );
   }
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: KgColors.of(context).surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(KgRadii.large),
-      side: BorderSide(color: KgColors.of(context).borderSubtle),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      statesController: _states,
-      onTap: widget.onTap,
-      child: Ink(
-        decoration: BoxDecoration(gradient: widget.gradient),
-        child: Padding(
-          padding: widget.padding,
-          child: ListenableBuilder(
-            listenable: _states,
-            child: widget.child,
-            builder: (context, child) => KgPressFeedback(
-              states: _states.value,
-              pressedScale: 0.985,
-              child: child!,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 class KgContentWidth extends StatelessWidget {

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/app/delegated_transition_page.dart';
@@ -135,7 +136,7 @@ void main() {
         const ValueKey('mini-player-open'),
         skipOffstage: false,
       );
-      final dock = find.byTooltip('首页');
+      final dock = find.bySemanticsIdentifier('kg-dock-home');
       final clip = find.byKey(const ValueKey('player-dock-return'));
       final full = tester.getRect(mini);
       expect(full.left, closeTo(24, 0.1));
@@ -387,7 +388,7 @@ void main() {
     await tester.pumpAndSettle();
     final slider = find.descendant(
       of: find.byType(PlaybackProgressBar),
-      matching: find.byType(Slider),
+      matching: find.byType(glass.GlassSlider),
     );
     final drag = await tester.startGesture(tester.getCenter(slider));
     await drag.moveBy(const Offset(60, 0));
@@ -460,7 +461,7 @@ void main() {
     await tester.drag(
       find.descendant(
         of: find.byType(PlaybackProgressBar),
-        matching: find.byType(Slider),
+        matching: find.byType(glass.GlassSlider),
       ),
       const Offset(60, 0),
     );

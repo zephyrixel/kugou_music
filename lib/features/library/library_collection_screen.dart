@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:kgmusic/core/widgets/kg_back_button.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/widgets/kg_refresh.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,8 +30,8 @@ class LibraryCollectionScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-    appBar: AppBar(
-      automaticallyImplyLeading: false,
+    appBar: glass.GlassAppBar(
+      toolbarHeight: kToolbarHeight,
       leading: KgBackButton.forRoute(context),
       title: Text(kind == LibraryCollectionKind.favorites ? '我喜欢' : '最近播放'),
     ),
@@ -62,7 +64,7 @@ class _FavoriteSongs extends ConsumerWidget {
             if (favorite == null || favorite.localId == null) {
               return KgEmptyView(
                 '还没有收藏歌曲',
-                action: TextButton(
+                action: KgGlassAction(
                   onPressed: () => syncLibrary(context, ref),
                   child: const Text('同步音乐库'),
                 ),
@@ -157,7 +159,7 @@ class _FavoritePlaylistState extends ConsumerState<_FavoritePlaylist> {
                     nextPage: continuation.nextPage,
                     hasMore: continuation.hasMore,
                   ),
-              trailingBuilder: (song) => IconButton(
+              trailingBuilder: (song) => KgGlassAction.icon(
                 tooltip: '取消喜欢',
                 onPressed: () =>
                     toggleSongFavorite(context, ref, song, liked: false),
@@ -231,7 +233,7 @@ class _SongCollectionView extends ConsumerWidget {
         emptyMessage,
         action: onRefresh == null
             ? null
-            : TextButton(onPressed: onRefresh, child: const Text('刷新收藏')),
+            : KgGlassAction(onPressed: onRefresh, child: const Text('刷新收藏')),
       );
     }
     final footers = pager == null
@@ -262,7 +264,8 @@ class _SongCollectionView extends ConsumerWidget {
             child: Row(
               children: [
                 Expanded(child: Text(label)),
-                FilledButton.tonalIcon(
+                KgGlassAction.icon(
+                  kind: KgGlassActionKind.secondary,
                   onPressed: () => playSong(
                     context,
                     ref,
@@ -275,7 +278,8 @@ class _SongCollectionView extends ConsumerWidget {
                           kind: queueKind,
                         ),
                   ),
-                  style: kgPlaybackButtonStyle(context, emphasized: true),
+                  foregroundColor: KgColors.of(context).background,
+                  backgroundColor: KgColors.of(context).textPrimary,
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: const Text('播放全部'),
                 ),

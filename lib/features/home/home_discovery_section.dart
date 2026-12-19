@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_motion.dart';
+import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/song.dart';
@@ -130,7 +131,7 @@ class _DiscoverySongRows extends StatelessWidget {
           KgSectionHeader(
             title: title,
             subtitle: subtitle,
-            action: IconButton(
+            action: KgGlassAction.icon(
               tooltip: '播放全部',
               onPressed: () => onPlay(songs.first),
               icon: const Icon(Icons.play_arrow_rounded),
