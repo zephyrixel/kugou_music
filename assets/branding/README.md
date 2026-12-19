@@ -1,7 +1,7 @@
 # Pulse Note
 
-`app_icon.svg` is the original KGMusic symbol and artwork source. Its warm
-coral-to-berry gradient, continuous silhouette and single waveform-shaped
+`app_icon.svg` is the original KGMusic symbol and artwork source. Its
+blue-to-navy gradient, continuous silhouette and single waveform-shaped
 flag distinguish it without borrowing another app's artwork.
 
 Run `python3 tool/export_brand_icon.py` with Inkscape and Pillow installed.

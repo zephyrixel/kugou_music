@@ -112,7 +112,7 @@ def main():
     art = ET.parse(SVG).getroot()
     tile = find(art, "path", "tile").get("d")
     note = find(art, "path", "note")
-    gradient = find(art, "linearGradient", "coral")
+    gradient = find(art, "linearGradient", "tile-gradient")
     scale = .90
     # Preserve the default namespace when exporting the isolated SVG note.
     ET.register_namespace("", SVG_NS["svg"])
