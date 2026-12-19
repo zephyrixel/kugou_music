@@ -239,9 +239,11 @@ class _MusicTabBarState extends State<MusicTabBar> {
                     ),
                     fill: lensFill,
                     // All ink is painted above this clean tray.
-                    child: const KgGlass(
+                    trayBuilder: (context, lift) => KgGlass(
+                      key: const ValueKey('dock-tray'),
                       role: KgGlassRole.dock,
-                      child: SizedBox.expand(),
+                      dockLift: lift,
+                      child: const SizedBox.expand(),
                     ),
                   ),
                   face(
