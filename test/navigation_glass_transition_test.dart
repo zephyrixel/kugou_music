@@ -59,7 +59,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('设置').hitTestable());
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 32));
+    await tester.pump(const Duration(milliseconds: 200));
     final settingsToolbar = find.byType(glass.GlassAppBar).hitTestable();
     expect(settingsToolbar, findsOneWidget);
     expect(_fractionalAncestors(tester, settingsToolbar), isEmpty);

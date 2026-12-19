@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:kgmusic/core/models/playlist.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/animated_branch_container.dart';
@@ -190,36 +191,111 @@ GoRouter _router(AuthController auth, PlayerDockAnchor dock) => GoRouter(
   ],
 );
 
-CustomTransitionPage<void> _contentPage({
+Page<void> _contentPage({
   required BuildContext context,
   required GoRouterState state,
   required Widget child,
   bool brief = false,
-}) => CustomTransitionPage<void>(
-  key: state.pageKey,
-  transitionDuration: KgMotion.resolve(
-    context,
-    brief ? KgMotion.fast : KgMotion.pageEnter,
-  ),
-  reverseTransitionDuration: KgMotion.resolve(
-    context,
-    brief ? KgMotion.fast : KgMotion.pageExit,
-  ),
-  child: child,
-  transitionsBuilder: (context, animation, secondary, child) {
-    if (MediaQuery.disableAnimationsOf(context)) return child;
-    final progress = animation.drive(CurveTween(curve: KgMotion.standard));
-    final distance = brief ? 12.0 : 24.0;
-    // Translate the route without attenuating its live glass backdrop.
-    return ClipRect(
-      child: AnimatedBuilder(
-        animation: progress,
-        child: child,
-        builder: (context, child) => Transform.translate(
-          offset: Offset(0, distance * (1 - progress.value)),
-          child: child,
-        ),
-      ),
+}) {
+  final platform = Theme.of(context).platform;
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
+  if (!brief &&
+      (platform == TargetPlatform.android || platform == TargetPlatform.iOS)) {
+    return _GlassContentPage(
+      key: state.pageKey,
+      reduceMotion: reduceMotion,
+      child: child,
     );
-  },
+  }
+
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    transitionDuration: KgMotion.resolve(
+      context,
+      brief ? KgMotion.fast : KgMotion.pageEnter,
+    ),
+    reverseTransitionDuration: KgMotion.resolve(
+      context,
+      brief ? KgMotion.fast : KgMotion.pageExit,
+    ),
+    child: child,
+    transitionsBuilder: (context, animation, _, child) {
+      final page = _contentSurface(context, child);
+      if (MediaQuery.disableAnimationsOf(context)) return page;
+      final progress = animation.drive(CurveTween(curve: KgMotion.standard));
+      return ClipRect(
+        child: AnimatedBuilder(
+          animation: progress,
+          child: page,
+          builder: (context, child) => Transform.translate(
+            offset: Offset(0, (brief ? 12.0 : 24.0) * (1 - progress.value)),
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+}
+
+// Adapt the library's route to GoRouter's Page, not to a second Navigator.
+// GoRouter retains the same route keys, auth redirects and per-tab history.
+class _GlassContentPage extends Page<void> {
+  const _GlassContentPage({
+    required super.key,
+    required this.reduceMotion,
+    required this.child,
+  });
+
+  final bool reduceMotion;
+  final Widget child;
+
+  @override
+  Route<void> createRoute(BuildContext context) => _GlassContentRoute(this);
+}
+
+class _GlassContentRoute extends glass.GlassPageRoute<void> {
+  _GlassContentRoute(_GlassContentPage page)
+    : super(
+        builder: (_) => page.child,
+        settings: page,
+        allowSnapshotting: false,
+      );
+
+  _GlassContentPage get _page => settings as _GlassContentPage;
+
+  // Navigator can update a Page without recreating its Route.
+  @override
+  Widget buildContent(BuildContext context) =>
+      _contentSurface(context, _page.child);
+
+  @override
+  Duration get transitionDuration =>
+      _page.reduceMotion ? Duration.zero : super.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      _page.reduceMotion ? Duration.zero : super.reverseTransitionDuration;
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return super.buildTransitions(
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    );
+  }
+}
+
+// A detail's transparent scroll view must never paint its text over old rows.
+Widget _contentSurface(BuildContext context, Widget child) => ColoredBox(
+  key: const ValueKey('content-route-surface'),
+  color: Theme.of(context).scaffoldBackgroundColor,
+  child: child,
 );
