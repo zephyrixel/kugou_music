@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -115,6 +118,160 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('large local cover is ready before the dock flight and reused', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 3;
+    tester.view.physicalSize = const Size(1170, 2532);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final dir = Directory.systemTemp.createTempSync('kg-player-art');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final cover = File.fromUri(dir.uri.resolve('cover.png'));
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(const Color(0xFF761BC2), BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(2048, 2048);
+      try {
+        final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+        await cover.writeAsBytes(png.buffer.asUint8List());
+      } finally {
+        image.dispose();
+        picture.dispose();
+      }
+    });
+
+    final app = await UiAppHarness.create(
+      songs: [
+        Song(
+          id: 'large-art',
+          title: '高分辨率封面',
+          artworkUrl: cover.uri.toString(),
+          hashes: const AudioHashes(standard: 'large-art'),
+        ),
+      ],
+    );
+    addTearDown(app.dispose);
+    final open = find.byKey(const ValueKey('mini-player-open'));
+    final item = app.handler.mediaItem.value;
+    final screen = GlobalKey();
+    late final ImageProvider<Object> source;
+    final warmed = await tester.runAsync(() async {
+      await tester.pumpWidget(
+        app.app(
+          reduceMotion: false,
+          theme: buildKgTheme(brightness: Brightness.dark),
+          builder: (_, child) => RepaintBoundary(key: screen, child: child),
+        ),
+      );
+      app.router.go('/account/settings');
+      await tester.pumpAndSettle();
+      final context = tester.element(open);
+      source = playerArtworkSource(context, item)!;
+      final key = await source.obtainKey(
+        createLocalImageConfiguration(context),
+      );
+      // Let the scheduled idle job finish without resolving the provider here.
+      // Resolving here would conceal a missing prewarm.
+      final cache = PaintingBinding.instance.imageCache;
+      for (var i = 0; i < 100 && !cache.statusForKey(key).keepAlive; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      return cache.statusForKey(key).keepAlive;
+    });
+    expect(warmed, isTrue);
+    expect((source as ResizeImage).width, 1080);
+
+    final fade = find.byKey(const ValueKey('immersive-artwork-fade'));
+    final art = find.descendant(of: fade, matching: find.byType(Image));
+    final pixels = find.descendant(of: art, matching: find.byType(RawImage));
+    Image assertArt() {
+      expect(art, findsOneWidget);
+      expect(tester.widget<RawImage>(pixels).image!.width, 1080);
+      final widget = tester.widget<Image>(art);
+      expect(widget.image, source);
+      return widget;
+    }
+
+    final player = find.byType(PlayerScreen);
+    final title = find.descendant(of: player, matching: find.text('高分辨率封面'));
+    Future<bool> checkPaintedTitle() async {
+      // The dark scrim and blur cannot reach this blue threshold for the
+      // fixture; only actual cover pixels can accompany the title's white ink.
+      final bounds = tester.getRect(title).deflate(1);
+      final screenBox = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(screen),
+      );
+      final counts = await tester.runAsync(() async {
+        final frame = await screenBox.toImage();
+        try {
+          final pixels = (await frame.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!;
+          var ink = 0;
+          var album = 0;
+          for (var y = bounds.top.ceil(); y < bounds.bottom.floor(); y++) {
+            for (var x = bounds.left.ceil(); x < bounds.right.floor(); x++) {
+              final i = (y * frame.width + x) * 4;
+              final r = pixels.getUint8(i);
+              final g = pixels.getUint8(i + 1);
+              final b = pixels.getUint8(i + 2);
+              if (r > 175 && g > 175 && b > 175) ink++;
+              if (b > 120 && b - g > 40 && r - g > 20) album++;
+            }
+          }
+          return (ink: ink, album: album);
+        } finally {
+          frame.dispose();
+        }
+      });
+      if (counts!.album < 4) return false;
+      expect(
+        counts.ink,
+        greaterThan(10),
+        reason: 'heading paints over the cover',
+      );
+      return true;
+    }
+
+    Future<void> checkFlightWindow(Animation<double> progress) async {
+      var overlap = false;
+      for (var i = 0; i < 7; i++) {
+        final t = progress.value;
+        if (t > .9 && t < .99) {
+          overlap = await checkPaintedTitle() || overlap;
+        }
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      expect(overlap, isTrue, reason: 'a moving cover reaches the title');
+    }
+
+    await tester.tap(open);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 42));
+    final opened = assertArt();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(assertArt(), same(opened));
+    final route = ModalRoute.of(tester.element(player))!;
+    for (var i = 0; i < 40 && route.animation!.value < .92; i++) {
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    await checkFlightWindow(route.animation!);
+    await tester.pumpAndSettle();
+    assertArt();
+    await tester.tap(find.byTooltip('收起播放器'));
+    await tester.pump();
+    await checkFlightWindow(route.animation!);
+    final closing = assertArt();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(assertArt(), same(closing));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsNothing);
+    expect(open.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'player closing during a dock layout change lands on the live mini player',

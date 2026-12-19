@@ -13,6 +13,7 @@ import 'package:kgmusic/features/player/player_queue_sheet.dart';
 import 'package:kgmusic/features/player/player_pane.dart';
 import 'package:kgmusic/features/player/player_pane_viewport.dart';
 import 'package:kgmusic/features/player/player_screen.dart';
+import 'package:kgmusic/features/player/player_visual.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'support/player_ui_harness.dart';
@@ -77,7 +78,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('mini-player-open')));
       await tester.pumpAndSettle();
       final player = find.byType(PlayerScreen);
-      final art = find.descendant(of: player, matching: find.byType(Hero));
+      final art = find.descendant(
+        of: player,
+        matching: find.byType(PlayerCoverFlight),
+      );
       final title = find.descendant(
         of: player,
         matching: find.byType(PlayerTrackHeading),
@@ -239,15 +243,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(Hero), findsOneWidget);
-    expect(tester.widget<Hero>(find.byType(Hero)).tag, 'player-artwork:demo');
+    expect(find.byType(PlayerCoverFlight), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-cover:demo')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('immersive-artwork-fade')),
       findsOneWidget,
     );
     await tester.tap(find.byTooltip('歌词'));
     await tester.pumpAndSettle();
-    expect(find.byType(Hero), findsNothing);
+    expect(find.byType(PlayerCoverFlight), findsNothing);
     expect(find.byType(LyricsPanel), findsOneWidget);
     await tester.tap(find.byTooltip('播放队列'));
     await tester.pumpAndSettle();
@@ -256,7 +260,7 @@ void main() {
     expect(find.byType(PlayerScreen), findsOneWidget);
     await tester.tap(find.byTooltip('播放队列'));
     await tester.pumpAndSettle();
-    expect(find.byType(Hero), findsOneWidget);
+    expect(find.byType(PlayerCoverFlight), findsOneWidget);
     expect(find.byType(PlayerQueuePanel), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -298,10 +302,13 @@ void main() {
     }
 
     await tapControl('歌词');
-    final artwork = inside(find.byType(Hero));
+    final artwork = inside(find.byType(PlayerCoverFlight));
     final lyrics = inside(find.byType(LyricsPanel));
     expect(artwork, findsOneWidget);
-    expect(tester.widget<Hero>(artwork).tag, 'player-artwork:first');
+    expect(
+      inside(find.byKey(const ValueKey('player-cover:first'))),
+      findsOneWidget,
+    );
     expect(inside(find.text('山和海之间')), findsOneWidget);
     expect(lyrics, findsOneWidget);
     final cover = tester.getRect(artwork);
@@ -329,7 +336,10 @@ void main() {
     expect(harness.handler.nextCalls, 1);
     harness.handler.selectSong(1);
     await tester.pumpAndSettle();
-    expect(tester.widget<Hero>(artwork).tag, 'player-artwork:second');
+    expect(
+      inside(find.byKey(const ValueKey('player-cover:second'))),
+      findsOneWidget,
+    );
     expect(tester.widget<LyricsPanel>(lyrics).song.id, 'second');
     expect(inside(find.text('沿途的风景')), findsOneWidget);
     await tapControl('播放队列');
@@ -485,7 +495,7 @@ void main() {
           find.descendant(of: player, matching: finder);
       await tester.tap(inside(find.byTooltip('歌词')));
       await tester.pumpAndSettle();
-      final cover = inside(find.byType(Hero));
+      final cover = inside(find.byType(PlayerCoverFlight));
       final lyrics = inside(find.byType(LyricsPanel));
 
       final lyricsState = tester.state(lyrics);

@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:kgmusic/app/delegated_transition_page.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/song.dart';
@@ -85,96 +87,243 @@ class _PlayerArtwork extends StatelessWidget {
       );
       final width = immersive ? constraints.maxWidth : edge;
       final height = immersive ? constraints.maxHeight : edge;
-      Widget artwork(double radius) => SizedBox(
+      final artwork = SizedBox(
         width: width,
         height: height,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius),
-          child: frames.paint(
-            (image) => image == null
-                ? const SizedBox.expand()
-                : Image(
-                    image: image,
-                    fit: BoxFit.cover,
-                    excludeFromSemantics: true,
-                    errorBuilder: (_, _, _) => const SizedBox.expand(),
-                  ),
-          ),
+        child: frames.paint(
+          (image) => image == null
+              ? const SizedBox.expand()
+              : Image(
+                  image: image,
+                  fit: BoxFit.cover,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) => const SizedBox.expand(),
+                ),
         ),
       );
-
-      final cover = immersive
-          ? _ArtworkEdgeFade(strength: 1, child: artwork(0))
-          : artwork(15);
-      // A thumbnail for the newly selected song must not pick up the still
-      // visible, previous cover while the new image is decoding.
-      if (item == null || (frames.shown != null && frames.shown != requested)) {
-        return immersive ? cover : Center(child: cover);
-      }
-      final routeProgress = immersive
-          ? ModalRoute.of(context)?.animation
-          : null;
-      final playerTheme = immersive ? Theme.of(context) : null;
-      final hero = Hero(
-        tag: 'player-artwork:${item.id}',
-        transitionOnUserGestures: true,
-        createRectTween: (begin, end) =>
-            MaterialRectCenterArcTween(begin: begin, end: end),
-        flightShuttleBuilder: immersive
-            ? (context, animation, direction, from, to) {
-                // Keep the route animation as the geometric source of truth
-                // when a drag takes over or cancels a Hero flight.
-                final progress = routeProgress ?? animation;
-                return Theme(
-                  data: playerTheme!,
-                  child: AnimatedBuilder(
-                    animation: progress,
-                    builder: (context, _) {
-                      final t = progress.value.clamp(0.0, 1.0);
-                      return _ArtworkEdgeFade(
-                        strength: t,
-                        child: artwork(KgRadii.dockArtwork * (1 - t)),
-                      );
-                    },
-                  ),
-                );
-              }
+      final cover = PlayerCoverFlight(
+        key: ValueKey('player-cover:${item?.id}'),
+        songId: item != null && frames.shown == requested && requested != null
+            ? item.id
             : null,
-        child: cover,
+        child: RepaintBoundary(
+          child: immersive
+              ? _ArtworkEdgeFade(child: artwork)
+              : ClipRRect(
+                  borderRadius: BorderRadius.circular(15),
+                  child: artwork,
+                ),
+        ),
       );
-      if (immersive) return hero;
+      if (immersive) return cover;
       return Center(
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
             boxShadow: frames.shown == null ? null : KgShadows.artwork,
           ),
-          child: hero,
+          child: cover,
         ),
       );
     },
   );
 }
 
-class _ArtworkEdgeFade extends StatelessWidget {
-  const _ArtworkEdgeFade({required this.strength, required this.child});
+/// A retained image, painted in the normal pane stack under the live title,
+/// grabber and transport. The dock is hidden only while this copy owns it.
+class PlayerCoverFlight extends StatefulWidget {
+  const PlayerCoverFlight({
+    super.key,
+    required this.songId,
+    required this.child,
+  });
 
-  final double strength;
+  final String? songId;
+  final Widget child;
+
+  @override
+  State<PlayerCoverFlight> createState() => _PlayerCoverFlightState();
+}
+
+class _PlayerCoverFlightState extends State<PlayerCoverFlight> {
+  Animation<double>? _progress;
+  PlayerDockScene? _scene;
+  bool _handoffQueued = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final progress = ModalRoute.of(context)?.animation;
+    final next = PlayerDockScene.of(context);
+    final previous = _scene;
+    final routeChanged = _progress != progress;
+    if (routeChanged) {
+      _progress?.removeListener(_handoff);
+      _progress = progress;
+      _progress?.addListener(_handoff);
+    }
+    _scene = next;
+    if (routeChanged ||
+        previous?.anchor != next?.anchor ||
+        previous?.viewport != next?.viewport) {
+      _handoff();
+    }
+  }
+
+  @override
+  void didUpdateWidget(PlayerCoverFlight oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.songId != widget.songId) _handoff();
+  }
+
+  void _handoff() {
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      // The mini player belongs to another route; never notify it from build.
+      if (!_handoffQueued) {
+        _handoffQueued = true;
+        scheduler.addPostFrameCallback((_) {
+          _handoffQueued = false;
+          if (mounted) _handoff();
+        });
+      }
+      return;
+    }
+    final scene = _scene;
+    final dock = scene?.anchor;
+    if (scene == null || dock == null) return;
+    final id = widget.songId;
+    final open = _progress?.value ?? 1;
+    if (id != null &&
+        open > 0 &&
+        open < 1 &&
+        dock.resolveArtwork(scene.viewport, id) != null) {
+      dock.showFlight(this, id);
+    } else {
+      dock.endFlight(this);
+    }
+  }
+
+  @override
+  void dispose() {
+    _progress?.removeListener(_handoff);
+    final dock = _scene?.anchor;
+    if (dock != null) {
+      SchedulerBinding.instance.addPostFrameCallback(
+        (_) => dock.endFlight(this),
+      );
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scene = _scene;
+    final id = widget.songId;
+    final source = id == null || scene == null
+        ? null
+        : scene.anchor?.resolveArtwork(scene.viewport, id);
+    if (scene == null || source == null) {
+      return PlayerDockFade(child: widget.child);
+    }
+    return _DockCoverProjection(
+      scene: scene,
+      source: source,
+      child: widget.child,
+    );
+  }
+}
+
+/// Retain the full-size picture; change only where it is composited. A uniform
+/// cover transform preserves aspect ratio and keeps landscape art undistorted.
+class _DockCoverProjection extends SingleChildRenderObjectWidget {
+  const _DockCoverProjection({
+    required this.scene,
+    required this.source,
+    required super.child,
+  });
+
+  final PlayerDockScene scene;
+  final Rect source;
+
+  @override
+  _RenderDockCover createRenderObject(BuildContext context) =>
+      _RenderDockCover(scene, source);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderDockCover renderObject) {
+    renderObject.update(scene, source);
+  }
+}
+
+class _RenderDockCover extends RenderProxyBox {
+  _RenderDockCover(this._scene, this._source);
+  PlayerDockScene _scene;
+  Rect _source;
+
+  void update(PlayerDockScene scene, Rect source) {
+    if (_scene == scene && _source == source) return;
+    _scene = scene;
+    _source = source;
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final open = _scene.open;
+    if (open <= 0 || size.isEmpty) return;
+    if (open >= 1) return super.paint(context, offset);
+    final stage = _scene.surface.currentContext?.findRenderObject();
+    if (stage == null) return super.paint(context, offset);
+    final origin = localToGlobal(Offset.zero, ancestor: stage);
+    final frame = _scene.frame;
+    final resting = (origin - Offset(0, frame.top)) & size;
+    final dock = _scene.dock;
+    final target =
+        (dock == null
+                ? Rect.lerp(_source, resting, open)!
+                : Rect.lerp(
+                    _source.shift(-dock.topLeft),
+                    resting,
+                    open,
+                  )!.shift(frame.topLeft))
+            .shift(-origin);
+    final scale = math.max(
+      target.width / size.width,
+      target.height / size.height,
+    );
+    final translation =
+        target.center - (Offset(size.width, size.height) * scale / 2);
+    final matrix = Matrix4.translationValues(translation.dx, translation.dy, 0)
+      ..scaleByDouble(scale, scale, 1, 1);
+    context.pushClipRRect(
+      needsCompositing,
+      offset,
+      target,
+      RRect.fromRectAndRadius(
+        target,
+        Radius.circular(KgRadii.dockArtwork * (1 - open)),
+      ),
+      (context, offset) =>
+          context.pushTransform(needsCompositing, offset, matrix, super.paint),
+    );
+  }
+}
+
+class _ArtworkEdgeFade extends StatelessWidget {
+  const _ArtworkEdgeFade({required this.child});
+
   final Widget child;
 
   @override
   Widget build(BuildContext context) => ShaderMask(
     key: const ValueKey('immersive-artwork-fade'),
     blendMode: BlendMode.dstIn,
-    shaderCallback: (rect) => LinearGradient(
+    shaderCallback: (rect) => const LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      colors: [
-        Colors.white,
-        Colors.white,
-        Colors.white.withValues(alpha: 1 - strength),
-      ],
-      stops: const [0, 0.70, 1],
+      colors: [Colors.white, Colors.white, Color(0x00FFFFFF)],
+      stops: [0, 0.70, 1],
     ).createShader(rect),
     child: child,
   );

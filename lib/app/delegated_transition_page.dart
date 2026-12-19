@@ -78,7 +78,7 @@ class _PlayerPageRoute<T> extends PageRoute<T> {
   bool _dragging = false;
   NavigatorState? _gestureNavigator;
 
-  // The route, Hero and underlay now see the same progress. Applying another
+  // The route, artwork and underlay see the same progress. Applying another
   // easing to the SlideTransition would jump when the finger took over.
   @override
   Simulation? createSimulation({required bool forward}) {
@@ -109,14 +109,6 @@ class _PlayerPageRoute<T> extends PageRoute<T> {
       // Complete the route's push Future if we interrupt its entrance.
       ..stop(canceled: false);
     if (_gestureNavigator == null) {
-      final progress = controller!.value;
-      // HeroController diverts a still-open push flight only when the route
-      // reports reverse. Establish direction without advancing a frame.
-      if (progress < 1 && controller!.status == AnimationStatus.forward) {
-        controller!
-          ..animateBackWith(_settle(progress, 0, 0))
-          ..stop(canceled: false);
-      }
       _gestureNavigator = navigator;
       _gestureNavigator!.didStartUserGesture();
     }
@@ -227,6 +219,7 @@ class _PlayerPageRoute<T> extends PageRoute<T> {
           constraints.biggest,
         ),
         liveDock: _playerPage.dockAnchor == null ? null : _liveDock,
+        dockAnchor: _playerPage.dockAnchor,
         child: child,
       ),
     );
@@ -265,6 +258,7 @@ class _PlayerDockFlight extends StatefulWidget {
     required this.area,
     required this.entrance,
     required this.liveDock,
+    required this.dockAnchor,
     required this.child,
   });
 
@@ -272,6 +266,7 @@ class _PlayerDockFlight extends StatefulWidget {
   final Rect area;
   final Rect? entrance;
   final Rect? Function(Size viewport)? liveDock;
+  final PlayerDockAnchor? dockAnchor;
   final Widget child;
 
   @override
@@ -279,6 +274,7 @@ class _PlayerDockFlight extends StatefulWidget {
 }
 
 class _PlayerDockFlightState extends State<_PlayerDockFlight> {
+  final _surface = GlobalKey();
   Rect? _frame;
   double? _previousOpen;
   bool _retargeted = false;
@@ -326,23 +322,81 @@ class _PlayerDockFlightState extends State<_PlayerDockFlight> {
       return ClipRRect(
         key: const ValueKey('player-dock-return'),
         clipper: _PlayerSheetClip(frame, radius),
-        child: Transform.translate(
-          offset: Offset(0, frame.top),
-          child: Opacity(
-            // Hand off the foreground before it reaches the dock. The mini
-            // player remains a single live glass surface on the route below,
-            // with no snapshot, opacity ancestor, or dark substitute.
-            opacity: const Interval(
-              0.27,
-              0.76,
-              curve: Curves.easeOut,
-            ).transform(open),
-            child: child,
+        child: KeyedSubtree(
+          key: _surface,
+          child: Transform.translate(
+            offset: Offset(0, frame.top),
+            child: PlayerDockScene(
+              viewport: area.size,
+              frame: frame,
+              dock: dock,
+              open: open,
+              anchor: widget.dockAnchor,
+              surface: _surface,
+              child: child!,
+            ),
           ),
         ),
       );
     },
   );
+}
+
+/// The cover flies *inside* the player route, under its real controls. Only
+/// the artwork reads the changing sheet geometry; chrome keeps its own subtree.
+class PlayerDockScene extends InheritedWidget {
+  const PlayerDockScene({
+    super.key,
+    required this.viewport,
+    required this.frame,
+    required this.dock,
+    required this.open,
+    required this.anchor,
+    required this.surface,
+    required super.child,
+  });
+
+  final Size viewport;
+  final Rect frame;
+  final Rect? dock;
+  final double open;
+  final PlayerDockAnchor? anchor;
+  final GlobalKey surface;
+
+  static PlayerDockScene? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PlayerDockScene>();
+
+  static bool exists(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PlayerDockScene>() != null;
+
+  @override
+  bool updateShouldNotify(PlayerDockScene oldWidget) =>
+      viewport != oldWidget.viewport ||
+      frame != oldWidget.frame ||
+      dock != oldWidget.dock ||
+      open != oldWidget.open ||
+      anchor != oldWidget.anchor;
+}
+
+/// Fade individual surfaces instead of alpha-compositing the entire sheet and
+/// the album image together. The image is a sibling, not a child of these fades.
+class PlayerDockFade extends StatelessWidget {
+  const PlayerDockFade({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!PlayerDockScene.exists(context)) return child;
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation == null) return child;
+    return FadeTransition(
+      opacity: animation.drive(
+        CurveTween(curve: const Interval(0.27, 0.76, curve: Curves.easeOut)),
+      ),
+      child: child,
+    );
+  }
 }
 
 Widget _plainPlayerSlide(Animation<double> animation, Widget child) =>

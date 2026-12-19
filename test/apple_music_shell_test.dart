@@ -144,9 +144,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 115));
     final fade = find.byKey(const ValueKey('immersive-artwork-fade'));
-    // The overlay, not the hidden destination, must paint the fade midflight.
-    expect(fade, findsOneWidget);
-    expect(find.ancestor(of: fade, matching: find.byType(Hero)), findsNothing);
+    // The cover stays in the player's scene throughout the gesture.
+    final player = find.byType(PlayerScreen);
+    expect(find.descendant(of: player, matching: fade), findsOneWidget);
     final grab = find.byKey(const ValueKey('player-grabber'));
     final before = tester.getCenter(grab);
     final gesture = await tester.startGesture(before);
@@ -154,20 +154,15 @@ void main() {
     await gesture.moveBy(const Offset(0, 36));
     await tester.pump();
     expect(tester.getCenter(grab).dy, greaterThan(before.dy));
-    expect(fade, findsOneWidget);
-    expect(find.ancestor(of: fade, matching: find.byType(Hero)), findsNothing);
+    expect(find.descendant(of: player, matching: fade), findsOneWidget);
     await gesture.cancel();
     await tester.pumpAndSettle();
     expect(find.byType(PlayerScreen), findsOneWidget);
-    expect(
-      find.ancestor(of: fade, matching: find.byType(Hero)),
-      findsOneWidget,
-    );
+    expect(find.descendant(of: player, matching: fade), findsOneWidget);
     await tester.tap(find.byTooltip('收起播放器'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
-    expect(fade, findsOneWidget);
-    expect(find.ancestor(of: fade, matching: find.byType(Hero)), findsNothing);
+    expect(find.descendant(of: player, matching: fade), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.byType(PlayerScreen), findsNothing);
     expect(tester.takeException(), isNull);

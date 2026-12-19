@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +14,7 @@ import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/features/player/player_command.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
+import 'package:kgmusic/features/player/player_artwork_frame.dart';
 import 'package:kgmusic/features/player/player_metadata_swap.dart';
 import 'package:kgmusic/features/player/player_media_builder.dart';
 import 'package:kgmusic/features/player/player_playback_controls.dart';
@@ -19,9 +23,10 @@ import 'package:kgmusic/features/player/player_transport_state.dart';
 import 'package:kgmusic/features/player/track_swipe.dart';
 
 class MiniPlayer extends ConsumerWidget {
-  const MiniPlayer({super.key, this.density = 0});
+  const MiniPlayer({super.key, this.density = 0, this.dockAnchor});
 
   final double density;
+  final PlayerDockAnchor? dockAnchor;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -61,7 +66,7 @@ class MiniPlayer extends ConsumerWidget {
                               style: Theme.of(context).textTheme.titleSmall,
                             ),
                           )
-                        : _MiniTrackInfo(item: item),
+                        : _MiniTrackInfo(item: item, dockAnchor: dockAnchor),
                   ),
                 ),
               ),
@@ -149,34 +154,98 @@ class MiniPlayer extends ConsumerWidget {
   }
 }
 
-class _MiniTrackInfo extends StatelessWidget {
-  const _MiniTrackInfo({required this.item});
+class _MiniTrackInfo extends StatefulWidget {
+  const _MiniTrackInfo({required this.item, required this.dockAnchor});
   final MediaItem item;
+  final PlayerDockAnchor? dockAnchor;
+
+  @override
+  State<_MiniTrackInfo> createState() => _MiniTrackInfoState();
+}
+
+class _MiniTrackInfoState extends State<_MiniTrackInfo> {
+  MediaItem get item => widget.item;
+  ImageProvider<Object>? _warmSource;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _warmArtwork();
+  }
+
+  @override
+  void didUpdateWidget(_MiniTrackInfo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.artUri != item.artUri) _warmArtwork();
+  }
+
+  void _warmArtwork() {
+    // Wait for the audio handler's disk prefetch. Do not fetch a second remote
+    // variant just because the dock became visible or the user skipped a song.
+    final source = item.artUri?.scheme == 'file'
+        ? playerArtworkSource(context, item)
+        : null;
+    if (source == null) {
+      _warmSource = null;
+      return;
+    }
+    if (_warmSource == source || ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    final route = ModalRoute.of(context);
+    _warmSource = source;
+    final scheduler = SchedulerBinding.instance;
+    void afterFrame(Duration _) {
+      if (!mounted || !identical(_warmSource, source)) return;
+      if (route?.isCurrent == false) {
+        _warmSource = null;
+        return;
+      }
+      // Yield while a route or another screen animation is scheduling frames.
+      if (scheduler.transientCallbackCount > 0) {
+        scheduler.addPostFrameCallback(afterFrame);
+        return;
+      }
+      // Use the same cache key and dimensions as the full player. Flutter
+      // coalesces this with an open in progress; the dock owns no extra cache.
+      unawaited(precacheImage(source, context, onError: (_, _) {}));
+    }
+
+    scheduler.addPostFrameCallback(afterFrame);
+  }
+
+  Widget _artwork() {
+    final thumbnail = SizedBox.square(
+      dimension: 30,
+      child: AnimatedSwitcher(
+        duration: KgMotion.resolve(context, KgMotion.medium),
+        child: SongArtwork(
+          key: ValueKey(item.id),
+          url: item.artUri?.toString(),
+          cacheId: 'song:${item.id}',
+          size: 30,
+          radius: KgRadii.dockArtwork,
+        ),
+      ),
+    );
+    final dock = widget.dockAnchor;
+    if (dock == null) return thumbnail;
+    return DockArtworkAnchor(
+      key: dock.artworkKey,
+      songId: item.id,
+      child: ValueListenableBuilder(
+        valueListenable: dock.flightArtwork,
+        child: thumbnail,
+        builder: (context, flying, child) =>
+            Opacity(opacity: flying == item.id ? 0 : 1, child: child),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Hero(
-        tag: 'player-artwork:${item.id}',
-        transitionOnUserGestures: true,
-        createRectTween: (begin, end) =>
-            MaterialRectCenterArcTween(begin: begin, end: end),
-        child: AnimatedSwitcher(
-          layoutBuilder: (child, previous) => Stack(
-            fit: StackFit.passthrough,
-            alignment: Alignment.center,
-            children: [...previous, ?child],
-          ),
-          duration: KgMotion.resolve(context, KgMotion.medium),
-          child: SongArtwork(
-            key: ValueKey(item.id),
-            url: item.artUri?.toString(),
-            cacheId: 'song:${item.id}',
-            size: 30,
-            radius: KgRadii.dockArtwork,
-          ),
-        ),
-      ),
+      _artwork(),
       const SizedBox(width: 9),
       Expanded(
         child: PlayerMetadataSwap(

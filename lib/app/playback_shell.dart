@@ -15,8 +15,8 @@ import 'package:kgmusic/features/player/player_issue_notice.dart';
 import 'package:kgmusic/features/player/player_media_builder.dart';
 
 /// Lives on the root shell route, outside its nested content navigator. This
-/// keeps one player alive across details and puts its Hero on the same navigator
-/// as the full-screen player. Root modal routes naturally cover both.
+/// keeps one player alive across details and measures the artwork landing point
+/// for the full-screen player. Root modal routes naturally cover both.
 class PlaybackShell extends ConsumerStatefulWidget {
   const PlaybackShell({
     super.key,
@@ -214,6 +214,7 @@ class _PlaybackShellState extends ConsumerState<PlaybackShell>
                                           : MiniPlayer(
                                               key: _playerKey,
                                               density: density,
+                                              dockAnchor: widget.dockAnchor,
                                             ),
                                     ),
                                   ),

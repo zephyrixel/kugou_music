@@ -64,6 +64,7 @@ class _PlayerPaneViewportState extends State<PlayerPaneViewport>
     return AnimatedBuilder(
       animation: _transition,
       builder: (context, _) => Stack(
+        clipBehavior: Clip.none,
         fit: StackFit.expand,
         children: [
           for (final pane in PlayerPane.values)

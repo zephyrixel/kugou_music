@@ -153,7 +153,7 @@ class _PlayerArtworkReadyState extends State<PlayerArtworkReady>
       if (!mounted || _request != token || completed) return;
       completed = true;
       if (adding && initial) {
-        // An already-decoded cover is available to a newly opened Hero route
+        // An already-decoded cover is available to a newly opened player
         // immediately. A later source commit still gets the visual reveal.
         _shown = ready;
       } else if (adding) {

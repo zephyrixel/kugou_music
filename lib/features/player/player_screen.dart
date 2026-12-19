@@ -57,12 +57,13 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
         child: AnnotatedRegion<SystemUiOverlayStyle>(
           value: kgSystemUiOverlayStyle,
           child: Scaffold(
+            backgroundColor: Colors.transparent,
             extendBodyBehindAppBar: true,
             appBar: glass.GlassAppBar(
               surfaceStyle: glass.GlassAppBarSurfaceStyle.transparent,
               toolbarHeight: 48,
               centerTitle: true,
-              title: const _PlayerGrabber(),
+              title: const PlayerDockFade(child: _PlayerGrabber()),
             ),
             body: PlayerMediaBuilder(
               handler: handler,
@@ -75,12 +76,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                   builder: (context, frames) => Stack(
                     fit: StackFit.expand,
                     children: [
-                      PlayerBackdrop(
-                        handler: handler,
-                        frames: frames,
-                        base: hasPlayer
-                            ? colors.elevatedHigh
-                            : colors.background,
+                      PlayerDockFade(
+                        child: PlayerBackdrop(
+                          handler: handler,
+                          frames: frames,
+                          base: hasPlayer
+                              ? colors.elevatedHigh
+                              : colors.background,
+                        ),
                       ),
                       if (hasPlayer)
                         _PlayerContent(
@@ -209,41 +212,51 @@ class _PlayerContent extends StatelessWidget {
                   radius: 9,
                 )
               : null;
-          final title = PlayerTrackHeading(
-            handler: handler,
-            item: item,
-            song: song,
-            compact: split || !roomy,
-            leading: leading,
-            issue: issue,
+          final title = PlayerDockFade(
+            child: PlayerTrackHeading(
+              handler: handler,
+              item: item,
+              song: song,
+              compact: split || !roomy,
+              leading: leading,
+              issue: issue,
+            ),
           );
-          PlayerVisual visual(PlayerPane target) => PlayerVisual(
-            handler: handler,
-            item: item,
-            frames: frames,
-            requestedArtwork: requestedArtwork,
-            song: song,
-            pane: target,
-            immersive: immersive && target == PlayerPane.artwork,
-            lyricsKey: lyricsKey,
-            artworkInset: split && availableHeight < 432 ? 6 : 19,
-          );
+          Widget visual(PlayerPane target) {
+            final visual = PlayerVisual(
+              handler: handler,
+              item: item,
+              frames: frames,
+              requestedArtwork: requestedArtwork,
+              song: song,
+              pane: target,
+              immersive: immersive && target == PlayerPane.artwork,
+              lyricsKey: lyricsKey,
+              artworkInset: split && availableHeight < 432 ? 6 : 19,
+            );
+            return target == PlayerPane.artwork
+                ? visual
+                : PlayerDockFade(child: visual);
+          }
+
           final controls = PlayerTransitionControls(
             key: controlsKey,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                split ? 18 : 26,
-                6,
-                split ? 18 : 26,
-                roomy ? 18 : 8,
-              ),
-              child: PlayerControlDeck(
-                handler: handler,
-                item: item,
-                song: song,
-                pane: pane,
-                onPaneChanged: onPaneChanged,
-                compact: !roomy,
+            child: PlayerDockFade(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  split ? 18 : 26,
+                  6,
+                  split ? 18 : 26,
+                  roomy ? 18 : 8,
+                ),
+                child: PlayerControlDeck(
+                  handler: handler,
+                  item: item,
+                  song: song,
+                  pane: pane,
+                  onPaneChanged: onPaneChanged,
+                  compact: !roomy,
+                ),
               ),
             ),
           );

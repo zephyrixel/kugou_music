@@ -84,11 +84,63 @@ abstract final class PlayerDockFrame {
 /// during an entrance before its underlay has laid out the next frame.
 class PlayerDockAnchor {
   final key = GlobalKey();
+  final artworkKey = GlobalKey();
+  final flightArtwork = ValueNotifier<String?>(null);
   List<double>? _frame;
+  ({String id, Size viewport, Rect rect})? _artwork;
+  Object? _owner;
 
-  void measure() => _frame = PlayerDockFrame.capture(key.currentContext);
+  void measure() {
+    _frame = PlayerDockFrame.capture(key.currentContext);
+    final context = artworkKey.currentContext;
+    final marker = context?.widget;
+    final viewport = context == null
+        ? null
+        : PlayerDockFrame.viewportOf(context);
+    final rect = viewport == null
+        ? null
+        : PlayerDockFrame.resolve(PlayerDockFrame.capture(context), viewport);
+    _artwork = marker is DockArtworkAnchor && viewport != null && rect != null
+        ? (id: marker.songId, viewport: viewport, rect: rect)
+        : null;
+  }
 
-  void clear() => _frame = null;
+  void clear() {
+    _frame = null;
+    _artwork = null;
+  }
 
   Rect? resolve(Size viewport) => PlayerDockFrame.resolve(_frame, viewport);
+
+  Rect? resolveArtwork(Size viewport, String id) {
+    final artwork = _artwork;
+    return artwork != null && artwork.id == id && artwork.viewport == viewport
+        ? artwork.rect
+        : null;
+  }
+
+  void showFlight(Object owner, String id) {
+    _owner = owner;
+    flightArtwork.value = id;
+  }
+
+  void endFlight(Object owner) {
+    if (!identical(_owner, owner)) return;
+    _owner = null;
+    flightArtwork.value = null;
+  }
+}
+
+class DockArtworkAnchor extends StatelessWidget {
+  const DockArtworkAnchor({
+    required super.key,
+    required this.songId,
+    required this.child,
+  });
+
+  final String songId;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
