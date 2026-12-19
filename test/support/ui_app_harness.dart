@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -137,18 +136,21 @@ class UiAppHarness {
               textScaler: TextScaler.linear(textScale),
             ),
             child: Consumer(
-              builder: (context, ref, _) => KgGlassSettings(
-                solid: ref.watch(
+              builder: (context, ref, _) {
+                final appearance = ref.watch(
                   appSettingsControllerProvider.select(
-                    (controller) => controller.settings.reduceTransparency,
+                    (controller) => (
+                      solid: controller.settings.reduceTransparency,
+                      rendering: controller.settings.glassRendering,
+                    ),
                   ),
-                ),
-                child: glass.LiquidGlassWidgets.wrap(
-                  brightnessResolver: Theme.maybeBrightnessOf,
-                  theme: const glass.GlassThemeData.ios27(),
+                );
+                return KgGlassSettings(
+                  solid: appearance.solid,
+                  rendering: appearance.rendering,
                   child: builder?.call(context, child!) ?? child!,
-                ),
-              ),
+                );
+              },
             ),
           ),
         ),

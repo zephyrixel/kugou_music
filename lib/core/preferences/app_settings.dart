@@ -16,6 +16,8 @@ abstract final class AudioCacheLimits {
   }
 }
 
+enum GlassRendering { automatic, standard, premium }
+
 class AppSettings {
   const AppSettings({
     this.defaultPlaybackQuality = AudioQuality.standard,
@@ -23,6 +25,7 @@ class AppSettings {
     this.downloadWifiOnly = true,
     this.audioCacheMaxBytes = AudioCacheLimits.defaultBytes,
     this.reduceTransparency = false,
+    this.glassRendering = GlassRendering.automatic,
   });
 
   final AudioQuality defaultPlaybackQuality;
@@ -30,6 +33,7 @@ class AppSettings {
   final bool downloadWifiOnly;
   final int audioCacheMaxBytes;
   final bool reduceTransparency;
+  final GlassRendering glassRendering;
 
   AppSettings copyWith({
     AudioQuality? defaultPlaybackQuality,
@@ -37,6 +41,7 @@ class AppSettings {
     bool? downloadWifiOnly,
     int? audioCacheMaxBytes,
     bool? reduceTransparency,
+    GlassRendering? glassRendering,
   }) => AppSettings(
     defaultPlaybackQuality:
         defaultPlaybackQuality ?? this.defaultPlaybackQuality,
@@ -45,6 +50,7 @@ class AppSettings {
     downloadWifiOnly: downloadWifiOnly ?? this.downloadWifiOnly,
     audioCacheMaxBytes: audioCacheMaxBytes ?? this.audioCacheMaxBytes,
     reduceTransparency: reduceTransparency ?? this.reduceTransparency,
+    glassRendering: glassRendering ?? this.glassRendering,
   );
 }
 
@@ -85,6 +91,13 @@ class AppSettingsController extends ChangeNotifier {
     encode: (value) => value,
   );
 
+  static final _glassRenderingKey = PreferenceKey<GlassRendering>(
+    name: 'appearance_glass_rendering',
+    defaultValue: GlassRendering.automatic,
+    decode: (value) => GlassRendering.values.asNameMap()[value],
+    encode: (value) => value.name,
+  );
+
   final PreferenceStore _store;
   AppSettings _settings;
 
@@ -96,6 +109,7 @@ class AppSettingsController extends ChangeNotifier {
     final downloadWifi = _readOrDefault(store, _downloadWifiKey);
     final audioCacheMaxBytes = _readOrDefault(store, _audioCacheMaxBytesKey);
     final reduceTransparency = _readOrDefault(store, _transparencyKey);
+    final glassRendering = _readOrDefault(store, _glassRenderingKey);
     return AppSettingsController._(
       store,
       AppSettings(
@@ -104,6 +118,7 @@ class AppSettingsController extends ChangeNotifier {
         downloadWifiOnly: await downloadWifi,
         audioCacheMaxBytes: await audioCacheMaxBytes,
         reduceTransparency: await reduceTransparency,
+        glassRendering: await glassRendering,
       ),
     );
   }
@@ -112,6 +127,13 @@ class AppSettingsController extends ChangeNotifier {
     if (_settings.reduceTransparency == reduce) return;
     await _store.write(_transparencyKey, reduce);
     _settings = _settings.copyWith(reduceTransparency: reduce);
+    notifyListeners();
+  }
+
+  Future<void> setGlassRendering(GlassRendering rendering) async {
+    if (_settings.glassRendering == rendering) return;
+    await _store.write(_glassRenderingKey, rendering);
+    _settings = _settings.copyWith(glassRendering: rendering);
     notifyListeners();
   }
 

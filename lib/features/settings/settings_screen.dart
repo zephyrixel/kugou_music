@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import 'package:kgmusic/app/providers.dart';
 import 'package:kgmusic/core/cache/audio_cache.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
+import 'package:kgmusic/core/design_system/kg_glass.dart';
+import 'package:kgmusic/core/design_system/kg_glass_menu.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/widgets/kg_settings_group.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
@@ -33,6 +35,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _clearingCache = false;
   bool _loadingUsage = true;
   bool _updatingTransparency = false;
+  bool _updatingGlass = false;
 
   @override
   void initState() {
@@ -66,6 +69,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: KgSpacing.sm),
             KgSettingsGroup(
               children: [
+                if (KgGlassSettings.supportsQualitySelection)
+                  _GlassRenderingChoice(
+                    value: settings.glassRendering,
+                    enabled:
+                        !_updatingGlass && !KgGlassSettings.solidOf(context),
+                    onChanged: _changeGlassRendering,
+                  ),
                 KgToggleRow(
                   title: '降低透明度',
                   subtitle: '用实色显示导航、迷你播放条和浮层，保留操作。',
@@ -111,6 +121,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _changeGlassRendering(GlassRendering rendering) async {
+    final controller = ref.read(appSettingsControllerProvider);
+    if (controller.settings.glassRendering == rendering) return;
+    setState(() => _updatingGlass = true);
+    try {
+      await controller.setGlassRendering(rendering);
+    } catch (_) {
+      if (mounted) showAppError(context, '未能保存玻璃效果');
+    } finally {
+      if (mounted) setState(() => _updatingGlass = false);
+    }
   }
 
   Future<void> _changeTransparency(bool reduce) async {
@@ -213,4 +236,41 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   int _bytesFromSlider(double value) =>
       AudioCacheLimits.normalize((value * AudioCacheLimits.mebibyte).round());
+}
+
+class _GlassRenderingChoice extends StatelessWidget {
+  const _GlassRenderingChoice({
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final GlassRendering value;
+  final bool enabled;
+  final ValueChanged<GlassRendering> onChanged;
+
+  static const labels = {
+    GlassRendering.automatic: '自动',
+    GlassRendering.standard: '标准',
+    GlassRendering.premium: '高质量',
+  };
+
+  @override
+  Widget build(BuildContext context) => KgGlassMenuButton<GlassRendering>(
+    tooltip: '选择玻璃效果',
+    initialValue: value,
+    enabled: enabled,
+    onSelected: onChanged,
+    itemBuilder: (_) => [
+      for (final entry in labels.entries)
+        KgGlassMenuItem(value: entry.key, label: entry.value),
+    ],
+    child: glass.GlassListTile(
+      title: const Text('玻璃效果'),
+      trailing: Text(
+        labels[value]!,
+        style: TextStyle(color: KgColors.of(context).textMuted),
+      ),
+    ),
+  );
 }

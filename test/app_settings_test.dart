@@ -10,6 +10,7 @@ void main() {
     );
 
     expect(controller.settings.defaultPlaybackQuality, AudioQuality.standard);
+    expect(controller.settings.glassRendering, GlassRendering.automatic);
     expect(
       controller.settings.audioCacheMaxBytes,
       AudioCacheLimits.defaultBytes,
@@ -34,12 +35,14 @@ void main() {
   test('invalid persisted values fall back without blocking startup', () async {
     final store = _MemoryPreferenceStore({
       'playback_default_quality': 'unknown',
+      'appearance_glass_rendering': 'legacy',
       'audio_cache_max_bytes': 'large',
     });
 
     final controller = await AppSettingsController.create(store);
 
     expect(controller.settings.defaultPlaybackQuality, AudioQuality.standard);
+    expect(controller.settings.glassRendering, GlassRendering.automatic);
     expect(
       controller.settings.audioCacheMaxBytes,
       AudioCacheLimits.defaultBytes,
@@ -55,16 +58,17 @@ void main() {
     await controller.setDefaultPlaybackQuality(AudioQuality.high);
     await controller.setAudioCacheMaxBytes(2 * 1024 * 1024 * 1024);
     await controller.setReduceTransparency(true);
+    await controller.setGlassRendering(GlassRendering.standard);
 
     expect(store.values['playback_default_quality'], 'high');
     expect(store.values['audio_cache_max_bytes'], 2 * 1024 * 1024 * 1024);
     expect(controller.settings.defaultPlaybackQuality, AudioQuality.high);
     expect(store.values['appearance_reduce_transparency'], isTrue);
-    expect(
-      (await AppSettingsController.create(store)).settings.reduceTransparency,
-      isTrue,
-    );
-    expect(notifications, 3);
+    expect(store.values['appearance_glass_rendering'], 'standard');
+    final restored = (await AppSettingsController.create(store)).settings;
+    expect(restored.reduceTransparency, isTrue);
+    expect(restored.glassRendering, GlassRendering.standard);
+    expect(notifications, 4);
   });
 
   test('failed writes leave the published settings unchanged', () async {
@@ -76,7 +80,12 @@ void main() {
       throwsStateError,
     );
 
+    await expectLater(
+      controller.setGlassRendering(GlassRendering.premium),
+      throwsStateError,
+    );
     expect(controller.settings.defaultPlaybackQuality, AudioQuality.standard);
+    expect(controller.settings.glassRendering, GlassRendering.automatic);
   });
 }
 
