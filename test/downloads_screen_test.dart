@@ -36,7 +36,8 @@ class _DownloadUiPort extends Fake implements DownloadManager {
       ),
     );
   final _updates = StreamController<DownloadView>.broadcast();
-  DownloadView fixture = (jobs: [], groups: []);
+  DownloadView _fixture = (jobs: [], groups: []);
+  DownloadView get fixture => _fixture;
   AudioDownload? queued;
   List<String> submittedSongIds = const [];
   final removed = <int>[];
@@ -75,7 +76,7 @@ class _DownloadUiPort extends Fake implements DownloadManager {
   }
 
   void publish(DownloadView view) {
-    fixture = view;
+    _fixture = view;
     _updates.add(view);
   }
 
@@ -450,7 +451,7 @@ void main() {
           (group: group, jobs: [row, other]),
         ],
       );
-      manager.fixture = snapshot(active);
+      manager.publish(snapshot(active));
       harness.router.go('/library/downloads?tab=queue');
       await tester.pumpAndSettle();
       await tester.tap(find.text('同一批次').hitTestable());
@@ -496,7 +497,7 @@ void main() {
       title: '另一首',
       hashes: AudioHashes(standard: 'hash-2'),
     );
-    manager.fixture = (
+    manager.publish((
       jobs: [
         _job(song, DownloadState.failed, failure: DownloadProblem.network),
         _job(
@@ -507,7 +508,7 @@ void main() {
         ),
       ],
       groups: [],
-    );
+    ));
     harness.router.go('/library/downloads?tab=queue');
     await tester.pumpAndSettle();
     final retry = find.byKey(const ValueKey('download-recovery-1'));
@@ -547,7 +548,7 @@ void main() {
   ) async {
     final manager = _DownloadUiPort();
     final harness = await _app(tester, manager);
-    manager.fixture = (
+    manager.publish((
       jobs: [
         _job(
           harness.handler.songs.first,
@@ -556,7 +557,7 @@ void main() {
         ),
       ],
       groups: [],
-    );
+    ));
     harness.router.go('/library/downloads?tab=queue');
     await tester.pumpAndSettle();
     final retry = find.byTooltip('重试移除');
@@ -601,12 +602,12 @@ void main() {
       paused: true,
       createdAt: DateTime(2026),
     );
-    manager.fixture = (
+    manager.publish((
       jobs: [row, unavailable],
       groups: [
         (group: group, jobs: [row]),
       ],
-    );
+    ));
     harness.router.go('/library/downloads?tab=queue');
     await tester.pumpAndSettle();
     expect(find.textContaining('没有可下载的完整音频'), findsOneWidget);
@@ -662,12 +663,12 @@ void main() {
       paused: true,
       createdAt: DateTime(2026),
     );
-    manager.fixture = (
+    manager.publish((
       jobs: [row],
       groups: [
         (group: group, jobs: [row]),
       ],
-    );
+    ));
     harness.router.go('/library/downloads?tab=queue');
     await tester.pumpAndSettle();
     await tester.tap(find.text('暂停批次失败').hitTestable());
@@ -889,11 +890,10 @@ void main() {
         size: layout.size,
         scale: layout.scale,
       );
-      manager.fixture = (
+      manager.publish((
         jobs: [_job(harness.handler.songs.first, DownloadState.ready)],
         groups: [],
-      );
-      manager._updates.add(manager.fixture);
+      ));
       harness.router.go('/library/downloads');
       await tester.pumpAndSettle();
 
@@ -937,13 +937,12 @@ void main() {
       paused: true,
       createdAt: DateTime(2026),
     );
-    manager.fixture = (
+    manager.publish((
       jobs: [row],
       groups: [
         (group: batch, jobs: [row]),
       ],
-    );
-    manager._updates.add(manager.fixture);
+    ));
     harness.router.go('/library/downloads?tab=queue');
     await tester.pumpAndSettle();
     expect(find.text('请保持应用在前台'), findsOneWidget);
