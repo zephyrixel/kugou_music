@@ -40,9 +40,9 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
   int _interaction = 0;
   int _generation = 0;
   int _positionMs = 0;
-  int? _activeLine;
-  int _playedWords = 0;
+  final _timeline = ValueNotifier<_LyricHighlight>((line: null, words: 0));
   _LyricLayout? _layout;
+  double _viewport = 0;
 
   @override
   void initState() {
@@ -61,8 +61,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
     if (_songIdentity(oldWidget.song) != _songIdentity(widget.song)) {
       _interaction++;
       _following = true;
-      _activeLine = null;
-      _playedWords = 0;
+      _timeline.value = (line: null, words: 0);
       _positionMs = widget.initialPosition.inMilliseconds;
       _layout = null;
       unawaited(_load());
@@ -72,6 +71,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
   @override
   void dispose() {
     _positionSubscription?.cancel();
+    _timeline.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -97,7 +97,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
         _document = document;
         _loading = false;
       });
-      _updateTimeline(_positionMs, force: true);
+      _updateTimeline(_positionMs);
     } catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -112,18 +112,14 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
     _updateTimeline(_positionMs);
   }
 
-  void _updateTimeline(int positionMs, {bool force = false}) {
+  void _updateTimeline(int positionMs) {
     final document = _document;
     if (!mounted || document == null) return;
     final line = document.lineIndexAt(positionMs);
     final words = line == null ? 0 : document.playedWordCount(line, positionMs);
-    if (!force && line == _activeLine && words == _playedWords) return;
-    final lineChanged = line != _activeLine;
-    setState(() {
-      _activeLine = line;
-      _playedWords = words;
-    });
-    if (lineChanged) _scheduleFollow();
+    final previous = _timeline.value;
+    _timeline.value = (line: line, words: words);
+    if (line != previous.line) _scheduleFollow();
   }
 
   void _scheduleFollow() {
@@ -131,7 +127,8 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
     _followScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _followScheduled = false;
-      final line = _activeLine;
+      if (!mounted) return;
+      final line = _timeline.value.line;
       if (line != null) _scrollTo(line);
     });
   }
@@ -142,7 +139,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
     if (layout == null || index >= layout.extents.length) return;
     final position = _scrollController.position;
     final offset = layout
-        .scrollOffsetFor(index)
+        .scrollOffsetFor(index, _viewport)
         .clamp(0.0, position.maxScrollExtent)
         .toDouble();
     final distance = (offset - position.pixels).abs();
@@ -169,7 +166,7 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
   void _resumeFollowing() {
     _interaction++;
     setState(() => _following = true);
-    final active = _activeLine;
+    final active = _timeline.value.line;
     if (active != null) _scrollTo(active);
   }
 
@@ -234,17 +231,19 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
         final metrics = (
           document: document,
           width: (constraints.maxWidth - 48).clamp(1.0, double.infinity),
-          viewport: constraints.maxHeight,
           direction: Directionality.of(context),
           scaler: MediaQuery.textScalerOf(context),
           style: style,
           secondary: secondary,
         );
-        if (_layout?.key != metrics) {
-          _layout = _LyricLayout(metrics);
+        final reflow = _layout?.key != metrics;
+        if (reflow) _layout = _LyricLayout(metrics);
+        if (reflow || _viewport != constraints.maxHeight) {
+          _viewport = constraints.maxHeight;
           _scheduleFollow();
         }
         final layout = _layout!;
+        final padding = layout.padding(_viewport);
         return Stack(
           children: [
             NotificationListener<ScrollNotification>(
@@ -262,21 +261,22 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
                   ],
                   stops: [0, 0.1, 0.9, 1],
                 ).createShader(bounds),
-                child: ListView.builder(
-                  controller: _scrollController,
-                  padding: EdgeInsets.only(
-                    top: layout.leading,
-                    bottom: layout.trailing,
-                  ),
-                  itemExtentBuilder: (index, _) => layout.extents[index],
-                  itemCount: document.lines.length,
-                  itemBuilder: (context, index) => _LyricLineTile(
-                    line: document.lines[index],
-                    style: style,
-                    secondaryStyle: secondary,
-                    active: index == _activeLine,
-                    playedWords: index == _activeLine ? _playedWords : 0,
-                    onTap: () => _seekTo(index),
+                child: ValueListenableBuilder(
+                  valueListenable: _timeline,
+                  builder: (context, value, child) =>
+                      _LyricHighlights(value: value, child: child!),
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    padding: padding,
+                    itemExtentBuilder: (index, _) => layout.extents[index],
+                    itemCount: document.lines.length,
+                    itemBuilder: (context, index) => _LyricLineTile(
+                      index: index,
+                      line: document.lines[index],
+                      style: style,
+                      secondaryStyle: secondary,
+                      onTap: () => _seekTo(index),
+                    ),
                   ),
                 ),
               ),
@@ -309,15 +309,14 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
 typedef _LyricLayoutKey = ({
   LyricDocument document,
   double width,
-  double viewport,
   TextDirection direction,
   TextScaler scaler,
   TextStyle style,
   TextStyle secondary,
 });
 
-/// Recompute only when lyrics, viewport, or typography changes, never on a
-/// playback tick. Real line heights let long lyrics wrap without losing sync.
+/// Line extents depend on text, available width and typography, not height.
+/// The viewport only positions the listening anchor and end padding.
 class _LyricLayout {
   _LyricLayout(this.key) {
     final painter = TextPainter(
@@ -355,34 +354,67 @@ class _LyricLayout {
   final extents = <double>[];
   final cumulative = <double>[0];
 
-  double get anchor => key.viewport * 0.5;
-  double get leading => (anchor - extents.first / 2).clamp(0, double.infinity);
-  double get trailing =>
-      (key.viewport - anchor - extents.last / 2).clamp(0, double.infinity);
+  double _leading(double anchor) =>
+      (anchor - extents.first / 2).clamp(0, double.infinity);
 
-  double scrollOffsetFor(int index) =>
-      leading + cumulative[index] + extents[index] / 2 - anchor;
+  EdgeInsets padding(double viewport) {
+    final anchor = viewport * 0.5;
+    return EdgeInsets.only(
+      top: _leading(anchor),
+      bottom: (viewport - anchor - extents.last / 2).clamp(0, double.infinity),
+    );
+  }
+
+  double scrollOffsetFor(int index, double viewport) {
+    final anchor = viewport * 0.5;
+    return _leading(anchor) + cumulative[index] + extents[index] / 2 - anchor;
+  }
+}
+
+typedef _LyricHighlight = ({int? line, int words});
+
+/// A word tick invalidates the active row; a line transition also updates the
+/// old row. The scroll position still follows the same timeline.
+class _LyricHighlights extends InheritedModel<int> {
+  const _LyricHighlights({required this.value, required super.child});
+  final _LyricHighlight value;
+
+  @override
+  bool updateShouldNotify(_LyricHighlights oldWidget) =>
+      value != oldWidget.value;
+
+  @override
+  bool updateShouldNotifyDependent(
+    _LyricHighlights oldWidget,
+    Set<int> dependencies,
+  ) =>
+      dependencies.contains(value.line) ||
+      (value.line != oldWidget.value.line &&
+          dependencies.contains(oldWidget.value.line));
 }
 
 class _LyricLineTile extends StatelessWidget {
   const _LyricLineTile({
+    required this.index,
     required this.line,
     required this.style,
     required this.secondaryStyle,
-    required this.active,
-    required this.playedWords,
     required this.onTap,
   });
 
+  final int index;
   final LyricLine line;
   final TextStyle style;
   final TextStyle secondaryStyle;
-  final bool active;
-  final int playedWords;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final highlight = InheritedModel.inheritFrom<_LyricHighlights>(
+      context,
+      aspect: index,
+    )!.value;
+    final active = highlight.line == index;
     final secondary = line.secondaryText;
     final colors = KgColors.of(context);
     final color = active ? colors.textPrimary : colors.textMuted;
@@ -415,7 +447,7 @@ class _LyricLineTile extends StatelessWidget {
                           TextSpan(
                             text: words[index].text,
                             style: TextStyle(
-                              color: index < playedWords
+                              color: index < highlight.words
                                   ? color
                                   : colors.textMuted,
                             ),

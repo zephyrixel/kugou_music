@@ -63,12 +63,16 @@ void main() {
     expect(sought, const Duration(milliseconds: 1900));
   });
 
-  testWidgets('active lyric line stays at the viewport center', (tester) async {
+  testWidgets('active lyric line follows height-only viewport changes', (
+    tester,
+  ) async {
     final database = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(database.close);
     final positions = StreamController<Duration>.broadcast();
     addTearDown(positions.close);
 
+    await tester.binding.setSurfaceSize(const Size(390, 320));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -94,9 +98,16 @@ void main() {
     positions.add(const Duration(milliseconds: 2100));
     await tester.pumpAndSettle();
 
-    final panelCenter = tester.getCenter(find.byType(LyricsPanel)).dy;
-    final activeLineCenter = tester.getCenter(find.text('第二句')).dy;
-    expect(activeLineCenter, closeTo(panelCenter, 1));
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+    final offset = scroll.position.pixels;
+    await tester.binding.setSurfaceSize(const Size(390, 56));
+    await tester.pumpAndSettle();
+
+    expect(scroll.position.pixels, isNot(closeTo(offset, 1)));
+    expect(
+      tester.getCenter(find.text('第二句')).dy,
+      closeTo(tester.getCenter(find.byType(LyricsPanel)).dy, 1),
+    );
   });
 
   testWidgets('a late seek never takes over a manually scrolled viewport', (
