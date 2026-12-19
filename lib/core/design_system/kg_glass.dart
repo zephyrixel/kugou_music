@@ -47,7 +47,6 @@ class KgGlass extends StatefulWidget {
     this.role = KgGlassRole.surface,
     this.interactive = false,
     this.strength = 1,
-    this.dockLift = 0,
   }) : assert(strength >= 0 && strength <= 1);
 
   final Widget child;
@@ -57,9 +56,6 @@ class KgGlass extends StatefulWidget {
 
   /// Scales tint, rim, shadow and filtering without fading the child.
   final double strength;
-
-  /// Paint-only press input for the floating dock tray.
-  final double dockLift;
 
   @override
   State<KgGlass> createState() => _KgGlassState();
@@ -152,21 +148,12 @@ class _KgGlassState extends State<KgGlass> {
     final radius = BorderRadius.circular(widget.radius);
     // Choose a neutral surface before compositing; reflected album colors
     // come from the sampled backdrop, never from a hard-coded tinted sheet.
+    final tint = colors.elevated;
     final role = widget.role;
     final strength = widget.strength;
-    final dockLift = role == KgGlassRole.dock && !solid ? widget.dockLift : 0.0;
-    final tint = dark && dockLift > 0
-        ? Color.alphaBlend(
-            Colors.white.withValues(alpha: 0.055 * dockLift),
-            colors.elevated,
-          )
-        : colors.elevated;
     Color paint(Color color, double alpha) =>
         color.withValues(alpha: alpha * strength);
-    final tintAlpha = solid
-        ? 1.0
-        : (dark ? role.darkTint : role.lightTint) *
-              (dark ? 1 - 0.025 * dockLift : 1);
+    final tintAlpha = solid ? 1.0 : (dark ? role.darkTint : role.lightTint);
     // Only blurred floating sheets use continuous corners. The refractive
     // roles still use the circular edge described by their shader.
     final continuous = role == KgGlassRole.surface;
@@ -209,16 +196,8 @@ class _KgGlassState extends State<KgGlass> {
                     end: Alignment.bottomRight,
                     stops: const [0, 0.42, 1],
                     colors: [
-                      paint(
-                        Colors.white,
-                        (dark ? 0.08 : 0.15) + 0.08 * dockLift,
-                      ),
-                      dockLift == 0
-                          ? Colors.transparent
-                          : paint(
-                              Colors.white,
-                              (dark ? 0.012 : 0.10) * dockLift,
-                            ),
+                      paint(Colors.white, dark ? 0.08 : 0.15),
+                      Colors.transparent,
                       paint(Colors.black, dark ? 0.07 : 0.03),
                     ],
                   ),
@@ -244,7 +223,7 @@ class _KgGlassState extends State<KgGlass> {
         bend: role.bend,
         frost: _frosts[role],
         bodyFrostRadius: role.bodyFrostRadius,
-        rim: role.rim + 0.06 * dockLift,
+        rim: role.rim,
         strength: strength,
         child: surface,
       );

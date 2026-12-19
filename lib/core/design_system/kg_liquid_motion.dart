@@ -183,8 +183,7 @@ class KgLiquidSelection extends StatefulWidget {
     required this.count,
     required this.onSelected,
     required this.fill,
-    this.child = const SizedBox.expand(),
-    this.trayBuilder,
+    required this.child,
     this.active = true,
     this.optics = true,
     this.labels,
@@ -201,10 +200,6 @@ class KgLiquidSelection extends StatefulWidget {
   final ValueChanged<int> onSelected;
   final Color fill;
   final Widget child;
-
-  /// Paint-only pressed tray, using the same spring as the lens. The
-  /// interactive track and its hit/focus layout never follow these bounds.
-  final Widget Function(BuildContext context, double lift)? trayBuilder;
   final bool active;
   final bool optics;
 
@@ -502,24 +497,7 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
           clipBehavior: Clip.none,
           fit: StackFit.expand,
           children: [
-            if (widget.trayBuilder case final builder?)
-              AnimatedBuilder(
-                animation: _lift,
-                builder: (context, _) {
-                  final lift = widget.active && !_reduced
-                      ? _lift.value.clamp(0.0, 1.24) * widget.visibility
-                      : 0.0;
-                  return Positioned(
-                    left: -4 * lift,
-                    right: -4 * lift,
-                    top: -1.5 * lift,
-                    bottom: -1.5 * lift,
-                    child: IgnorePointer(child: builder(context, lift)),
-                  );
-                },
-              )
-            else
-              widget.child,
+            widget.child,
             AnimatedBuilder(
               animation: _paintChanges,
               child: widget.labels == null
@@ -568,7 +546,10 @@ class _KgLiquidSelectionState extends State<KgLiquidSelection>
                   height: height * (1 + 0.30 * lift),
                 );
                 final labels = _labels;
-                final mask = RRect.fromRectAndRadius(lens, kgTabCapsuleRadius);
+                final mask = RRect.fromRectAndRadius(
+                  lens,
+                  const Radius.circular(999),
+                );
                 return Stack(
                   fit: StackFit.expand,
                   clipBehavior: Clip.none,

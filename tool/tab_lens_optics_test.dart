@@ -18,26 +18,12 @@ void main() {
     );
     final canvas = GlobalKey();
     const accent = Color(0xFF238AFF);
-    Widget sample(Color ink) => Stack(
-      fit: StackFit.expand,
-      children: [
-        Center(
-          child: Text(
-            'M M',
-            textDirection: TextDirection.ltr,
-            style: TextStyle(fontSize: 22, color: ink),
-          ),
-        ),
-        // A fine stencil crosses the optical band at the right cap. The
-        // central text guards against repainting white ink or magnifying it.
-        Positioned(
-          left: 196,
-          width: 2,
-          top: 28,
-          height: 20,
-          child: ColoredBox(color: ink),
-        ),
-      ],
+    Widget sample(Color ink) => Center(
+      child: Text(
+        'M M',
+        textDirection: TextDirection.ltr,
+        style: TextStyle(fontSize: 22, color: ink),
+      ),
     );
     final enabled = ValueNotifier<bool>(false);
     addTearDown(enabled.dispose);
@@ -75,10 +61,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     final geometry = tester.getRect(lens);
     final rect = tester.getRect(find.byKey(canvas));
-    final inside = RRect.fromRectAndRadius(
-      geometry.shift(-rect.topLeft).deflate(2),
-      const Radius.circular(999),
-    );
 
     Future<({Set<int> blue, Set<int> white})> ink() async {
       final render = tester.renderObject<RenderRepaintBoundary>(
@@ -93,8 +75,7 @@ void main() {
           final white = <int>{};
           final blue = <int>{};
           for (var y = 22; y < 53; y++) {
-            for (var x = inside.left.floor(); x < inside.right.ceil(); x++) {
-              if (!inside.contains(Offset(x + 0.5, y + 0.5))) continue;
+            for (var x = 96; x < 192; x++) {
               final at = y * im.width + x;
               final r = pixels.getUint8(at * 4);
               final g = pixels.getUint8(at * 4 + 1);

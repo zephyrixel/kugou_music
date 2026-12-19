@@ -1,5 +1,4 @@
 #include <flutter/runtime_effect.glsl>
-#include "glass_edge.glsl"  // Shared logical-space optical profile.
 
 uniform vec2 uInputSize;
 uniform vec2 uViewSize;
@@ -12,7 +11,6 @@ uniform float uBend;
 uniform float uRim;
 uniform float uStrength;
 uniform float uBodyFrostRadius;
-uniform float uCapsuleLift;
 uniform sampler2D uBackdrop;
 
 out vec4 fragColor;
@@ -58,19 +56,25 @@ void main() {
   if (all(lessThan(abs(uInputSize - uViewSize), vec2(0.5)))) {
     vec2 local = vec2(dot(uViewToShape.xy, p), dot(uViewToShape.zw, p))
         + uShapeOffset;
-    GlassEdge boundary = roundedEdge(local, uShapeSize, uCornerRadius);
-    n = boundary.normal;
-    float width = min(8.0, min(uShapeSize.x, uShapeSize.y) * 0.17);
+    vec2 halfSize = uShapeSize * 0.5;
+    float r = min(uCornerRadius, min(halfSize.x, halfSize.y));
+    vec2 offset = local - halfSize;
+    vec2 corner = abs(offset) - (halfSize - r);
+    vec2 outside = max(corner, 0.0);
+    float cornerLength = length(outside);
+    float distanceToEdge = cornerLength + min(max(corner.x, corner.y), 0.0) - r;
+    n = sign(offset) * (cornerLength > 0.0001
+        ? outside / cornerLength
+        : (corner.x > corner.y ? vec2(1, 0) : vec2(0, 1)));
+    float width = min(8.0, min(halfSize.x, halfSize.y) * 0.34);
     // A point that does not line up with the clip cannot carry edge optics.
     // The small tolerance covers rounded clip antialiasing at a swiped edge.
-    if (boundary.distance <= 1.0) {
-      edge = 1.0 - smoothstep(0.0, max(width, 0.01), -boundary.distance);
+    if (distanceToEdge <= 1.0) {
+      edge = 1.0 - smoothstep(0.0, max(width, 0.01), -distanceToEdge);
     }
-    // Non-capsule surfaces retain their material and normal displacement.
-    vec2 shift = uCapsuleLift > 0.0
-        ? capsuleOptics(boundary, uShapeSize, uCapsuleLift).offset
-        : n * -(width * min(uBend, 0.5) * edge);
-    q += vec2(dot(uShapeToView.xy, shift), dot(uShapeToView.zw, shift));
+    // A <= width / 2 leaves >= 1/4 slope in the normal direction.
+    vec2 bend = n * (width * min(uBend, 0.5) * edge);
+    q -= vec2(dot(uShapeToView.xy, bend), dot(uShapeToView.zw, bend));
   }
   // Reconstruct the background once and keep the rim clearer than the
   // body. Lighting afterward keeps the rim from being blurred with the image.

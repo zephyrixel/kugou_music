@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:kgmusic/core/design_system/kg_glass_backdrop.dart';
 
-const kgTabCapsuleRadius = Radius.circular(999);
-
 /// Paint-only lens over label-free chrome. Label ink is sampled separately
 /// inside this shape; the neutral labels are clipped out of it by the tray.
 class KgTabLens extends StatefulWidget {
@@ -94,7 +92,7 @@ class _KgTabLensState extends State<KgTabLens> {
     final lift = widget.lift.clamp(0.0, 1.0);
     final backdrop = _backdrop;
     final glyphs = _glyphs;
-    const radius = BorderRadius.all(kgTabCapsuleRadius);
+    const radius = BorderRadius.all(Radius.circular(999));
     final tint = widget.fill.withValues(
       alpha:
           widget.fill.a *
@@ -115,10 +113,9 @@ class _KgTabLensState extends State<KgTabLens> {
       glass = KgGlassBackdrop(
         key: const ValueKey('tab-lens-refraction'),
         shader: backdrop,
-        bend: 0,
-        capsuleLift: lift,
+        bend: lift * 0.46,
         bodyFrostRadius: 0,
-        radius: kgTabCapsuleRadius.x,
+        radius: 999,
         rim: lift * 0.34,
         strength: lift * widget.visibility,
         child: CustomPaint(

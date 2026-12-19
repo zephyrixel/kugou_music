@@ -370,58 +370,6 @@ void main() {
     },
   );
 
-  testWidgets('real dock breathes while held without changing its tab target', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(390, 844));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final app = await UiAppHarness.create();
-    addTearDown(app.dispose);
-    final tray = find.byKey(const ValueKey('dock-tray'));
-    final home = find.byTooltip('首页').hitTestable();
-    final discover = find.byTooltip('发现').hitTestable();
-    final lens = find.byKey(const ValueKey('tab-lens-face'));
-    for (final reduced in [false, true]) {
-      await tester.pumpWidget(app.app(reduceMotion: reduced));
-      await tester.pumpAndSettle();
-      final bounds = tester.getRect(tray);
-      final touch = tester.getRect(home);
-      final finger = await tester.startGesture(touch.center);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 42));
-      final arriving = tester.getRect(tray);
-      await tester.pump(const Duration(milliseconds: 355));
-      final held = tester.getRect(tray);
-      if (reduced) {
-        expect(held, bounds);
-      } else {
-        expect(arriving.width, greaterThan(bounds.width));
-        expect(held.width, greaterThan(arriving.width));
-        expect(held.height, greaterThan(bounds.height));
-        expect(held.center, bounds.center);
-      }
-      expect(tester.getRect(home), touch);
-      final place = tester.getCenter(discover);
-      await finger.moveTo(place);
-      await tester.pump(const Duration(milliseconds: 100));
-      await finger.moveTo(touch.center);
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(tester.getRect(home), touch);
-      final heldBeforeCancel = tester.getRect(tray);
-      await finger.cancel();
-      await tester.pump();
-      expect(tester.getRect(tray), heldBeforeCancel);
-      final rebound = await tester.startGesture(tester.getCenter(lens));
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(tester.getRect(tray).width, greaterThanOrEqualTo(bounds.width));
-      await rebound.cancel();
-      await tester.pumpAndSettle();
-      expect(tester.getRect(tray), bounds);
-      expect(tester.getRect(home), touch);
-      expect(app.router.routeInformationProvider.value.uri.path, '/');
-    }
-  });
-
   testWidgets('tab lens keeps its silhouette at release and can be regrabbed', (
     tester,
   ) async {
