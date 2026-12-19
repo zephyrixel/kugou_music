@@ -10,7 +10,7 @@ import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/models/pagination.dart';
 import 'package:kgmusic/core/models/playlist.dart';
-import 'package:kgmusic/core/models/song.dart';
+import 'package:kgmusic/core/models/search_page.dart';
 import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
 import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
@@ -46,7 +46,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   PageStorageBucket _resultsStorage = PageStorageBucket();
   bool _searchKeyboardSession = false;
 
-  late final PagedListController<Song> _songPager;
+  late final PagedListController<SearchSongHit> _songPager;
   late final PagedListController<PlaylistSearchHit> _playlistPager;
 
   PagedListController get _activePager =>
@@ -56,9 +56,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void initState() {
     super.initState();
     _focusNode.addListener(_onEditorFocusChanged);
-    _songPager = PagedListController<Song>(
+    _songPager = PagedListController<SearchSongHit>(
       pageSize: 30,
-      itemId: (song) => song.id,
+      itemId: (hit) => hit.song.id,
       fetchPage: (page, pageSize, forceRefresh) {
         final keyword = _keyword;
         final userId = ref.read(authControllerProvider).snapshot.userId;
@@ -75,7 +75,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             )
             .map(
               (result) => PageSnapshot(
-                items: result.songs,
+                items: result.hits,
                 page: result.page,
                 pageSize: result.pageSize,
                 total: result.total,

@@ -1,3 +1,4 @@
+import 'package:kgmusic/core/models/search_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
@@ -43,8 +44,8 @@ class _SongPicker extends ConsumerStatefulWidget {
 
 class _SongPickerState extends ConsumerState<_SongPicker> {
   final _editor = TextEditingController();
-  late final _pager = PagedListController<Song>(
-    itemId: (song) => song.id,
+  late final _pager = PagedListController<SearchSongHit>(
+    itemId: (hit) => hit.song.id,
     fetchPage: (page, pageSize, refresh) => ref
         .read(musicRepositoryProvider)
         .search(
@@ -56,7 +57,7 @@ class _SongPickerState extends ConsumerState<_SongPicker> {
         )
         .map(
           (page) => PageSnapshot(
-            items: page.songs,
+            items: page.hits,
             page: page.page,
             pageSize: page.pageSize,
             total: page.total,
@@ -202,27 +203,28 @@ class _SongPickerState extends ConsumerState<_SongPicker> {
         compact: true,
       );
     }
-    final songs = _pager.items;
-    if (songs.isEmpty) return const KgEmptyView('未找到相关歌曲');
+    final hits = _pager.items;
+    if (hits.isEmpty) return const KgEmptyView('未找到相关歌曲');
     final footers = pagedListFooters(_pager);
     return ListView.builder(
       key: ValueKey(_keyword),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       itemCount:
-          songs.length +
+          hits.length +
           footers.length +
           (_pager.hasMore && footers.isEmpty ? 1 : 0),
       itemBuilder: (context, index) {
-        if (index < songs.length) {
-          final song = songs[index];
+        if (index < hits.length) {
+          final (:song, :highlights) = hits[index];
           return SongTile(
             song: song,
+            highlights: highlights,
             onTap: () => _add(song),
             trailing: const Icon(Icons.add_rounded),
           );
         }
         return footers.isNotEmpty
-            ? footers[index - songs.length]
+            ? footers[index - hits.length]
             : KgGlassAction(
                 onPressed: _pager.loadMore,
                 child: const Text('更多歌曲'),

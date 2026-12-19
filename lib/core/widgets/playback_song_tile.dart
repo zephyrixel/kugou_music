@@ -1,3 +1,4 @@
+import 'package:kgmusic/core/models/search_emphasis.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:kgmusic/app/providers.dart';
@@ -29,6 +30,7 @@ class PlaybackSongTile extends ConsumerWidget {
     this.trailing,
     this.variant,
     this.revealArtwork = false,
+    this.highlights,
   });
 
   final Song song;
@@ -37,6 +39,7 @@ class PlaybackSongTile extends ConsumerWidget {
   final Widget? trailing;
   final SongTileVariant? variant;
   final bool revealArtwork;
+  final SearchRowHighlights? highlights;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,6 +54,7 @@ class PlaybackSongTile extends ConsumerWidget {
       trailing: trailing,
       variant: variant,
       revealArtwork: revealArtwork,
+      highlights: highlights,
       playback: !current
           ? SongTilePlayback.none
           : playing

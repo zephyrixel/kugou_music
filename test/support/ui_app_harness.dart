@@ -60,6 +60,7 @@ class UiAppHarness {
     Stream<List<HistoryEntry>>? history,
     DownloadManager? downloads,
     LibraryRepository? library,
+    MusicRepository? music,
     Widget Function(BuildContext, Widget)? builder,
     Widget? rootWidget,
   }) => ProviderScope(
@@ -72,7 +73,7 @@ class UiAppHarness {
       appLoggingControllerProvider.overrideWith((ref) => _UiLogging()),
       audioCacheProvider.overrideWithValue(_UiCache()),
       musicRepositoryProvider.overrideWithValue(
-        _UiMusic(handler.songs, playlists),
+        music ?? _UiMusic(handler.songs, playlists),
       ),
       libraryRepositoryProvider.overrideWithValue(
         library ?? _UiLibrary(handler.songs),

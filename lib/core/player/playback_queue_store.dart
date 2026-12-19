@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:kgmusic/core/database/app_database.dart';
+import 'package:kgmusic/core/models/search_result_mapping.dart';
+import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/models/song_codec.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
 
@@ -52,9 +54,16 @@ class PlaybackQueueStore {
         totalCount: _asInt(originMap?['totalCount']),
         sourceBits: _asInt(originMap?['sourceBits']),
       );
+      // Only old search snapshots could have received emphasized metadata.
+      // New snapshots may contain literal escaped angles already decoded.
+      final legacySearch =
+          origin.kind == PlaybackQueueOriginKind.search &&
+          map['searchMetadataPlain'] != true;
       final request = PlaybackQueueRequest(
         origin: origin,
-        songs: List.unmodifiable(songs),
+        songs: List.unmodifiable(
+          legacySearch ? songs.map(_cleanLegacyHit) : songs,
+        ),
         nextPage: (_asInt(map['nextPage']) ?? 1).clamp(1, 1 << 31),
         hasMore: map['hasMore'] == true,
         pageSize: (_asInt(map['pageSize']) ?? 50).clamp(1, 100),
@@ -88,6 +97,8 @@ class PlaybackQueueStore {
         'sourceBits': request.origin.sourceBits,
       },
       'songs': request.songs.map(SongCodec.encode).toList(growable: false),
+      if (request.origin.kind == PlaybackQueueOriginKind.search)
+        'searchMetadataPlain': true,
       'currentIndex': snapshot.currentIndex,
       'order': snapshot.order.name,
       'positionMs': snapshot.positionMs,
@@ -116,6 +127,14 @@ class PlaybackQueueStore {
 
   Future<void> clearAll() =>
       _database.delete(_database.storedPlaybackQueues).go();
+}
+
+Song _cleanLegacyHit(Song original) {
+  final hit = parseSongSearchHit(original);
+  final highlights = hit.highlights!;
+  return highlights.title.isEmpty && highlights.subtitle.isEmpty
+      ? original
+      : hit.song;
 }
 
 int? _asInt(Object? value) => value is num ? value.toInt() : null;

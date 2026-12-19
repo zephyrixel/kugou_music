@@ -1,3 +1,5 @@
+import 'package:kgmusic/core/models/search_emphasis.dart';
+import 'package:kgmusic/core/widgets/search_match_label.dart';
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_glass_row.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
@@ -18,6 +20,7 @@ class SongTile extends StatelessWidget {
     this.trailing,
     this.variant,
     this.revealArtwork = false,
+    this.highlights,
     this.playback = SongTilePlayback.none,
   });
 
@@ -27,6 +30,7 @@ class SongTile extends StatelessWidget {
   final Widget? trailing;
   final SongTileVariant? variant;
   final bool revealArtwork;
+  final SearchRowHighlights? highlights;
   final SongTilePlayback playback;
 
   @override
@@ -83,10 +87,9 @@ class SongTile extends StatelessWidget {
                 ),
                 SongTileVariant.compact => null,
               },
-              title: Text(
+              title: searchMatchLabel(
                 song.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                matches: highlights?.title ?? const [],
                 style: TextStyle(
                   fontSize: 16,
                   height: 1.4,
@@ -94,10 +97,10 @@ class SongTile extends StatelessWidget {
                   color: colors.textPrimary,
                 ),
               ),
-              subtitle: Text(
+              subtitle: searchMatchLabel(
                 '${song.artistLabel}${song.album == null ? '' : ' · ${song.album}'}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                matches: highlights?.subtitle ?? const [],
+                matchColor: colors.textPrimary,
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.4,

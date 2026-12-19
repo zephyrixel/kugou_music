@@ -30,11 +30,16 @@ class Song {
   String get artistLabel =>
       artist?.trim().isNotEmpty == true ? artist! : '未知歌手';
 
-  Song copyWith({String? artworkUrl}) => Song(
+  Song copyWith({
+    String? artworkUrl,
+    String? title,
+    String? artist,
+    String? album,
+  }) => Song(
     id: id,
-    title: title,
-    artist: artist,
-    album: album,
+    title: title ?? this.title,
+    artist: artist ?? this.artist,
+    album: album ?? this.album,
     durationSecs: durationSecs,
     artworkUrl: artworkUrl ?? this.artworkUrl,
     privilege: privilege,

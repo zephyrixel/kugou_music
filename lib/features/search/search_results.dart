@@ -1,3 +1,4 @@
+import 'package:kgmusic/core/models/search_page.dart';
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/core/widgets/kg_glass_action.dart';
@@ -32,7 +33,7 @@ class SearchResults extends ConsumerWidget {
 
   final SearchKind kind;
   final String keyword;
-  final PagedListController<Song> songPager;
+  final PagedListController<SearchSongHit> songPager;
   final PagedListController<PlaylistSearchHit> playlistPager;
   final ScrollController scrollController;
 
@@ -53,7 +54,8 @@ class SearchResults extends ConsumerWidget {
     pager: songPager,
     errorMessage: '歌曲搜索失败',
     results: () {
-      final songs = songPager.items;
+      final hits = songPager.items;
+      List<Song> queueSongs() => [for (final hit in hits) hit.song];
       final downloadsEnabled = ref.watch(downloadManagerProvider) != null;
       final footers = pagedListFooters(songPager);
       return ListView.builder(
@@ -61,11 +63,11 @@ class SearchResults extends ConsumerWidget {
         controller: scrollController,
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: EdgeInsets.only(bottom: PlaybackInsets.scrollPadding(context)),
-        itemCount: songs.length + footers.length + 1,
+        itemCount: hits.length + footers.length + 1,
         itemBuilder: (context, index) {
           if (index == 0) {
             final summary = _ResultsSummary(
-              count: songPager.total ?? songs.length,
+              count: songPager.total ?? hits.length,
             );
             if (!downloadsEnabled) return summary;
             return Row(
@@ -78,7 +80,7 @@ class SearchResults extends ConsumerWidget {
                     context,
                     ref,
                     title: '搜索：$keyword',
-                    songs: () async => List<Song>.of(songs),
+                    songs: () async => queueSongs(),
                     selectTracks: true,
                     selectionHint: '仅包含当前已加载的搜索结果',
                   ),
@@ -88,14 +90,15 @@ class SearchResults extends ConsumerWidget {
             );
           }
           final itemIndex = index - 1;
-          if (itemIndex >= songs.length) {
-            return footers[itemIndex - songs.length];
+          if (itemIndex >= hits.length) {
+            return footers[itemIndex - hits.length];
           }
-          final song = songs[itemIndex];
+          final (:song, :highlights) = hits[itemIndex];
           return SongTileActions(
             song: song,
             builder: (more) => PlaybackSongTile(
               song: song,
+              highlights: highlights,
               variant: SongTileVariant.artwork,
               onTap: () => playSong(
                 context,
@@ -105,7 +108,7 @@ class SearchResults extends ConsumerWidget {
                     .read(playbackQueueFactoryProvider)
                     .search(
                       keyword: keyword,
-                      songs: songs,
+                      songs: queueSongs(),
                       nextPage: songPager.nextPage,
                       hasMore: songPager.hasMore,
                       total: songPager.total,
@@ -151,6 +154,7 @@ class SearchResults extends ConsumerWidget {
           final playlist = playlists[itemIndex];
           return PlaylistTile(
             title: playlist.name,
+            highlights: playlist.highlights,
             subtitle:
                 '${playlist.creatorName ?? '未知创建者'} · ${playlist.songCount ?? 0} 首',
             artworkUrl: playlist.artworkUrl,

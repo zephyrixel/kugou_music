@@ -9,6 +9,7 @@ import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/models/account.dart';
 import 'package:kgmusic/core/models/discovery_card.dart';
 import 'package:kgmusic/core/models/playlist.dart';
+import 'package:kgmusic/core/models/search_result_mapping.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 
@@ -62,7 +63,7 @@ class MusicRepository {
     int page = 1,
     int pageSize = 30,
     CacheLoadMode mode = CacheLoadMode.normal,
-  }) => _cachedStream(
+  }) => _cachedStream<SearchPage>(
     key:
         '${_scope(userId)}/search/songs/${_queryHash(keyword)}/$page/$pageSize',
     accountUserId: userId,
@@ -70,7 +71,7 @@ class MusicRepository {
     policy: MusicCachePolicies.search,
     mode: mode,
     remote: () => _remote.search(keyword, page: page, pageSize: pageSize),
-  );
+  ).map(cleanSongSearchPage);
 
   Stream<PlaylistSearchPage> searchPlaylists(
     String keyword, {
@@ -78,7 +79,7 @@ class MusicRepository {
     int page = 1,
     int pageSize = 30,
     CacheLoadMode mode = CacheLoadMode.normal,
-  }) => _cachedStream(
+  }) => _cachedStream<PlaylistSearchPage>(
     key:
         '${_scope(userId)}/search/playlists/${_queryHash(keyword)}/$page/$pageSize',
     accountUserId: userId,
@@ -87,7 +88,7 @@ class MusicRepository {
     mode: mode,
     remote: () =>
         _remote.searchPlaylists(keyword, page: page, pageSize: pageSize),
-  );
+  ).map(cleanPlaylistSearchPage);
 
   Stream<UserProfile> userProfile(
     int userId, {

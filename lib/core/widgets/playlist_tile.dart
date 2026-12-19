@@ -1,3 +1,5 @@
+import 'package:kgmusic/core/models/search_emphasis.dart';
+import 'package:kgmusic/core/widgets/search_match_label.dart';
 import 'package:flutter/material.dart';
 import 'package:kgmusic/core/widgets/kg_glass_row.dart';
 import 'package:kgmusic/core/design_system/kg_theme.dart';
@@ -15,6 +17,7 @@ class PlaylistTile extends StatelessWidget {
     this.badge,
     this.enabled = true,
     this.trailing,
+    this.highlights,
   });
 
   final String title;
@@ -25,6 +28,7 @@ class PlaylistTile extends StatelessWidget {
   final VoidCallback onTap;
   final bool enabled;
   final Widget? trailing;
+  final SearchRowHighlights? highlights;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
@@ -44,10 +48,9 @@ class PlaylistTile extends StatelessWidget {
           radius: 12,
         ),
       ),
-      title: Text(
+      title: searchMatchLabel(
         title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        matches: highlights?.title ?? const [],
         style: TextStyle(
           fontSize: 16,
           height: 1.4,
@@ -59,10 +62,10 @@ class PlaylistTile extends StatelessWidget {
       ),
       subtitle: subtitle == null && badge == null
           ? null
-          : Text(
+          : searchMatchLabel(
               [?badge, ?subtitle].join(' · '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              matches: highlights?.subtitle ?? const [],
+              matchColor: enabled ? KgColors.of(context).textPrimary : null,
               style: TextStyle(
                 fontSize: 13,
                 height: 1.4,

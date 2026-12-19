@@ -1,3 +1,5 @@
+import 'package:kgmusic/core/models/search_emphasis.dart';
+
 /// Library + cloud playlist entity (single domain type).
 class Playlist {
   const Playlist({
@@ -139,6 +141,7 @@ class PlaylistSearchHit {
     this.creatorName,
     this.creatorUserId,
     this.tags,
+    this.highlights,
   });
 
   final int? specialId;
@@ -152,6 +155,7 @@ class PlaylistSearchHit {
   final String? creatorName;
   final int? creatorUserId;
   final String? tags;
+  final SearchRowHighlights? highlights;
 }
 
 class PlaylistSearchPage {
