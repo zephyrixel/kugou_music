@@ -12,6 +12,7 @@ import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/downloads/download_manager.dart';
 import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/models/account.dart';
+import 'package:kgmusic/core/models/search_result_mapping.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/native/music_sdk.dart';
 import 'package:kgmusic/core/player/audio_player_port.dart';
@@ -22,6 +23,95 @@ import 'package:kgmusic/features/player/player_command.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'canonical search labels update the shared player without reloading',
+    () async {
+      final sdk = _MetadataSdk();
+      final player = _FakeAudioPlayer();
+      final handler = _handler(sdk, player, []);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      final hit = parseSongSearchHit(
+        songA.copyWith(title: '<em>搜索</em>别名', artist: '<em>搜索歌手</em>'),
+      ).song;
+      await handler.playSong(hit, queueSongs: [hit, songB]);
+      expect(player.playing, isTrue);
+      expect(sdk.metadataRequests, [hit]);
+      final before = handler.mediaItem.value!;
+      expect(before.title, '搜索别名');
+      expect(before.artist, '搜索歌手');
+      final source = player.audioSource;
+      const position = Duration(seconds: 42);
+      await handler.seek(position);
+      sdk.metadata.complete((title: '正式曲名', artist: '正式歌手'));
+      await Future<void>.value();
+      expect(handler.mediaItem.value?.title, '正式曲名');
+      expect(handler.mediaItem.value?.artist, '正式歌手');
+      expect(handler.mediaItem.value?.id, before.id);
+      expect(handler.mediaItem.value?.duration, before.duration);
+      expect(handler.queue.value.first.title, '正式曲名');
+      expect(handler.queue.value.first.artist, '正式歌手');
+      expect(handler.queue.value.last.title, songB.title);
+      expect(player.audioSource, same(source));
+      expect(player.position, position);
+    },
+  );
+
+  test('late search metadata never relabels a subsequent song', () async {
+    final sdk = _MetadataSdk();
+    final player = _FakeAudioPlayer();
+    final handler = _handler(sdk, player, []);
+    addTearDown(player.close);
+    addTearDown(handler.dispose);
+    final hit = songA.copyWith(needsCanonicalMetadata: true);
+    await handler.playSong(hit, queueSongs: [hit, songB]);
+    await handler.skipToNext();
+    sdk.metadata.complete((title: '过期曲名', artist: '过期歌手'));
+    await Future<void>.value();
+    expect(handler.mediaItem.value?.title, songB.title);
+    expect(handler.queue.value.first.title, hit.title);
+    expect(sdk.metadataRequests, [hit]);
+  });
+
+  test(
+    'failed canonical lookup leaves playback and search label usable',
+    () async {
+      final sdk = _MetadataSdk();
+      final player = _FakeAudioPlayer();
+      final handler = _handler(sdk, player, []);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      final hit = songA.copyWith(needsCanonicalMetadata: true);
+      await handler.playSong(hit);
+      sdk.metadata.completeError(const SocketException('offline'));
+      await Future<void>.value();
+      expect(handler.mediaItem.value?.title, hit.title);
+      expect(player.playing, isTrue);
+    },
+  );
+
+  test(
+    'unavailable or preview-only search audio never requests metadata',
+    () async {
+      final sdk = _MetadataSdk()..unavailable = true;
+      final player = _FakeAudioPlayer();
+      final handler = _handler(sdk, player, []);
+      addTearDown(player.close);
+      addTearDown(handler.dispose);
+      final hit = songA.copyWith(needsCanonicalMetadata: true);
+      await expectLater(
+        handler.playSong(hit),
+        throwsA(isA<MusicSdkException>()),
+      );
+      sdk
+        ..unavailable = false
+        ..preview = true;
+      await handler.playSong(hit);
+      expect(player.playing, isTrue);
+      expect(sdk.metadataRequests, isEmpty);
+    },
+  );
 
   test(
     'repeated seek requires ready seekable source and clamps both preview boundaries',
@@ -302,7 +392,7 @@ void main() {
   });
 
   test('下载队列断网/切歌只读对应本地文件，且保留所选音质', () async {
-    final sdk = _FakePlayerSdk()..unavailable = true;
+    final sdk = _MetadataSdk()..unavailable = true;
     final player = _FakeAudioPlayer();
     final local = _FakeDownloads();
     final handler = MusicAudioHandler(
@@ -317,11 +407,12 @@ void main() {
     );
     addTearDown(player.close);
     addTearDown(handler.dispose);
+    final hit = songA.copyWith(needsCanonicalMetadata: true);
     await handler.playSong(
-      songA,
+      hit,
       queueRequest: PlaybackQueueRequest.snapshot(
         title: '已下载',
-        songs: const [songA, songB],
+        songs: [hit, songB],
         kind: PlaybackQueueOriginKind.downloads,
         id: '42/${songA.id}',
       ),
@@ -335,6 +426,7 @@ void main() {
     expect(local.lastId, isNull);
     expect(handler.mediaItem.value?.id, songB.id);
     expect(local.released, 1);
+    expect(sdk.metadataRequests, isEmpty);
     expect(sdk.requestedQualities, isEmpty);
   });
 
@@ -1495,6 +1587,17 @@ class _FakePlayerSdk implements PlayerSdk {
   Future<AuthSnapshot> registerDevice() {
     deviceRegistrations++;
     return authState();
+  }
+}
+
+class _MetadataSdk extends _FakePlayerSdk implements PlaybackMetadataLookup {
+  final metadata = Completer<({String? title, String? artist})?>();
+  final metadataRequests = <Song>[];
+
+  @override
+  Future<({String? title, String? artist})?> trackMetadata(Song song) {
+    metadataRequests.add(song);
+    return metadata.future;
   }
 }
 

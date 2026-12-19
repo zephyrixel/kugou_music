@@ -51,6 +51,7 @@ void main() {
       expect(restored, isNotNull);
       expect(restored!.order, PlaybackOrder.shuffle);
       expect(restored.request.origin.kind, PlaybackQueueOriginKind.search);
+      expect(restored.request.songs.single.needsCanonicalMetadata, isTrue);
       expect(restored.positionMs, 3000);
       expect(restored.request.excludedSongIds, isEmpty);
       await database.clearResponseCache();
@@ -62,6 +63,10 @@ void main() {
           .getSingle();
       expect(jsonDecode(row.payload)['order'], 'shuffle');
       expect(row.codecVersion, 2);
+      expect(
+        (await store.read(7))!.request.songs.single.needsCanonicalMetadata,
+        isTrue,
+      );
     },
   );
 
@@ -99,6 +104,7 @@ void main() {
       expect(restored, isNotNull);
       expect(restored!.request.origin.title, '搜索：测试');
       expect(restored.request.songs.single.title, song.title);
+      expect(restored.request.songs.single.needsCanonicalMetadata, isFalse);
       expect(restored.request.nextPage, 2);
       expect(restored.request.hasMore, isTrue);
       expect(restored.request.excludedSongIds, {'removed'});

@@ -95,6 +95,58 @@ pub async fn search_songs(request: SearchRequestDto) -> Result<SongPageDto, Brid
     })
 }
 
+/// Read the canonical name and artist for one already selected track.
+pub async fn get_track_metadata(song: SongDto) -> Result<Option<TrackMetadataDto>, BridgeError> {
+    let runtime = runtime()?;
+    let result = tokio::time::timeout(std::time::Duration::from_millis(1500), async {
+        // Read-only metadata must not hold the shared session lock across I/O.
+        let mut session = runtime.session.lock().await.clone();
+        let api = runtime.client.songs();
+        let matched = if let Some(mix_id) = song.mix_song_id.filter(|id| *id > 0) {
+            api.details_by_mix_ids(&mut session, [mix_id])
+                .await?
+                .data
+                .items
+                .into_iter()
+                .find(|item| item.mix_song_id == Some(mix_id))
+        } else {
+            let reference = song_dto_to_song_ref(&song);
+            let Some(hash) = reference.primary_hash() else {
+                return Ok(None);
+            };
+            api.details(&mut session, [hash])
+                .await?
+                .data
+                .items
+                .into_iter()
+                .find(|item| {
+                    item.primary_hash()
+                        .is_some_and(|other| other.eq_ignore_ascii_case(hash))
+                })
+        };
+        Ok(matched.and_then(track_metadata))
+    })
+    .await;
+    match result {
+        Ok(result) => result.map_err(BridgeError::from_sdk),
+        Err(_) => Ok(None),
+    }
+}
+
+fn track_metadata(song: SongRef) -> Option<TrackMetadataDto> {
+    fn label(value: Option<String>) -> Option<String> {
+        let value = value.as_deref()?.trim();
+        let lower = value.to_ascii_lowercase();
+        (!value.is_empty() && !lower.contains("<em>") && !lower.contains("</em>"))
+            .then(|| value.to_owned())
+    }
+    let metadata = TrackMetadataDto {
+        title: label(song.name),
+        artist: label(song.singer),
+    };
+    (metadata.title.is_some() || metadata.artist.is_some()).then_some(metadata)
+}
+
 pub async fn search_playlists(
     request: SearchRequestDto,
 ) -> Result<PlaylistSearchPageDto, BridgeError> {
@@ -839,6 +891,17 @@ mod tests {
     use kugou_sdk::{AudioQuality, ClientPlaylistItem, LyricDocument, LyricFormat, ResourceHashes};
     use serde_json::Value;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn canonical_labels_never_fall_back_to_display_name() {
+        let mut song = SongRef::default();
+        song.name = Some("  正式曲名  ".into());
+        song.singer = Some("<EM>搜索别名</EM>".into());
+        let metadata = track_metadata(song).unwrap();
+        assert_eq!(metadata.title.as_deref(), Some("正式曲名"));
+        assert!(metadata.artist.is_none());
+        assert!(track_metadata(SongRef::default()).is_none());
+    }
 
     #[test]
     fn stable_id_prefers_mix_id() {

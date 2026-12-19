@@ -21,7 +21,7 @@ import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/models/search_page.dart';
 import 'package:kgmusic/core/models/music_sdk_exception.dart';
 
-class KugouMusicSdk implements MusicSdk, LyricsSdk {
+class KugouMusicSdk implements MusicSdk, LyricsSdk, PlaybackMetadataLookup {
   KugouMusicSdk(
     FlutterSecureStorage storage, {
     DeviceProfileSource? deviceProfiles,
@@ -301,6 +301,13 @@ class KugouMusicSdk implements MusicSdk, LyricsSdk {
       total: result.total,
     );
   });
+
+  @override
+  Future<({String? title, String? artist})?> trackMetadata(Song song) async {
+    if (_closed) return null;
+    final result = await bridge.getTrackMetadata(song: _songToDto(song));
+    return result == null ? null : (title: result.title, artist: result.artist);
+  }
 
   @override
   Future<PlaybackResolution> resolve(

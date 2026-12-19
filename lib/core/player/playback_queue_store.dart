@@ -58,11 +58,18 @@ class PlaybackQueueStore {
       // New snapshots may contain literal escaped angles already decoded.
       final legacySearch =
           origin.kind == PlaybackQueueOriginKind.search &&
-          map['searchMetadataPlain'] != true;
+          map['searchMetadataProvenance'] != true;
+      final wasPlain = map['searchMetadataPlain'] == true;
       final request = PlaybackQueueRequest(
         origin: origin,
         songs: List.unmodifiable(
-          legacySearch ? songs.map(_cleanLegacyHit) : songs,
+          legacySearch
+              ? songs.map(
+                  (song) => wasPlain
+                      ? song.copyWith(needsCanonicalMetadata: true)
+                      : _cleanLegacyHit(song),
+                )
+              : songs,
         ),
         nextPage: (_asInt(map['nextPage']) ?? 1).clamp(1, 1 << 31),
         hasMore: map['hasMore'] == true,
@@ -99,6 +106,8 @@ class PlaybackQueueStore {
       'songs': request.songs.map(SongCodec.encode).toList(growable: false),
       if (request.origin.kind == PlaybackQueueOriginKind.search)
         'searchMetadataPlain': true,
+      if (request.origin.kind == PlaybackQueueOriginKind.search)
+        'searchMetadataProvenance': true,
       'currentIndex': snapshot.currentIndex,
       'order': snapshot.order.name,
       'positionMs': snapshot.positionMs,
@@ -133,7 +142,7 @@ Song _cleanLegacyHit(Song original) {
   final hit = parseSongSearchHit(original);
   final highlights = hit.highlights!;
   return highlights.title.isEmpty && highlights.subtitle.isEmpty
-      ? original
+      ? original.copyWith(needsCanonicalMetadata: true)
       : hit.song;
 }
 

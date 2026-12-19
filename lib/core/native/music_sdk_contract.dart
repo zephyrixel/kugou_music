@@ -64,6 +64,11 @@ abstract interface class PlaybackSdk {
   });
 }
 
+/// Optional, read-only enrichment; it never authorizes or starts playback.
+abstract interface class PlaybackMetadataLookup {
+  Future<({String? title, String? artist})?> trackMetadata(Song song);
+}
+
 abstract interface class PlayerSdk implements PlaybackSdk {
   Future<AuthSnapshot> authState();
   Future<AuthSnapshot> registerDevice();

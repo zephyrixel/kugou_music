@@ -181,6 +181,12 @@ pub struct SongDto {
     pub hashes: AudioHashesDto,
 }
 
+#[derive(Debug, Clone)]
+pub struct TrackMetadataDto {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct AudioHashesDto {
     pub standard: Option<String>,

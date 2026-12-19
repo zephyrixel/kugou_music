@@ -18,6 +18,7 @@ abstract final class SongCodec {
     'mixSongId': value.mixSongId,
     'fileId': value.fileId,
     'collectTimeSecs': value.collectTimeSecs,
+    if (value.needsCanonicalMetadata) 'needsCanonicalMetadata': true,
     'hashes': {
       'standard': value.hashes.standard,
       'high': value.hashes.high,
@@ -42,6 +43,7 @@ abstract final class SongCodec {
       mixSongId: _int(map['mixSongId']),
       fileId: _int(map['fileId']),
       collectTimeSecs: _int(map['collectTimeSecs']),
+      needsCanonicalMetadata: map['needsCanonicalMetadata'] == true,
       hashes: AudioHashes(
         standard: _string(hashes['standard']),
         high: _string(hashes['high']),

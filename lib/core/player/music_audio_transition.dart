@@ -359,8 +359,52 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
     } else {
       await _player.pause();
     }
+    if (prepared.audioHandle.local == null &&
+        prepared.resolution is! PreviewResolution &&
+        prepared.song.needsCanonicalMetadata) {
+      unawaited(_refreshTrackMetadata(prepared.song, _activePlayback!));
+    }
     _maybePrefetchQueue();
   });
+
+  Future<void> _refreshTrackMetadata(Song song, _PlaybackStamp owner) async {
+    if (_sdk case final PlaybackMetadataLookup lookup) {
+      final ({String? title, String? artist})? result;
+      try {
+        result = await lookup.trackMetadata(song);
+      } catch (_) {
+        // Optional metadata failure leaves clean, usable fallback labels.
+        return;
+      }
+      if (result == null ||
+          !_ownsPlayback(owner) ||
+          _activePlayback != owner ||
+          _index < 0 ||
+          _songs[_index].id != song.id) {
+        return;
+      }
+      final updated = _songs[_index].copyWith(
+        title: result.title,
+        artist: result.artist,
+        needsCanonicalMetadata: false,
+      );
+      _queueController.commit(
+        [..._songs]..[_index] = updated,
+        _index,
+        replacingQueue: false,
+      );
+      _publishMediaQueue();
+      mediaItem.add(
+        _toMediaItem(
+          updated,
+          actualDuration: _currentMediaDuration,
+          artworkUri: mediaItem.value?.artUri,
+        ),
+      );
+      _emitQueueState();
+      unawaited(_persistQueue());
+    }
+  }
 
   void _reportPlaybackIssue(
     PlaybackIssueKind kind,
@@ -416,7 +460,7 @@ extension _MusicAudioTransitionRuntime on MusicAudioHandler {
       }
       mediaItem.add(
         _toMediaItem(
-          song,
+          _songs[_index],
           actualDuration: _currentMediaDuration,
           artworkUri: Uri.file(file.path),
         ),

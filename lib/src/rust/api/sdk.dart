@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'dto.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `get_playlist_tracks`, `runtime`, `validated_search`
+// These functions are ignored because they are not marked as `pub`: `get_playlist_tracks`, `runtime`, `track_metadata`, `validated_search`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `PlaylistTracksRoute`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `eq`, `fmt`
 
@@ -60,6 +60,10 @@ Future<AuthStateDto> logout() => RustLib.instance.api.crateApiSdkLogout();
 
 Future<SongPageDto> searchSongs({required SearchRequestDto request}) =>
     RustLib.instance.api.crateApiSdkSearchSongs(request: request);
+
+/// Read the canonical name and artist for one already selected track.
+Future<TrackMetadataDto?> getTrackMetadata({required SongDto song}) =>
+    RustLib.instance.api.crateApiSdkGetTrackMetadata(song: song);
 
 Future<PlaylistSearchPageDto> searchPlaylists({
   required SearchRequestDto request,

@@ -18,6 +18,7 @@ SearchSongHit parseSongSearchHit(Song song) {
   final album = SearchEmphasis.parse(song.album ?? '');
   final clean = song.copyWith(
     title: title.text,
+    needsCanonicalMetadata: true,
     artist: song.artist == null ? null : artist.text,
     album: song.album == null ? null : album.text,
   );

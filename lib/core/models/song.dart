@@ -12,6 +12,7 @@ class Song {
     this.mixSongId,
     this.fileId,
     this.collectTimeSecs,
+    this.needsCanonicalMetadata = false,
   });
 
   final String id;
@@ -26,6 +27,7 @@ class Song {
   final int? fileId;
   final int? collectTimeSecs;
   final AudioHashes hashes;
+  final bool needsCanonicalMetadata;
 
   String get artistLabel =>
       artist?.trim().isNotEmpty == true ? artist! : '未知歌手';
@@ -35,6 +37,7 @@ class Song {
     String? title,
     String? artist,
     String? album,
+    bool? needsCanonicalMetadata,
   }) => Song(
     id: id,
     title: title ?? this.title,
@@ -48,6 +51,8 @@ class Song {
     fileId: fileId,
     collectTimeSecs: collectTimeSecs,
     hashes: hashes,
+    needsCanonicalMetadata:
+        needsCanonicalMetadata ?? this.needsCanonicalMetadata,
   );
 }
 
