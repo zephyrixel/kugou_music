@@ -57,7 +57,10 @@ Add `--dart-define=UI_REVIEW_DARK=true` for dark and set distinct
 `forest.jpg`, `sea.jpg` and `mountain.jpg` images. The preview aliases two
 already-compiled package assets inside the generated test bundle because
 1.31.0 uses unprefixed asset names under `FLUTTER_TEST`. App bundles use the
-library's package names; no source GLSL is copied.
+library's package names; no source GLSL is copied. The view DPR and
+`RepaintBoundary.toImage` capture ratio must match. In software Vulkan, a 1×
+view captured at 2× can expose the package's interleaved frost rows, including
+in an upstream-only bar. This is not a reason to downgrade the glass tier.
 
 The software Vulkan output does not establish visual parity on an Android
 GLES/Vulkan device, Windows or Linux hardware. On non-Impeller backends the

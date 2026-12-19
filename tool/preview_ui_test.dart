@@ -129,6 +129,7 @@ void main() {
         ),
       );
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      addTearDown(tester.view.resetDevicePixelRatio);
       const reviewLayout = String.fromEnvironment('UI_REVIEW_LAYOUT');
 
       for (final configuration in [
@@ -142,6 +143,10 @@ void main() {
         if (reviewLayout.isNotEmpty && reviewLayout != configuration.name) {
           continue;
         }
+        final pixelRatio = configuration.name == 'desktop' ? 1.0 : 2.0;
+        // The glass renderer interleaves physical texture rows. Rendering at
+        // a different scale from the view can expose the interleave in PNGs.
+        tester.view.devicePixelRatio = pixelRatio;
         await tester.binding.setSurfaceSize(configuration.size);
         final harness = await UiAppHarness.create(
           songs: songs,
@@ -160,18 +165,15 @@ void main() {
           ),
         );
 
-        Future<void> writeCanvas(String path, double pixelRatio) =>
-            tester.runAsync(() async {
-              final boundary =
-                  canvas.currentContext!.findRenderObject()
-                      as RenderRepaintBoundary;
-              final image = await boundary.toImage(pixelRatio: pixelRatio);
-              final bytes = await image.toByteData(
-                format: ui.ImageByteFormat.png,
-              );
-              await File(path).writeAsBytes(bytes!.buffer.asUint8List());
-              image.dispose();
-            });
+        Future<void> writeCanvas(String path) => tester.runAsync(() async {
+          final boundary =
+              canvas.currentContext!.findRenderObject()
+                  as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: pixelRatio);
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          await File(path).writeAsBytes(bytes!.buffer.asUint8List());
+          image.dispose();
+        });
 
         Future<void> capture(String name) async {
           await tester.pumpAndSettle();
@@ -189,10 +191,7 @@ void main() {
           }
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          await writeCanvas(
-            '${output.path}/${configuration.name}-$name.png',
-            configuration.name == 'desktop' ? 1 : 2,
-          );
+          await writeCanvas('${output.path}/${configuration.name}-$name.png');
         }
 
         Future<void> tapRevealed(Finder target, {Finder? scrollable}) async {
