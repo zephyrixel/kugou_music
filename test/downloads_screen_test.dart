@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,7 @@ import 'package:kgmusic/core/models/account.dart';
 import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/models/song_codec.dart';
+import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 
 import 'support/ui_app_harness.dart';
@@ -59,9 +61,13 @@ class _DownloadUiPort extends Fake implements DownloadManager {
       quality: quality,
       allowLower: allowLower,
     );
-    fixture = (jobs: [...fixture.jobs, queued!], groups: fixture.groups);
-    _updates.add(fixture);
+    publish((jobs: [...fixture.jobs, queued!], groups: fixture.groups));
     return 1;
+  }
+
+  void publish(DownloadView view) {
+    fixture = view;
+    _updates.add(view);
   }
 
   @override
@@ -137,6 +143,63 @@ Future<void> _openPlayerMenu(WidgetTester tester, UiAppHarness harness) async {
 }
 
 void main() {
+  testWidgets(
+    'queue checkpoints update one row and completion updates its batch',
+    (tester) async {
+      final manager = _DownloadUiPort();
+      final harness = await _app(tester, manager);
+      final active = _job(
+        harness.handler.songs.first,
+        DownloadState.transferring,
+      ).copyWith(totalBytes: const Value(4096));
+      final other = _job(
+        harness.handler.songs.last,
+        DownloadState.queued,
+        id: 2,
+      );
+      final group = DownloadGroup(
+        id: 1,
+        owner: 1,
+        title: '同一批次',
+        paused: false,
+        createdAt: DateTime(2026),
+      );
+      DownloadView snapshot(AudioDownload row) => (
+        jobs: [row, other.copyWith()],
+        groups: [
+          (group: group, jobs: [row, other]),
+        ],
+      );
+      manager.fixture = snapshot(active);
+      harness.router.go('/library/downloads?tab=queue');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('同一批次').hitTestable());
+      await tester.pumpAndSettle();
+
+      final otherArtwork = find.descendant(
+        of: find.byKey(const ValueKey('download-job-2')),
+        matching: find.byType(SongArtwork),
+      );
+      final retained = tester.widget<SongArtwork>(otherArtwork);
+      manager.publish(snapshot(active.copyWith(receivedBytes: 1024)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1 KB / 4 KB'), findsOneWidget);
+      expect(find.text('0/2 已完成'), findsOneWidget);
+      expect(tester.widget<SongArtwork>(otherArtwork), same(retained));
+
+      manager.publish(
+        snapshot(active.copyWith(state: DownloadState.ready.name)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1/2 已完成'), findsOneWidget);
+      expect(find.textContaining('标准 · 已完成'), findsOneWidget);
+      await tester.tap(find.byTooltip('返回批次列表'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('download-job-1')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('failed download row offers one reachable retry with guidance', (
     tester,
   ) async {

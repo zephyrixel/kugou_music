@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,6 +25,89 @@ import 'package:kgmusic/features/downloads/download_selection.dart';
 enum _Section { files, queue }
 
 enum _Action { pause, resume, retry, prioritize, remove }
+
+// The catalog is still the source of truth. Queue rows subscribe by ID, while
+// the page only follows visible structure and batch summaries.
+final _downloadsById = Provider.autoDispose((ref) {
+  final jobs = ref.watch(downloadViewProvider).value?.jobs ?? [];
+  return {for (final job in jobs) job.id: job};
+});
+
+typedef _BatchSummary = ({
+  DownloadGroup group,
+  int count,
+  int ready,
+  int failed,
+});
+
+bool _complete(AudioDownload job) => job.state == DownloadState.ready.name;
+
+class _DownloadList {
+  const _DownloadList({
+    this.files = const [],
+    this.taskIds = const [],
+    this.batches = const [],
+    this.openBatch,
+  });
+
+  factory _DownloadList.queue(DownloadView view, int? openId) {
+    final summaries = <_BatchSummary>[];
+    DownloadGroupView? opened;
+    _BatchSummary? openBatch;
+    for (final batch in view.groups) {
+      if (batch.jobs.isEmpty) continue;
+      var ready = 0;
+      var failed = 0;
+      for (final job in batch.jobs) {
+        if (_complete(job)) ready++;
+        if (job.state == DownloadState.failed.name) failed++;
+      }
+      final summary = (
+        group: batch.group,
+        count: batch.jobs.length,
+        ready: ready,
+        failed: failed,
+      );
+      if (batch.group.id == openId) {
+        opened = batch;
+        openBatch = summary;
+      }
+      summaries.add(summary);
+    }
+    return _DownloadList(
+      taskIds: [
+        if (opened != null)
+          for (final job in opened.jobs) job.id
+        else
+          for (final job in view.jobs)
+            if (!_complete(job)) job.id,
+      ],
+      batches: openBatch == null ? summaries : const [],
+      openBatch: openBatch,
+    );
+  }
+
+  final List<AudioDownload> files;
+  final List<int> taskIds;
+  final List<_BatchSummary> batches;
+  final _BatchSummary? openBatch;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _DownloadList &&
+      listEquals(files, other.files) &&
+      listEquals(taskIds, other.taskIds) &&
+      listEquals(batches, other.batches) &&
+      openBatch == other.openBatch;
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(files),
+    Object.hashAll(taskIds),
+    Object.hashAll(batches),
+    openBatch,
+  );
+}
 
 class DownloadsScreen extends ConsumerStatefulWidget {
   const DownloadsScreen({super.key, this.showQueue = false});
@@ -54,7 +138,17 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
   @override
   Widget build(BuildContext context) {
     final manager = ref.watch(downloadManagerProvider);
-    final data = ref.watch(downloadViewProvider);
+    final section = _section;
+    final openId = _group;
+    final data = ref.watch(
+      downloadViewProvider.select(
+        (snapshot) => snapshot.whenData(
+          (view) => section == _Section.files
+              ? _DownloadList(files: view.jobs.where(_complete).toList())
+              : _DownloadList.queue(view, openId),
+        ),
+      ),
+    );
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -68,7 +162,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
               icon: const Icon(Icons.settings_outlined),
             ),
           if (_section == _Section.files &&
-              data.value?.jobs.any(_complete) == true)
+              data.value?.files.isNotEmpty == true)
             TextButton(
               onPressed: () => setState(() {
                 _selecting = !_selecting;
@@ -107,10 +201,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                     ),
                     Expanded(
                       child: _section == _Section.files
-                          ? _files(
-                              manager,
-                              value.jobs.where(_complete).toList(),
-                            )
+                          ? _files(manager, value.files)
                           : _queue(manager, value),
                     ),
                   ],
@@ -119,8 +210,6 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       ),
     );
   }
-
-  bool _complete(AudioDownload job) => job.status == DownloadState.ready;
 
   Widget _files(DownloadManager manager, List<AudioDownload> files) {
     if (files.isEmpty) return const Center(child: KgEmptyView('还没有已下载的歌曲'));
@@ -261,11 +350,10 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     );
   }
 
-  Widget _queue(DownloadManager manager, DownloadView view) {
-    final groups = view.groups.where((item) => item.jobs.isNotEmpty).toList();
-    final opened = groups.where((item) => item.group.id == _group).firstOrNull;
-    final rows =
-        opened?.jobs ?? view.jobs.where((row) => !_complete(row)).toList();
+  Widget _queue(DownloadManager manager, _DownloadList view) {
+    final groups = view.batches;
+    final opened = view.openBatch;
+    final rows = view.taskIds;
     return CustomScrollView(
       key: PageStorageKey('download-queue-${opened?.group.id ?? 'all'}'),
       slivers: [
@@ -299,15 +387,31 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
           SliverToBoxAdapter(child: _batch(manager, opened, opened: true))
         else if (rows.isNotEmpty)
           const SliverToBoxAdapter(child: KgSectionHeader(title: '下载任务')),
-        if (rows.isEmpty && groups.isEmpty)
+        if (rows.isEmpty && groups.isEmpty && opened == null)
           const SliverToBoxAdapter(child: KgEmptyView('没有待处理的下载'))
         else
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             sliver: SliverList.builder(
               itemCount: rows.length,
-              itemBuilder: (context, index) =>
-                  _task(manager, rows[index], group: opened?.group),
+              findChildIndexCallback: (key) {
+                final index = rows.indexOf((key as ValueKey<int>).value);
+                return index == -1 ? null : index;
+              },
+              itemBuilder: (context, index) {
+                final id = rows[index];
+                return Consumer(
+                  key: ValueKey(id),
+                  builder: (context, ref, _) {
+                    final row = ref.watch(
+                      _downloadsById.select((jobs) => jobs[id]),
+                    );
+                    return row == null
+                        ? const SizedBox.shrink()
+                        : _task(manager, row, group: opened?.group);
+                  },
+                );
+              },
             ),
           ),
         if (opened == null && groups.isNotEmpty) ...[
@@ -329,15 +433,11 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
 
   Widget _batch(
     DownloadManager manager,
-    DownloadGroupView item, {
+    _BatchSummary item, {
     bool opened = false,
   }) {
-    final group = item.group;
-    final ready = item.jobs.where(_complete).length;
-    final failed = item.jobs
-        .where((row) => row.status == DownloadState.failed)
-        .length;
-    final active = ready + failed < item.jobs.length;
+    final (:group, :count, :ready, :failed) = item;
+    final active = ready + failed < count;
     return ListTile(
       leading: opened
           ? IconButton(
@@ -348,7 +448,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
           : const Icon(Icons.playlist_play_rounded),
       title: Text(group.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
-        '${group.paused ? '已暂停 · ' : ''}$ready/${item.jobs.length} 已完成${failed == 0 ? '' : ' · $failed 失败'}',
+        '${group.paused ? '已暂停 · ' : ''}$ready/$count 已完成${failed == 0 ? '' : ' · $failed 失败'}',
       ),
       onTap: opened ? null : () => setState(() => _group = group.id),
       trailing: KgGlassMenuButton<_Action>(
