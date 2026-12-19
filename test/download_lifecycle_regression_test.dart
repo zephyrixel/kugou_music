@@ -57,7 +57,7 @@ void main() {
         if (entered != null && !entered.isCompleted) entered.complete();
         return gate.future;
       },
-      transfer: const DownloadTransfer(allowLoopback: true),
+      transfer: const DownloadTransfer(),
     );
   });
 

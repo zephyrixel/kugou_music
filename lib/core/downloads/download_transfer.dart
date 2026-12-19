@@ -44,25 +44,16 @@ class DownloadControl {
 
 /// Native IO only; this client never receives the authenticated SDK's cookies.
 class DownloadTransfer {
-  const DownloadTransfer({this.allowLoopback = false});
-
-  final bool allowLoopback;
+  const DownloadTransfer();
   static const _timeout = Duration(seconds: 30);
   static const _maxBytes = 2 * 1024 * 1024 * 1024;
   static final _range = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$');
   static final _strongTag = RegExp(r'^"[^"\r\n]+"$');
 
-  static final _legacyCdnSource = RegExp(
-    r'^http://fs\.youthandroid2?\.kugou\.com(?=[/?#]|$)',
-  );
-
-  /// Only tracker-supplied URLs on these CDN hosts can be upgraded. Do not
-  /// rewrite redirects or send a modified signed request target.
+  /// Keep the upstream scheme and signed request target unchanged.
   static Uri? parseSource(String source) {
-    if (!_legacyCdnSource.hasMatch(source)) return Uri.tryParse(source);
-    final upgraded = 'https${source.substring(4)}';
-    final uri = Uri.tryParse(upgraded);
-    return uri?.toString() == upgraded ? uri : null;
+    final uri = Uri.tryParse(source);
+    return uri?.toString() == source ? uri : null;
   }
 
   Future<CompletedTransfer> receive({
@@ -315,11 +306,9 @@ class DownloadTransfer {
 
   bool _safe(Uri uri) =>
       uri.hasAuthority &&
+      uri.host.isNotEmpty &&
       uri.userInfo.isEmpty &&
-      (uri.scheme == 'https' ||
-          allowLoopback &&
-              uri.scheme == 'http' &&
-              ['127.0.0.1', 'localhost', '::1'].contains(uri.host));
+      (uri.scheme == 'https' || uri.scheme == 'http');
 
   /// Versioned to invalidate old fingerprints that did not include the query.
   /// Only the digest is persisted, not the signed URL.

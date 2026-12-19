@@ -33,7 +33,7 @@ void main() {
   late HttpServer server;
   late Uri uri;
   late Uint8List audio;
-  const transfer = DownloadTransfer(allowLoopback: true);
+  const transfer = DownloadTransfer();
 
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('kg-download-test-');

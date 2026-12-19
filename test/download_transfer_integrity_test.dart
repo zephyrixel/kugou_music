@@ -8,7 +8,7 @@ import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/downloads/download_transfer.dart';
 
 void main() {
-  const transfer = DownloadTransfer(allowLoopback: true);
+  const transfer = DownloadTransfer();
   late Directory temp;
   late HttpServer server;
   late Uri endpoint;
@@ -37,64 +37,100 @@ void main() {
     progress: progress ?? (_) async {},
   );
 
-  test('tracker CDN scheme upgrade preserves the signed request target', () {
+  test('source parsing preserves HTTP and HTTPS CDN request targets', () {
     const target = '/file%2Ftake.mp3?quality=320&key=a%2Bb&key=second&empty=';
     for (final host in [
       'fs.youthandroid.kugou.com',
       'fs.youthandroid2.kugou.com',
+      'audio.example.com:8080',
     ]) {
-      final url = 'https://$host$target';
-      expect(
-        DownloadTransfer.parseSource('http://$host$target').toString(),
-        url,
-      );
-      expect(DownloadTransfer.parseSource(url).toString(), url);
+      for (final scheme in ['http', 'https']) {
+        final url = '$scheme://$host$target';
+        expect(DownloadTransfer.parseSource(url).toString(), url);
+      }
     }
+  });
+
+  test('source parsing rejects targets that Dart would rewrite', () {
     expect(
       DownloadTransfer.parseSource('http://fs.youthandroid.kugou.com/%61.mp3'),
       isNull,
-      reason: 'Dart would rewrite the raw signed path before sending it',
     );
   });
 
-  test('scheme upgrade does not touch other hosts or authorities', () {
-    for (final host in [
-      'fs.youthandroid.kugou.com.example.com',
-      'fs.youthandroid3.kugou.com',
-      'fs.youthandroid.kugou.com@elsewhere.example',
-      'somebody@fs.youthandroid.kugou.com',
-      'fs.youthandroid.kugou.com:80',
-      'fs.youthandroid.kugou.com:443',
-    ]) {
-      expect(
-        DownloadTransfer.parseSource('http://$host/a.mp3')?.scheme,
-        'http',
-      );
-    }
+  test('the default transfer downloads HTTP audio', () async {
+    final audio = _wav(5);
+    server.listen((request) => _send(request, audio));
+    final result = await receive(endpoint);
+    expect(await part.readAsBytes(), audio);
+    expect(result.extension, 'wav');
+    expect(result.digest, sha256.convert(audio).toString());
   });
 
-  test(
-    'an HTTP redirect to a known CDN is not upgraded or requested',
-    () async {
-      server.listen((request) async {
+  test('HTTP redirects preserve the upstream scheme and query', () async {
+    final audio = _wav(7);
+    final target = endpoint.replace(
+      path: '/signed',
+      query: 'key=a%2Bb&key=second&empty=',
+    );
+    final seen = <String>[];
+    server.listen((request) async {
+      seen.add(request.uri.toString());
+      if (request.uri.path == '/audio') {
         request.response
           ..statusCode = HttpStatus.found
-          ..headers.set('location', 'http://fs.youthandroid.kugou.com/a.mp3');
+          ..headers.set('location', target.toString());
         await request.response.close();
-      });
+      } else {
+        await _send(request, audio);
+      }
+    });
+    final result = await receive(endpoint);
+    expect(seen, ['/audio', '/signed?key=a%2Bb&key=second&empty=']);
+    expect(await part.readAsBytes(), audio);
+    expect(result.extension, 'wav');
+  });
+
+  test('unsupported schemes and embedded credentials are rejected', () async {
+    for (final uri in [
+      Uri.parse('file:///audio.wav'),
+      Uri.parse('ftp://example.com/audio.wav'),
+      endpoint.replace(userInfo: 'user:password'),
+      Uri.parse('http:///audio.wav'),
+    ]) {
       await expectLater(
-        receive(endpoint),
+        receive(uri),
         throwsA(
           isA<DownloadFailure>().having(
-            (e) => e.problem,
+            (error) => error.problem,
             'problem',
             DownloadProblem.invalidResponse,
           ),
         ),
       );
-      expect(await part.exists(), isFalse);
-    },
-  );
+    }
+    expect(await part.exists(), isFalse);
+  });
+
+  test('redirects to unsupported schemes are rejected', () async {
+    server.listen((request) async {
+      request.response
+        ..statusCode = HttpStatus.found
+        ..headers.set('location', 'ftp://example.com/audio.wav');
+      await request.response.close();
+    });
+    await expectLater(
+      receive(endpoint),
+      throwsA(
+        isA<DownloadFailure>().having(
+          (error) => error.problem,
+          'problem',
+          DownloadProblem.invalidResponse,
+        ),
+      ),
+    );
+    expect(await part.exists(), isFalse);
+  });
 
   test(
     'a full request target delimits ETag reuse, including the query',
