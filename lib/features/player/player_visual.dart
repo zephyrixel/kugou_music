@@ -260,6 +260,8 @@ class _RenderDockCover extends RenderProxyBox {
   _RenderDockCover(this._scene, this._source);
   PlayerDockScene _scene;
   Rect _source;
+  final _clip = LayerHandle<ClipRRectLayer>();
+  final _transform = LayerHandle<TransformLayer>();
 
   void update(PlayerDockScene scene, Rect source) {
     if (_scene == scene && _source == source) return;
@@ -271,10 +273,12 @@ class _RenderDockCover extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final open = _scene.open;
-    if (open <= 0 || size.isEmpty) return;
-    if (open >= 1) return super.paint(context, offset);
     final stage = _scene.surface.currentContext?.findRenderObject();
-    if (stage == null) return super.paint(context, offset);
+    if (open <= 0 || open >= 1 || size.isEmpty || stage == null) {
+      _clearFlightLayers();
+      if (open > 0 && !size.isEmpty) super.paint(context, offset);
+      return;
+    }
     final origin = localToGlobal(Offset.zero, ancestor: stage);
     final frame = _scene.frame;
     final resting = (origin - Offset(0, frame.top)) & size;
@@ -296,7 +300,7 @@ class _RenderDockCover extends RenderProxyBox {
         target.center - (Offset(size.width, size.height) * scale / 2);
     final matrix = Matrix4.translationValues(translation.dx, translation.dy, 0)
       ..scaleByDouble(scale, scale, 1, 1);
-    context.pushClipRRect(
+    _clip.layer = context.pushClipRRect(
       needsCompositing,
       offset,
       target,
@@ -304,9 +308,28 @@ class _RenderDockCover extends RenderProxyBox {
         target,
         Radius.circular(KgRadii.dockArtwork * (1 - open)),
       ),
-      (context, offset) =>
-          context.pushTransform(needsCompositing, offset, matrix, super.paint),
+      (context, offset) {
+        _transform.layer = context.pushTransform(
+          needsCompositing,
+          offset,
+          matrix,
+          super.paint,
+          oldLayer: _transform.layer,
+        );
+      },
+      oldLayer: _clip.layer,
     );
+  }
+
+  void _clearFlightLayers() {
+    _clip.layer = null;
+    _transform.layer = null;
+  }
+
+  @override
+  void dispose() {
+    _clearFlightLayers();
+    super.dispose();
   }
 }
 
