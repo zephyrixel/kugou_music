@@ -1,4 +1,5 @@
 #include <flutter/runtime_effect.glsl>
+#include "glass_edge.glsl"  // Shared logical-space optical profile.
 
 uniform vec2 uSize;
 uniform float uLift;
@@ -34,20 +35,12 @@ vec4 labelAt(vec2 p) {
 }
 
 void main() {
-  vec2 center = uSize * 0.5;
-  float radius = min(center.x, center.y);
   vec2 p = FlutterFragCoord().xy;
-  vec2 offset = p - center;
-  vec2 core = max(center - radius, 0.0);
-  vec2 tip = sign(offset) * max(abs(offset) - core, 0.0);
-  float distanceToEdge = length(tip);
-  vec2 normal = tip / max(distanceToEdge, 1.0);
-  float edge = smoothstep(radius * 0.35, radius, distanceToEdge);
-
-  // Bend the glyphs without reversing the sample direction near the rim.
-  vec2 focus = p - offset * (0.09 * uLift)
-      - normal * radius * (0.14 * edge * edge * uLift);
-  vec2 disperse = normal * (0.40 * edge * edge * uLift);
+  GlassEdge boundary = roundedEdge(p, uSize, min(uSize.x, uSize.y) * 0.5);
+  CapsuleOptics optics = capsuleOptics(boundary, uSize, uLift);
+  vec2 focus = p + optics.offset;
+  vec2 disperse = boundary.normal
+      * (0.40 * optics.refraction * optics.refraction * uLift);
   vec4 red = labelAt(focus + disperse);
   vec4 green = labelAt(focus);
   vec4 blue = labelAt(focus - disperse);

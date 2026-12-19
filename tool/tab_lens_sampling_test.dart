@@ -11,6 +11,14 @@ const _size = Size(290, 120);
 const _lensSize = Size(80, 54);
 const _accent = Color(0xff4cadff);
 const _rimTop = 38.23;
+const _left = 111.1;
+const _rulers = [
+  (center: Offset(117.1, 65.23), normal: Offset(-1, 0)),
+  (center: Offset(185.1, 65.23), normal: Offset(1, 0)),
+  (center: Offset(151.1, 44.23), normal: Offset(0, -1)),
+  (center: Offset(151.1, 86.23), normal: Offset(0, 1)),
+  (center: Offset(123.251, 50.381), normal: Offset(-0.7071, -0.7071)),
+];
 
 void main() {
   testWidgets('capsule optics stay continuous at fractional pixel positions', (
@@ -29,16 +37,22 @@ void main() {
       return (
         labels: await _labels(hasInk: true),
         empty: await _labels(hasInk: false),
+        rulers: await _labels(hasInk: false, rulers: true),
       );
     }))!;
     addTearDown(textures.labels.dispose);
     addTearDown(textures.empty.dispose);
+    addTearDown(textures.rulers.dispose);
 
     for (final dpr in [1, 2, 3]) {
       tester.view.devicePixelRatio = dpr.toDouble();
       tester.view.physicalSize = _size * dpr.toDouble();
 
-      Future<Uint8List> frame(double left, _BackdropKind scene) async {
+      Future<Uint8List> frame(
+        double left,
+        _BackdropKind scene, {
+        bool rulerInk = false,
+      }) async {
         await tester.runAsync(() async {
           await tester.pumpWidget(
             Directionality(
@@ -63,7 +77,9 @@ void main() {
                             : const Color(0xff30343d),
                         optics: true,
                         solid: false,
-                        labels: scene == _BackdropKind.flat
+                        labels: rulerInk
+                            ? textures.rulers
+                            : scene == _BackdropKind.flat
                             ? textures.labels
                             : textures.empty,
                         labelSize: const Size(290, 64),
@@ -173,11 +189,55 @@ void main() {
       final crest = red.reduce(math.max);
       expect(crest, greaterThan(105));
       expect(39 + red.indexOf(crest) / dpr, inInclusiveRange(39.0, 42.0));
+
+      // The same physical marks in different textures should travel together,
+      // including around the corner. Subtract the material so its rim does
+      // not shift the measured stroke centroid.
+      final glass = await frame(_left, _BackdropKind.rulers);
+      final ink = await frame(_left, _BackdropKind.plain, rulerInk: true);
+      final blank = await frame(_left, _BackdropKind.plain);
+      for (final (:center, :normal) in _rulers) {
+        double shift(Uint8List pixels, int channel) {
+          var total = 0.0;
+          var moment = 0.0;
+          for (
+            var y = (center.dy - 6).floor() * dpr;
+            y < (center.dy + 6).ceil() * dpr;
+            y++
+          ) {
+            for (
+              var x = (center.dx - 6).floor() * dpr;
+              x < (center.dx + 6).ceil() * dpr;
+              x++
+            ) {
+              final delta = Offset((x + .5) / dpr, (y + .5) / dpr) - center;
+              final outward = delta.dx * normal.dx + delta.dy * normal.dy;
+              final tangent = delta.dx * normal.dy - delta.dy * normal.dx;
+              if (outward < -3 || outward > 4.8 || tangent.abs() > 2) continue;
+              final i = pixel(x, y) + channel;
+              final signal = math.max(0, pixels[i] - blank[i]);
+              total += signal;
+              moment += signal * outward;
+            }
+          }
+          expect(total, greaterThan(100 * dpr), reason: '${dpr}x $center');
+          return moment / total;
+        }
+
+        final backdropShift = shift(glass, 0);
+        final inkShift = shift(ink, 2);
+        expect(backdropShift, greaterThan(1.0), reason: '${dpr}x $center');
+        expect(
+          inkShift,
+          closeTo(backdropShift, 0.65),
+          reason: '${dpr}x $center',
+        );
+      }
     }
   }, skip: !const bool.fromEnvironment('UI_REQUIRE_REFRACTION'));
 }
 
-Future<ui.Image> _labels({required bool hasInk}) async {
+Future<ui.Image> _labels({required bool hasInk, bool rulers = false}) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder)..scale(2);
   if (hasInk) {
@@ -196,6 +256,10 @@ Future<ui.Image> _labels({required bool hasInk}) async {
       Paint()..color = Colors.white,
     );
   }
+  if (rulers) {
+    canvas.translate(0, -35);
+    _drawRulers(canvas);
+  }
   final picture = recorder.endRecording();
   try {
     return await picture.toImage(580, 128);
@@ -204,7 +268,17 @@ Future<ui.Image> _labels({required bool hasInk}) async {
   }
 }
 
-enum _BackdropKind { flat, pattern, stripe, neutral, colored }
+void _drawRulers(Canvas canvas) {
+  final paint = Paint()
+    ..color = Colors.white
+    ..strokeWidth = 2.5;
+  for (final (:center, :normal) in _rulers) {
+    final tangent = Offset(-normal.dy, normal.dx) * 5;
+    canvas.drawLine(center - tangent, center + tangent, paint);
+  }
+}
+
+enum _BackdropKind { flat, pattern, stripe, neutral, colored, rulers, plain }
 
 class _Backdrop extends CustomPainter {
   const _Backdrop(this.kind);
@@ -218,7 +292,9 @@ class _Backdrop extends CustomPainter {
       _ => const Color(0xff384048),
     }, BlendMode.src);
     final highlight = Paint()..color = const Color(0xffdde3e4);
-    if (kind == _BackdropKind.stripe) {
+    if (kind == _BackdropKind.rulers) {
+      _drawRulers(canvas);
+    } else if (kind == _BackdropKind.stripe) {
       canvas.drawRect(const Rect.fromLTWH(128, 43, 46, 1), highlight);
     } else if (kind == _BackdropKind.pattern) {
       canvas.drawPath(
