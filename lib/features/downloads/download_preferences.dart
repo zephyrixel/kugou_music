@@ -10,7 +10,9 @@ import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/audio_quality_picker.dart';
 
 class DownloadPreferences extends ConsumerWidget {
-  const DownloadPreferences({super.key});
+  const DownloadPreferences({super.key, this.includeQueueLink = true});
+
+  final bool includeQueueLink;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -49,11 +51,12 @@ class DownloadPreferences extends ConsumerWidget {
               }
             },
           ),
-        KgSettingsTile(
-          icon: Icons.file_download_outlined,
-          title: '下载管理',
-          onTap: () => context.go('/library/downloads?tab=queue'),
-        ),
+        if (includeQueueLink)
+          KgSettingsTile(
+            icon: Icons.file_download_outlined,
+            title: '下载管理',
+            onTap: () => context.go('/library/downloads?tab=queue'),
+          ),
       ],
     );
   }

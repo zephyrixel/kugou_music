@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:kgmusic/core/widgets/kg_glass_row.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:kgmusic/core/widgets/kg_back_button.dart';
 import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/app/providers.dart';
@@ -18,16 +17,19 @@ import 'package:kgmusic/core/widgets/app_dialogs.dart';
 import 'package:kgmusic/core/widgets/audio_quality_picker.dart';
 import 'package:kgmusic/core/widgets/kg_choice_tabs.dart';
 import 'package:kgmusic/core/widgets/kg_layout.dart';
+import 'package:kgmusic/core/widgets/kg_overlays.dart';
+import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/play_song.dart';
 import 'package:kgmusic/core/widgets/playback_insets.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/downloads/download_failure_feedback.dart';
+import 'package:kgmusic/features/downloads/download_preferences.dart';
 import 'package:kgmusic/features/downloads/download_selection.dart';
 
 enum _Section { files, queue }
 
-enum _Action { pause, resume, retry, prioritize, remove }
+enum _Action { pause, resume, retry, prioritize, details, remove }
 
 // The catalog is still the source of truth. Queue rows subscribe by ID, while
 // the page only follows visible structure and batch summaries.
@@ -51,6 +53,7 @@ class _DownloadList {
     this.taskIds = const [],
     this.batches = const [],
     this.openBatch,
+    this.counts = (active: 0, waiting: 0, attention: 0),
   });
 
   factory _DownloadList.queue(DownloadView view, int? openId) {
@@ -61,13 +64,15 @@ class _DownloadList {
       if (batch.jobs.isEmpty) continue;
       var ready = 0;
       var failed = 0;
+      final uniqueIds = <int>{};
       for (final job in batch.jobs) {
+        if (!uniqueIds.add(job.id)) continue;
         if (_complete(job)) ready++;
         if (job.state == DownloadState.failed.name) failed++;
       }
       final summary = (
         group: batch.group,
-        count: batch.jobs.length,
+        count: uniqueIds.length,
         ready: ready,
         failed: failed,
       );
@@ -77,16 +82,34 @@ class _DownloadList {
       }
       summaries.add(summary);
     }
+    final jobs = opened?.jobs ?? view.jobs.where((job) => !_complete(job));
+    final unique = {for (final job in jobs) job.id: job};
+    var active = 0;
+    var waiting = 0;
+    var attention = 0;
+    if (opened == null) {
+      for (final job in unique.values) {
+        switch (job.status) {
+          case DownloadState.failed:
+          case DownloadState.removing when job.failure != null:
+            attention++;
+          case DownloadState.queued:
+          case DownloadState.paused:
+            waiting++;
+          case DownloadState.transferring:
+          case DownloadState.publishing:
+          case DownloadState.removing:
+            active++;
+          case DownloadState.ready:
+            break;
+        }
+      }
+    }
     return _DownloadList(
-      taskIds: [
-        if (opened != null)
-          for (final job in opened.jobs) job.id
-        else
-          for (final job in view.jobs)
-            if (!_complete(job)) job.id,
-      ],
+      taskIds: unique.keys.toList(),
       batches: openBatch == null ? summaries : const [],
       openBatch: openBatch,
+      counts: (active: active, waiting: waiting, attention: attention),
     );
   }
 
@@ -94,6 +117,7 @@ class _DownloadList {
   final List<int> taskIds;
   final List<_BatchSummary> batches;
   final _BatchSummary? openBatch;
+  final ({int active, int waiting, int attention}) counts;
 
   @override
   bool operator ==(Object other) =>
@@ -101,7 +125,8 @@ class _DownloadList {
       listEquals(files, other.files) &&
       listEquals(taskIds, other.taskIds) &&
       listEquals(batches, other.batches) &&
-      openBatch == other.openBatch;
+      openBatch == other.openBatch &&
+      counts == other.counts;
 
   @override
   int get hashCode => Object.hash(
@@ -109,6 +134,7 @@ class _DownloadList {
     Object.hashAll(taskIds),
     Object.hashAll(batches),
     openBatch,
+    counts,
   );
 }
 
@@ -156,12 +182,12 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       appBar: glass.GlassAppBar(
         toolbarHeight: kToolbarHeight,
         leading: KgBackButton.forRoute(context),
-        title: Text(_section == _Section.files ? '已下载' : '下载管理'),
+        title: const Text('下载管理'),
         actions: [
           if (_section == _Section.queue)
             KgGlassAction.icon(
               tooltip: '下载偏好设置',
-              onPressed: () => context.push('/account/settings'),
+              onPressed: _showDownloadPreferences,
               icon: const Icon(Icons.settings_outlined),
             ),
           if (_section == _Section.files &&
@@ -187,12 +213,12 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                 data: (value) => Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                       child: KgChoiceTabs(
                         pill: true,
                         options: const {
                           _Section.files: '已下载',
-                          _Section.queue: '下载中',
+                          _Section.queue: '下载队列',
                         },
                         value: _section,
                         onChanged: (section) => setState(() {
@@ -254,7 +280,6 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                           child: Text('${selection.length} 项'),
                         )
                       : Text('${files.length} 个文件 · ${_bytes(size)}'),
-                  subtitle: _selecting ? null : const Text('离线文件不会随播放缓存清除'),
                   trailing: _selecting
                       ? KgGlassAction(
                           onPressed: () => setState(() {
@@ -354,6 +379,58 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     );
   }
 
+  static const _listInsets = EdgeInsets.symmetric(horizontal: 12);
+
+  Future<void> _showDownloadPreferences() => showKgModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (context) => SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text('下载偏好', style: Theme.of(context).textTheme.titleMedium),
+          ),
+          const SizedBox(height: 8),
+          const DownloadPreferences(includeQueueLink: false),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '清理播放缓存不会移除已下载的文件。',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: KgColors.of(context).textMuted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _queueHeading(BuildContext context, String label, {String? summary}) =>
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(label, style: Theme.of(context).textTheme.titleSmall),
+            ),
+            if (summary != null)
+              Text(
+                summary,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: KgColors.of(context).textMuted,
+                ),
+              ),
+          ],
+        ),
+      );
+
   Widget _queue(DownloadManager manager, _DownloadList view) {
     final groups = view.batches;
     final opened = view.openBatch;
@@ -388,14 +465,33 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
           ),
         ),
         if (opened != null)
-          SliverToBoxAdapter(child: _batch(manager, opened, opened: true))
+          SliverPadding(
+            padding: _listInsets,
+            sliver: SliverToBoxAdapter(
+              child: _batch(manager, opened, opened: true),
+            ),
+          )
         else if (rows.isNotEmpty)
-          const SliverToBoxAdapter(child: KgSectionHeader(title: '下载任务')),
+          SliverPadding(
+            padding: _listInsets,
+            sliver: SliverToBoxAdapter(
+              child: _queueHeading(
+                context,
+                '下载任务',
+                summary: [
+                  if (view.counts.active > 0) '${view.counts.active} 项处理中',
+                  if (view.counts.waiting > 0) '${view.counts.waiting} 项等待或暂停',
+                  if (view.counts.attention > 0)
+                    '${view.counts.attention} 项需处理',
+                ].join(' · '),
+              ),
+            ),
+          ),
         if (rows.isEmpty && groups.isEmpty && opened == null)
           const SliverToBoxAdapter(child: KgEmptyView('没有待处理的下载'))
         else
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: _listInsets,
             sliver: SliverList.builder(
               itemCount: rows.length,
               findChildIndexCallback: (key) {
@@ -419,9 +515,12 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             ),
           ),
         if (opened == null && groups.isNotEmpty) ...[
-          const SliverToBoxAdapter(child: KgSectionHeader(title: '下载批次')),
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: _listInsets,
+            sliver: SliverToBoxAdapter(child: _queueHeading(context, '下载批次')),
+          ),
+          SliverPadding(
+            padding: _listInsets,
             sliver: SliverList.builder(
               itemCount: groups.length,
               itemBuilder: (context, index) => _batch(manager, groups[index]),
@@ -449,7 +548,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
               onPressed: () => setState(() => _group = null),
               icon: const Icon(Icons.chevron_left_rounded),
             )
-          : const Icon(Icons.playlist_play_rounded),
+          : const SizedBox(width: 42, child: Icon(Icons.playlist_play_rounded)),
       title: Text(group.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         '${group.paused ? '已暂停 · ' : ''}$ready/$count 已完成${failed == 0 ? '' : ' · $failed 失败'}',
@@ -478,7 +577,7 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             _Action.resume => manager.setGroupPaused(group.id, false),
             _Action.retry => manager.retryGroup(group.id),
             _Action.remove => manager.cancelGroup(group.id),
-            _Action.prioritize => Future<void>.value(),
+            _Action.prioritize || _Action.details => Future<void>.value(),
           },
         ),
       ),
@@ -521,6 +620,63 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
       DownloadState.failed => feedback!.reason,
       DownloadState.removing => feedback?.reason ?? '正在移除',
     };
+    final menu =
+        status == DownloadState.removing ||
+            (status == DownloadState.ready && group == null)
+        ? null
+        : KgGlassMenuButton<_Action>(
+            icon: const Icon(Icons.more_horiz_rounded),
+            tooltip: '${song.title}的下载操作',
+            itemBuilder: (_) => [
+              if (feedback != null)
+                const KgGlassMenuItem(value: _Action.details, label: '查看失败详情'),
+              if (group == null &&
+                  (status == DownloadState.queued ||
+                      status == DownloadState.transferring))
+                const KgGlassMenuItem(value: _Action.pause, label: '暂停'),
+              if (group == null && status == DownloadState.paused)
+                const KgGlassMenuItem(value: _Action.resume, label: '继续'),
+              if (group == null &&
+                  status == DownloadState.failed &&
+                  feedback?.recovery != DownloadRecovery.retry)
+                KgGlassMenuItem(
+                  value: _Action.retry,
+                  label: '重试',
+                  enabled: !_recovering.contains(row.id),
+                ),
+              if (group == null && status == DownloadState.queued)
+                const KgGlassMenuItem(value: _Action.prioritize, label: '优先下载'),
+              KgGlassMenuItem(
+                value: _Action.remove,
+                label: group == null ? '取消所有批次中的该下载' : '移出本批次',
+                icon: Icons.close_rounded,
+                destructive: true,
+              ),
+            ],
+            onSelected: (action) {
+              if (action == _Action.details && feedback != null) {
+                _showFailureDetails(feedback);
+                return;
+              }
+              if (action == _Action.retry) {
+                _recoverTask(manager, row, DownloadRecovery.retry, const []);
+                return;
+              }
+              _perform(
+                () => switch (action) {
+                  _Action.pause => manager.pause(row.id),
+                  _Action.resume || _Action.retry => manager.resume(row.id),
+                  _Action.prioritize => manager.prioritize(row.id),
+                  _Action.remove =>
+                    group == null
+                        ? manager.remove(row.id)
+                        : manager.removeFromGroup(group.id, row.id),
+                  _Action.details => Future<void>.value(),
+                },
+              );
+            },
+          );
+    final recovery = feedback?.recovery;
     return KgGlassRow(
       key: ValueKey('download-job-${row.id}'),
       leading: _songArtwork(song),
@@ -530,12 +686,6 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text('${row.quality?.label ?? row.preferred.label} · $progress'),
-          if (feedback case final value?) ...[
-            const SizedBox(height: 2),
-            Text(value.advice),
-            if (value.recovery case final action?)
-              _recoveryButton(manager, row, song.title, action, alternatives),
-          ],
           if (status == DownloadState.transferring && group?.paused != true)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -543,58 +693,44 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             ),
         ],
       ),
-      trailing:
-          status == DownloadState.removing ||
-              (status == DownloadState.ready && group == null)
-          ? null
-          : KgGlassMenuButton<_Action>(
-              icon: const Icon(Icons.more_horiz_rounded),
-              tooltip: '${song.title}的下载操作',
-              itemBuilder: (_) => [
-                if (group == null &&
-                    (status == DownloadState.queued ||
-                        status == DownloadState.transferring))
-                  const KgGlassMenuItem(value: _Action.pause, label: '暂停'),
-                if (group == null && status == DownloadState.paused)
-                  const KgGlassMenuItem(value: _Action.resume, label: '继续'),
-                if (group == null && status == DownloadState.failed)
-                  KgGlassMenuItem(
-                    value: _Action.retry,
-                    label: '重试',
-                    enabled: !_recovering.contains(row.id),
-                  ),
-                if (group == null && status == DownloadState.queued)
-                  const KgGlassMenuItem(
-                    value: _Action.prioritize,
-                    label: '优先下载',
-                  ),
-                KgGlassMenuItem(
-                  value: _Action.remove,
-                  label: group == null ? '取消所有批次中的该下载' : '移出本批次',
-                  icon: Icons.close_rounded,
-                  destructive: true,
+      trailing: recovery == null
+          ? menu
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _recoveryButton(
+                  manager,
+                  row,
+                  song.title,
+                  recovery,
+                  alternatives,
                 ),
+                if (menu != null)
+                  menu
+                else if (feedback?.advice != null)
+                  KgGlassAction.icon(
+                    tooltip: '查看失败详情',
+                    icon: const Icon(Icons.info_outline_rounded),
+                    onPressed: () => _showFailureDetails(feedback!),
+                  ),
               ],
-              onSelected: (action) {
-                if (action == _Action.retry) {
-                  _recoverTask(manager, row, DownloadRecovery.retry, const []);
-                  return;
-                }
-                _perform(
-                  () => switch (action) {
-                    _Action.pause => manager.pause(row.id),
-                    _Action.resume || _Action.retry => manager.resume(row.id),
-                    _Action.prioritize => manager.prioritize(row.id),
-                    _Action.remove =>
-                      group == null
-                          ? manager.remove(row.id)
-                          : manager.removeFromGroup(group.id, row.id),
-                  },
-                );
-              },
             ),
     );
   }
+
+  Future<void> _showFailureDetails(DownloadFailureFeedback feedback) =>
+      glass.GlassDialog.show<void>(
+        context: context,
+        title: feedback.reason,
+        message: feedback.advice,
+        actions: [
+          glass.GlassDialogAction(
+            label: '知道了',
+            isPrimary: true,
+            onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
+          ),
+        ],
+      );
 
   Widget _recoveryButton(
     DownloadManager manager,
@@ -603,22 +739,23 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
     DownloadRecovery action,
     List<AudioQuality> alternatives,
   ) {
-    final label = switch (action) {
-      DownloadRecovery.retry => '重试下载',
-      DownloadRecovery.retryCleanup => '重试移除',
-      DownloadRecovery.anotherQuality => '另选音质',
-      DownloadRecovery.openQueue => '查看下载任务',
+    final (label, icon) = switch (action) {
+      DownloadRecovery.retry => ('重试下载', Icons.refresh_rounded),
+      DownloadRecovery.retryCleanup => (
+        '重试移除',
+        Icons.cleaning_services_outlined,
+      ),
+      DownloadRecovery.anotherQuality => ('另选音质', Icons.graphic_eq_rounded),
+      DownloadRecovery.openQueue => ('查看下载任务', Icons.arrow_outward_rounded),
     };
-    return KgGlassAction(
+    return KgGlassAction.icon(
       key: ValueKey('download-recovery-${row.id}'),
       onPressed: _recovering.contains(row.id)
           ? null
           : () => _recoverTask(manager, row, action, alternatives),
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Text(
-        label,
-        semanticsLabel: '$label：$songTitle，${row.preferred.label}音质',
-      ),
+      icon: Icon(icon),
+      tooltip: label,
+      semanticLabel: '$label：$songTitle，${row.preferred.label}音质',
     );
   }
 

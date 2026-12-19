@@ -8,12 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kgmusic/core/auth/account_session.dart';
 import 'package:kgmusic/core/database/app_database.dart';
 import 'package:kgmusic/core/design_system/kg_choice_row.dart';
+import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/downloads/download_manager.dart';
 import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/models/account.dart';
-import 'package:kgmusic/core/library/library_repository.dart';
-import 'package:kgmusic/core/models/playlist.dart';
-import 'package:kgmusic/core/models/search_page.dart';
 import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/models/song_codec.dart';
@@ -21,6 +19,9 @@ import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/core/widgets/song_artwork.dart';
 import 'package:kgmusic/features/player/mini_player.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:kgmusic/core/library/library_repository.dart';
+import 'package:kgmusic/core/models/playlist.dart';
+import 'package:kgmusic/core/models/search_page.dart';
 
 import 'support/ui_app_harness.dart';
 
@@ -132,13 +133,21 @@ Future<UiAppHarness> _app(
   _DownloadUiPort manager, {
   Size size = const Size(390, 844),
   double scale = 1,
+  Brightness brightness = Brightness.light,
 }) async {
-  await tester.binding.setSurfaceSize(size);
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.reset);
   final harness = await UiAppHarness.create();
   addTearDown(harness.dispose);
   addTearDown(manager.close);
-  await tester.pumpWidget(harness.app(downloads: manager, textScale: scale));
+  await tester.pumpWidget(
+    harness.app(
+      downloads: manager,
+      textScale: scale,
+      theme: buildKgTheme(brightness: brightness),
+    ),
+  );
   await tester.pumpAndSettle();
   return harness;
 }
@@ -147,6 +156,21 @@ Future<void> _openPlayerMenu(WidgetTester tester, UiAppHarness harness) async {
   harness.router.push('/player');
   await tester.pumpAndSettle();
   await tester.tap(find.byTooltip('更多播放操作'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _showDownloadFailure(WidgetTester tester, String title) async {
+  final menu = find.byTooltip('$title的下载操作');
+  await tester.ensureVisible(menu);
+  await tester.pumpAndSettle();
+  await tester.tap(menu.hitTestable());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('查看失败详情').hitTestable());
+  await tester.pumpAndSettle();
+}
+
+Future<void> _dismissDownloadFailure(WidgetTester tester) async {
+  await tester.tap(find.text('知道了').hitTestable());
   await tester.pumpAndSettle();
 }
 
@@ -317,6 +341,89 @@ void main() {
   );
 
   testWidgets(
+    'queue hierarchy counts unique tasks and keeps groups reachable',
+    (tester) async {
+      final manager = _DownloadUiPort();
+      final harness = await _app(tester, manager);
+      final active = _job(
+        harness.handler.songs.first,
+        DownloadState.transferring,
+      );
+      const song = Song(
+        id: 'dsd',
+        title: '另一首歌',
+        hashes: AudioHashes(standard: 'std', superHash: 'dsd'),
+      );
+      final failed = _job(
+        song,
+        DownloadState.failed,
+        id: 2,
+        quality: AudioQuality.superQuality,
+        failure: DownloadProblem.qualityUnavailable,
+      );
+      final batch = DownloadGroup(
+        id: 1,
+        owner: 1,
+        title: '混合批次',
+        paused: false,
+        createdAt: DateTime(2026),
+      );
+      manager.publish((
+        jobs: [active, failed, failed],
+        groups: [
+          (group: batch, jobs: [active, failed, failed]),
+        ],
+      ));
+      harness.router.go('/library/downloads?tab=queue');
+      await tester.pumpAndSettle();
+      expect(find.text('下载队列'), findsOneWidget);
+      expect(find.text('1 项处理中 · 1 项需处理'), findsOneWidget);
+      expect(find.byKey(const ValueKey('download-job-2')), findsOneWidget);
+      final firstArt = find.descendant(
+        of: find.byKey(const ValueKey('download-job-1')),
+        matching: find.byType(SongArtwork),
+      );
+      expect(
+        tester.getRect(find.text('下载任务')).left,
+        closeTo(tester.getRect(firstArt).left, 1),
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('download-job-2'))).height,
+        lessThan(100),
+      );
+      expect(find.textContaining('原任务和批次不变'), findsNothing);
+      await tester.tap(find.text('混合批次').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('0/2 已完成 · 1 失败'), findsOneWidget);
+      expect(find.byKey(const ValueKey('download-job-2')), findsOneWidget);
+      expect(find.byTooltip('查看下载任务').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('download preferences stay in the downloads route', (
+    tester,
+  ) async {
+    final manager = _DownloadUiPort();
+    final harness = await _app(tester, manager);
+    harness.router.go('/library/downloads?tab=queue');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('下载偏好设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('下载偏好'), findsOneWidget);
+    expect(harness.router.state.uri.path, '/library/downloads');
+    await tester.tap(find.text('首选下载音质').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('无损').hitTestable());
+    await tester.pumpAndSettle();
+    expect(harness.settings.settings.defaultDownloadQuality, AudioQuality.flac);
+    expect(find.text('下载偏好'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
     'queue checkpoints update one row and completion updates its batch',
     (tester) async {
       final manager = _DownloadUiPort();
@@ -404,7 +511,10 @@ void main() {
     harness.router.go('/library/downloads?tab=queue');
     await tester.pumpAndSettle();
     final retry = find.byKey(const ValueKey('download-recovery-1'));
+    expect(find.textContaining('检查网络连接'), findsNothing);
+    await _showDownloadFailure(tester, song.title);
     expect(find.textContaining('检查网络连接'), findsOneWidget);
+    await _dismissDownloadFailure(tester);
     await tester.ensureVisible(retry);
     await tester.pumpAndSettle();
     expect(retry.hitTestable(), findsOneWidget);
@@ -424,7 +534,9 @@ void main() {
     manager.completingRetry!.complete();
     await tester.pumpAndSettle();
     expect(find.text('已提交重试，不会更改音质'), findsOneWidget);
+    await _showDownloadFailure(tester, other.title);
     expect(find.textContaining('释放存储空间'), findsOneWidget);
+    await _dismissDownloadFailure(tester);
     expect(manager.removed, isEmpty);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -447,9 +559,9 @@ void main() {
     );
     harness.router.go('/library/downloads?tab=queue');
     await tester.pumpAndSettle();
-    final retry = find.text('重试移除');
+    final retry = find.byTooltip('重试移除');
     expect(find.textContaining('移除未完成'), findsOneWidget);
-    expect(find.text('重试下载'), findsNothing);
+    expect(find.byTooltip('重试下载'), findsNothing);
     await tester.ensureVisible(retry);
     await tester.tap(retry);
     await tester.pumpAndSettle();
@@ -497,8 +609,11 @@ void main() {
     );
     harness.router.go('/library/downloads?tab=queue');
     await tester.pumpAndSettle();
-    expect(find.textContaining('试听不支持下载'), findsOneWidget);
+    expect(find.textContaining('没有可下载的完整音频'), findsOneWidget);
     expect(find.byKey(const ValueKey('download-recovery-2')), findsNothing);
+    await _showDownloadFailure(tester, unavailable.song.title);
+    expect(find.textContaining('试听不支持下载'), findsOneWidget);
+    await _dismissDownloadFailure(tester);
     final choose = find.byKey(const ValueKey('download-recovery-1'));
     await tester.tap(choose.hitTestable());
     await tester.pumpAndSettle();
@@ -557,16 +672,92 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('暂停批次失败').hitTestable());
     await tester.pumpAndSettle();
+    expect(find.textContaining('此批已暂停。前往下载任务'), findsNothing);
+    await _showDownloadFailure(tester, row.song.title);
     expect(find.textContaining('此批已暂停。前往下载任务'), findsOneWidget);
-    expect(find.text('重试下载'), findsNothing);
-    await tester.tap(find.text('查看下载任务').hitTestable());
+    await _dismissDownloadFailure(tester);
+    expect(find.byTooltip('重试下载'), findsNothing);
+    await tester.tap(find.byTooltip('查看下载任务').hitTestable());
     await tester.pumpAndSettle();
-    expect(find.text('重试下载').hitTestable(), findsOneWidget);
+    expect(find.byTooltip('重试下载').hitTestable(), findsOneWidget);
     expect(manager.fixture.groups.single.group.paused, isTrue);
     expect(manager.resumed, isEmpty);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'dark short landscape keeps recovery and batch actions reachable',
+    (tester) async {
+      final manager = _DownloadUiPort();
+      final harness = await _app(
+        tester,
+        manager,
+        size: const Size(665, 320),
+        scale: 2,
+        brightness: Brightness.dark,
+      );
+      final song = harness.handler.songs.first;
+      final failed = _job(
+        song,
+        DownloadState.failed,
+        failure: DownloadProblem.network,
+      );
+      final batch = DownloadGroup(
+        id: 1,
+        owner: 1,
+        title: '横屏批次',
+        paused: false,
+        createdAt: DateTime(2026),
+      );
+      manager.publish((
+        jobs: [failed],
+        groups: [
+          (group: batch, jobs: [failed]),
+        ],
+      ));
+      harness.router.go('/library/downloads?tab=queue');
+      await tester.pumpAndSettle();
+      expect(find.text('1 项需处理'), findsOneWidget);
+      Future<void> reveal(Finder target) async {
+        // A floating playback control can cover the viewport's midpoint.
+        // Exercise the real list offsets, then tap the actual hit target.
+        final position = tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position;
+        for (
+          var offset = 0.0;
+          offset <= position.maxScrollExtent;
+          offset += 12
+        ) {
+          position.jumpTo(offset);
+          await tester.pump();
+          if (target.hitTestable().evaluate().isNotEmpty) return;
+        }
+        fail('No reachable scroll position for $target');
+      }
+
+      final recovery = find.byTooltip('重试下载');
+      await reveal(recovery);
+      final size = tester.getSize(
+        find.byKey(const ValueKey('download-recovery-1')),
+      );
+      expect(size.shortestSide, greaterThanOrEqualTo(48));
+      await tester.tap(recovery.hitTestable());
+      await tester.pump();
+      expect(manager.resumed, [1]);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      final batchRow = find.text('横屏批次');
+      await reveal(batchRow);
+      await tester.tap(batchRow.hitTestable());
+      await tester.pumpAndSettle();
+      await reveal(find.byTooltip('返回批次列表'));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('routed quality pickers preserve choices on cancellation', (
     tester,
@@ -672,7 +863,7 @@ void main() {
       await _openPlayerMenu(tester, harness);
       await tester.tap(find.text('下载为…'));
       await tester.pumpAndSettle();
-      await tester.binding.setSurfaceSize(const Size(568, 320));
+      tester.view.physicalSize = const Size(568, 320);
       await tester.pumpAndSettle();
       expect(find.text('下载音质').hitTestable(), findsOneWidget);
       expect(find.text('下载 1 首').hitTestable(), findsOneWidget);
