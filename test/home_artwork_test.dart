@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kgmusic/core/design_system/kg_theme.dart';
 import 'package:kgmusic/core/models/history_entry.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/player/playback_queue.dart';
@@ -136,14 +138,74 @@ void main() {
     hashes: AudioHashes(standard: 'next'),
   );
 
-  Future<UiAppHarness> openHome(WidgetTester tester) async {
+  Future<UiAppHarness> openHome(
+    WidgetTester tester, {
+    Brightness brightness = Brightness.light,
+  }) async {
     final harness = await UiAppHarness.create(songs: [first, next]);
     addTearDown(harness.dispose);
     await tester.binding.setSurfaceSize(const Size(390, 1024));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(harness.app(reduceMotion: false));
+    await tester.pumpWidget(
+      harness.app(
+        reduceMotion: false,
+        theme: buildKgTheme(brightness: brightness),
+      ),
+    );
     await tester.pumpAndSettle();
     return harness;
+  }
+
+  void expectPlainMenuLabel(WidgetTester tester, String label) {
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.text(label).hitTestable(),
+    );
+    expect(paragraph.text.style?.decoration, TextDecoration.none);
+    expect(paragraph.text.style?.fontSize, 17);
+  }
+
+  bool paints(RenderObject? object) {
+    while (object != null) {
+      switch (object) {
+        case RenderOffstage(offstage: true):
+        case RenderOpacity(opacity: 0):
+          return false;
+        case RenderAnimatedOpacity(:final opacity) when opacity.value == 0:
+          return false;
+      }
+      object = object.parent;
+    }
+    return true;
+  }
+
+  Future<void> expectCoverHandoff(
+    WidgetTester tester,
+    Finder original,
+    Future<void> Function() dismiss,
+  ) async {
+    final anchor = tester.widget<SongArtwork>(original);
+    final source = tester.renderObject<RenderBox>(original);
+    // Both components use the same art Widget, but render in separate trees.
+    final copies = find.byWidget(anchor, skipOffstage: false);
+    await dismiss();
+    var movingFrames = 0;
+    for (var frame = 0; frame < 35; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final overlayPaints = copies
+          .evaluate()
+          .map((element) => element.findRenderObject())
+          .any(
+            (render) => render != null && render != source && paints(render),
+          );
+      expect(
+        paints(source),
+        !overlayPaints,
+        reason: 'Reverse frame $frame must have exactly one visible surface',
+      );
+      if (overlayPaints) movingFrames++;
+    }
+    expect(movingFrames, greaterThan(5));
+    expect(paints(source), isTrue);
   }
 
   testWidgets('recommendation press stays in bounds; hold and swipe differ', (
@@ -167,11 +229,14 @@ void main() {
     await tester.pumpAndSettle();
     await press.up();
     await tester.pumpAndSettle();
-    expect(find.text('添加到歌单').hitTestable(), findsOneWidget);
+    expectPlainMenuLabel(tester, '添加到歌单');
     expect(harness.handler.playRequests, isEmpty);
 
-    await tester.tapAt(const Offset(5, 50));
-    await tester.pumpAndSettle();
+    await expectCoverHandoff(
+      tester,
+      artwork,
+      () => tester.tapAt(const Offset(5, 50)),
+    );
     expect(find.text('添加到歌单'), findsNothing);
     expect(tester.getRect(artwork), original);
 
@@ -190,7 +255,7 @@ void main() {
   testWidgets(
     'recent caption plays; cover hold opens the shared song actions',
     (tester) async {
-      final harness = await openHome(tester);
+      final harness = await openHome(tester, brightness: Brightness.dark);
       final shelf = find.ancestor(
         of: find.text('最近播放'),
         matching: find.byType(HomeSongShelf),
@@ -213,8 +278,12 @@ void main() {
       await press.up();
       await tester.pumpAndSettle();
       expect(harness.handler.playRequests, hasLength(1));
-      await tester.tap(find.text('播放下一首').hitTestable());
-      await tester.pumpAndSettle();
+      expectPlainMenuLabel(tester, '播放下一首');
+      await expectCoverHandoff(
+        tester,
+        find.descendant(of: item, matching: find.byType(SongArtwork)),
+        () => tester.tap(find.text('播放下一首').hitTestable()),
+      );
       expect(harness.handler.queueEdits.single, (
         next,
         PlaybackQueuePlacement.next,

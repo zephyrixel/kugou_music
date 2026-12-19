@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/scheduler.dart';
@@ -56,54 +58,162 @@ Future<T?> showKgGlassMenu<T>(
 }
 
 /// Lift the artwork itself rather than growing a control inside a viewport.
-Widget kgGlassArtworkMenu<T>(
-  BuildContext context, {
-  required List<KgGlassMenuItem<T>> items,
-  required Future<void> Function(T) onSelected,
-  required double radius,
-  required Widget artwork,
-  required Widget child,
-}) {
-  ModalRoute<dynamic>? menuRoute;
-  var selected = false;
+class KgGlassArtworkMenu<T> extends StatefulWidget {
+  const KgGlassArtworkMenu({
+    super.key,
+    required this.items,
+    required this.onSelected,
+    required this.radius,
+    required this.artwork,
+    required this.child,
+  });
 
-  Future<void> select(T value) async {
-    final route = menuRoute;
-    if (route == null || selected) return;
-    selected = true;
+  final List<KgGlassMenuItem<T>> items;
+  final Future<void> Function(T) onSelected;
+  final double radius;
+  final Widget artwork;
+  final Widget child;
+
+  @override
+  State<KgGlassArtworkMenu<T>> createState() => _KgGlassArtworkMenuState<T>();
+}
+
+class _KgGlassArtworkMenuState<T> extends State<KgGlassArtworkMenu<T>> {
+  final _originHidden = ValueNotifier(false);
+  ModalRoute<dynamic>? _menuRoute;
+  bool _selected = false;
+
+  void _onOpened() {
+    _detachRoute();
+    _selected = false;
+    _originHidden.value = true;
+  }
+
+  void _captureRoute(BuildContext context) {
+    final route = ModalRoute.of(context);
+    if (_menuRoute == null && route != null && _originHidden.value) {
+      _menuRoute = route;
+      route.animation?.addStatusListener(_onMotionEnded);
+      unawaited(
+        route.completed.then((_) {
+          if (!mounted || _menuRoute != route) return;
+          _detachRoute();
+          _originHidden.value = false;
+        }),
+      );
+    }
+  }
+
+  void _onMotionEnded(AnimationStatus status) {
+    // Restore in the same frame that Navigator removes the return overlay.
+    // Route.completed comes after overlay unmount; waiting for that Future
+    // to repaint the origin would leave a blank frame.
+    if (status == AnimationStatus.dismissed) _originHidden.value = false;
+  }
+
+  void _onPopped() {
+    // A route cancelled before its first build never captures its animation.
+    if (_menuRoute == null) _originHidden.value = false;
+  }
+
+  void _detachRoute() {
+    _menuRoute?.animation?.removeStatusListener(_onMotionEnded);
+    _menuRoute = null;
+  }
+
+  Future<void> _select(T value) async {
+    final route = _menuRoute;
+    if (route == null || _selected) return;
+    _selected = true;
+    final onSelected = widget.onSelected;
     // Tap and the library's release-to-select can both reach this callback.
     // Close only if release-to-select didn't already close this same route.
     await Future<void>.value();
     if (route.isCurrent) route.navigator?.pop();
     await route.completed;
-    if (context.mounted) await onSelected(value);
+    if (mounted) await onSelected(value);
   }
 
-  return GlassContextMenu(
-    menuWidth: _menuWidth(context),
-    rowCorners: BorderRadius.circular(radius),
-    previewBorderRadius: radius,
-    onOpened: () {
-      menuRoute = null;
-      selected = false;
-    },
-    previewBuilder: (previewContext) {
-      menuRoute = ModalRoute.of(previewContext);
-      return artwork;
-    },
-    actions: _contextActions(
-      items,
-      (item) => GlassMenuItem(
-        title: item.label,
-        subtitle: item.detail,
-        icon: item.icon == null ? null : Icon(item.icon),
-        enabled: item.enabled,
-        isDestructive: item.destructive,
-        onTap: () => select(item.value),
+  @override
+  void dispose() {
+    _detachRoute();
+    _originHidden.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final origin = ModalRoute.of(context);
+    final artwork = widget.artwork;
+    final child = widget.child;
+    final typography = CupertinoTheme.of(context).textTheme.textStyle;
+    final foreground = CupertinoDynamicColor.resolve(
+      typography.color ??
+          (GlassTheme.brightnessOf(context) == Brightness.dark
+              ? CupertinoColors.white
+              : CupertinoColors.black),
+      context,
+    );
+    final destructive = CupertinoDynamicColor.resolve(
+      CupertinoColors.destructiveRed,
+      context,
+    );
+    return GlassContextMenu(
+      menuWidth: _menuWidth(context),
+      rowCorners: BorderRadius.circular(widget.radius),
+      previewBorderRadius: widget.radius,
+      onOpened: _onOpened,
+      onDismissed: _onPopped,
+      previewBuilder: (context) {
+        if (mounted) _captureRoute(context);
+        return artwork;
+      },
+      actions: _contextActions(widget.items, (item) {
+        // The root context-menu route preserves CupertinoTheme, not the
+        // page's DefaultTextStyle. Keep native menu metrics and use a
+        // complete style instead of inheriting MaterialApp's error style.
+        final color = item.destructive
+            ? destructive
+            : foreground.withValues(alpha: 0.9);
+        final titleStyle = TextStyle(
+          inherit: false,
+          color: color,
+          fontSize: 17,
+          fontWeight: FontWeight.w400,
+          fontFamily: typography.fontFamily,
+          decoration: TextDecoration.none,
+        );
+        return GlassMenuItem(
+          title: item.label,
+          subtitle: item.detail,
+          titleStyle: titleStyle,
+          subtitleStyle: titleStyle.copyWith(
+            color: color.withValues(alpha: 0.6),
+            fontSize: 13,
+          ),
+          icon: item.icon == null ? null : Icon(item.icon),
+          enabled: item.enabled,
+          isDestructive: item.destructive,
+          onTap: () => _select(item.value),
+        );
+      }),
+      child: Builder(
+        builder: (context) {
+          // The package uses child both in the original slot and inside the
+          // morphing overlay. Keep only the original slot hidden on return.
+          if (ModalRoute.of(context) != origin) return child;
+          return ValueListenableBuilder(
+            valueListenable: _originHidden,
+            child: child,
+            builder: (context, hidden, child) => IgnorePointer(
+              ignoring: hidden,
+              child: Opacity(opacity: hidden ? 0 : 1, child: child),
+            ),
+          );
+        },
       ),
-    ),
-    child: child,
-  );
+    );
+  }
 }
 
 List<Widget> _contextActions<T>(

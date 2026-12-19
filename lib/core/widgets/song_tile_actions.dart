@@ -95,8 +95,7 @@ class SongTileActions extends ConsumerWidget {
 
     if (_artwork case (child: final cover, :final radius, :final onTap)) {
       final corners = BorderRadius.circular(radius);
-      return kgGlassArtworkMenu(
-        context,
+      return KgGlassArtworkMenu(
         items: items(),
         onSelected: select,
         radius: radius,
