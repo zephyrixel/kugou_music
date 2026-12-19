@@ -123,36 +123,38 @@ class _DownloadPicker extends StatefulWidget {
 }
 
 class _DownloadPickerState extends State<_DownloadPicker> {
-  late Future<List<Song>> _songs = Future.sync(widget.prepare);
+  late Future<List<Song>> _songs = _loadSongs();
   late AudioQuality _quality = widget.defaultQuality;
   bool _allowLower = false;
   final _selected = <String>{};
 
+  Future<List<Song>> _loadSongs() async => {
+    for (final song in await widget.prepare()) song.id: song,
+  }.values.toList();
+
   @override
   Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxHeight: 620, maxWidth: 520),
+    constraints: const BoxConstraints(maxWidth: 520),
     child: FutureBuilder<List<Song>>(
       future: _songs,
-      builder: (context, state) {
-        if (state.hasError) {
-          return KgErrorView(
-            message: '无法取得完整歌曲清单',
-            onRetry: () async =>
-                setState(() => _songs = Future.sync(widget.prepare)),
-          );
-        }
-        final data = state.data;
-        if (data == null) {
-          return const KgLoadingView(label: '正在准备歌曲清单', compact: true);
-        }
-        final songs = {for (final song in data) song.id: song}.values.toList();
-        if (songs.isEmpty) return const KgEmptyView('没有可选择的歌曲');
+      builder: (context, snapshot) {
+        final loading = snapshot.connectionState != ConnectionState.done;
+        final failed = !loading && snapshot.hasError;
+        final songs = loading ? const <Song>[] : snapshot.data ?? const [];
         final selection = widget.selectTracks
             ? songs.where((song) => _selected.contains(song.id)).toList()
             : songs;
         final allSelected = selection.length == songs.length;
-        final hasLowerQuality = _quality != AudioQuality.values.first;
+        final hasLowerQuality = _quality != AudioQuality.standard;
+        final buttonTitle = switch ((loading, failed, songs.isEmpty)) {
+          (true, _, _) => '正在准备歌曲清单',
+          (_, true, _) => '加载失败，重试',
+          (_, _, true) => '没有可下载的歌曲',
+          _ => '下载 ${selection.length} 首',
+        };
 
+        // The fitted sheet measures this same form before and after loading.
+        // Only the track list may grow; quality never waits for pagination.
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -161,11 +163,22 @@ class _DownloadPickerState extends State<_DownloadPicker> {
                 shrinkWrap: true,
                 slivers: [
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                     sliver: SliverToBoxAdapter(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              widget.title,
+                              style: Theme.of(context).textTheme.titleMedium,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (widget.selectionHint case final hint?) Text(hint),
+                          const SizedBox(height: 8),
                           KgSettingsGroup(
                             children: [
                               KgSettingsTile(
@@ -187,15 +200,7 @@ class _DownloadPickerState extends State<_DownloadPicker> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
-                          Text(
-                            widget.title,
-                            style: Theme.of(context).textTheme.titleMedium,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (widget.selectionHint case final hint?) Text(hint),
-                          if (widget.selectTracks)
+                          if (widget.selectTracks && songs.isNotEmpty)
                             Align(
                               alignment: AlignmentDirectional.centerEnd,
                               child: KgGlassAction(
@@ -233,14 +238,35 @@ class _DownloadPickerState extends State<_DownloadPicker> {
                 width: double.infinity,
                 child: KgGlassAction(
                   kind: KgGlassActionKind.primary,
-                  onPressed: selection.isEmpty
+                  onPressed: failed
+                      ? () => setState(() {
+                          _songs = _loadSongs();
+                        })
+                      : selection.isEmpty
                       ? null
                       : () => Navigator.pop(context, (
                           songs: List<Song>.unmodifiable(selection),
                           quality: _quality,
                           allowLower: hasLowerQuality && _allowLower,
                         )),
-                  child: Text('下载 ${selection.length} 首'),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (loading) ...[
+                        const ExcludeSemantics(
+                          child: KgBusyIndicator(size: 16),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Flexible(
+                        child: Text(
+                          buttonTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

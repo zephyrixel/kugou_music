@@ -11,6 +11,9 @@ import 'package:kgmusic/core/design_system/kg_choice_row.dart';
 import 'package:kgmusic/core/downloads/download_manager.dart';
 import 'package:kgmusic/core/downloads/download_models.dart';
 import 'package:kgmusic/core/models/account.dart';
+import 'package:kgmusic/core/library/library_repository.dart';
+import 'package:kgmusic/core/models/playlist.dart';
+import 'package:kgmusic/core/models/search_page.dart';
 import 'package:kgmusic/core/models/playback.dart';
 import 'package:kgmusic/core/models/song.dart';
 import 'package:kgmusic/core/models/song_codec.dart';
@@ -34,6 +37,7 @@ class _DownloadUiPort extends Fake implements DownloadManager {
   final _updates = StreamController<DownloadView>.broadcast();
   DownloadView fixture = (jobs: [], groups: []);
   AudioDownload? queued;
+  List<String> submittedSongIds = const [];
   final removed = <int>[];
   final scoped = <(int, int)>[];
   final resumed = <int>[];
@@ -55,7 +59,9 @@ class _DownloadUiPort extends Fake implements DownloadManager {
     required AudioQuality quality,
     required bool allowLower,
   }) async {
-    final song = songs.single;
+    final tracks = songs.toList();
+    submittedSongIds = tracks.map((song) => song.id).toList();
+    final song = tracks.first;
     queued = _job(
       song,
       DownloadState.queued,
@@ -144,7 +150,172 @@ Future<void> _openPlayerMenu(WidgetTester tester, UiAppHarness harness) async {
   await tester.pumpAndSettle();
 }
 
+const _downloadPlaylist = Playlist(
+  name: '测试歌单',
+  localId: 'remote:5',
+  listId: 5,
+  count: 905,
+  isPrivate: false,
+  isMyFavorite: false,
+  isDefaultCollect: false,
+);
+
+class _PlaylistDownloadLibrary extends Fake implements LibraryRepository {
+  _PlaylistDownloadLibrary(this.snapshot);
+
+  final Future<List<Song>> Function() snapshot;
+  int requests = 0;
+
+  @override
+  Future<SearchPage> loadPlaylistPage(
+    String localId, {
+    int page = 1,
+    int pageSize = 100,
+    bool forceRefresh = false,
+  }) async =>
+      SearchPage(songs: const [], page: page, pageSize: pageSize, total: 0);
+
+  @override
+  Future<List<Song>> downloadSnapshot(String localId) {
+    expect(localId, _downloadPlaylist.localId);
+    requests++;
+    return snapshot();
+  }
+}
+
+Future<void> _openPlaylistDownload(
+  WidgetTester tester,
+  _DownloadUiPort manager,
+  _PlaylistDownloadLibrary library, {
+  String action = '整张歌单下载为…',
+  Size size = const Size(390, 844),
+  double textScale = 1,
+}) async {
+  // A fitted GlassModalSheet sizes from MediaQuery, not only render constraints.
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.reset);
+  final harness = await UiAppHarness.create(playlists: [_downloadPlaylist]);
+  addTearDown(harness.dispose);
+  addTearDown(manager.close);
+  await tester.pumpWidget(
+    harness.app(downloads: manager, library: library, textScale: textScale),
+  );
+  unawaited(
+    harness.router.push(
+      '/playlist',
+      extra: const PlaylistTarget.library(_downloadPlaylist),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('歌单下载'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(action));
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'whole-playlist chooser stays fitted through delayed pagination',
+    (tester) async {
+      final manager = _DownloadUiPort();
+      final pending = Completer<List<Song>>();
+      final library = _PlaylistDownloadLibrary(() => pending.future);
+      await _openPlaylistDownload(tester, manager, library);
+
+      final quality = find.text('下载音质');
+      final pendingAction = find.widgetWithText(KgGlassAction, '正在准备歌曲清单');
+      expect(quality.hitTestable(), findsOneWidget);
+      expect(tester.widget<KgGlassAction>(pendingAction).onPressed, isNull);
+      final qualityBefore = tester.getRect(quality);
+      final actionBefore = tester.getRect(pendingAction);
+      expect(qualityBefore.top, greaterThan(844 * .52));
+      expect(actionBefore.height, greaterThanOrEqualTo(44));
+
+      await tester.tap(quality);
+      await tester.pumpAndSettle();
+      expect(find.text('选择下载音质'), findsOneWidget);
+      await tester.tap(find.text('无损').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('无损').hitTestable(), findsOneWidget);
+
+      final songs = [
+        for (var id = 1; id <= 905; id++)
+          Song(id: 'song:$id', title: 'Track $id', hashes: const AudioHashes()),
+      ];
+      expect(library.requests, 1);
+      pending.complete([...songs, songs.first]);
+      final ready = find.widgetWithText(KgGlassAction, '下载 905 首');
+      for (var frame = 0; frame < 12; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.getRect(quality).top, closeTo(qualityBefore.top, 2));
+        expect(tester.getRect(ready).bottom, closeTo(actionBefore.bottom, 2));
+      }
+      await tester.tap(ready.hitTestable());
+      await tester.pumpAndSettle();
+      expect(manager.submittedSongIds, songs.map((song) => song.id));
+      expect(manager.queued?.preferred, AudioQuality.flac);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'short landscape track selection retries without losing quality',
+    (tester) async {
+      final manager = _DownloadUiPort();
+      final pending = Completer<List<Song>>();
+      var attempts = 0;
+      final library = _PlaylistDownloadLibrary(() {
+        if (attempts++ == 0) return Future.error(StateError('offline'));
+        return pending.future;
+      });
+      await _openPlaylistDownload(
+        tester,
+        manager,
+        library,
+        action: '选择歌曲下载',
+        size: const Size(568, 320),
+        textScale: 2,
+      );
+      final quality = find.text('下载音质');
+      final retry = find.text('加载失败，重试');
+      expect(retry.hitTestable(), findsOneWidget);
+      await tester.ensureVisible(quality);
+      await tester.tap(quality.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('选择下载音质'), findsOneWidget);
+      final high = find.text('高品');
+      await tester.ensureVisible(high);
+      await tester.pumpAndSettle();
+      expect(high.hitTestable(), findsOneWidget);
+      await tester.tap(high.hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(retry.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('正在准备歌曲清单'), findsOneWidget);
+      pending.complete([
+        for (var id = 1; id <= 30; id++)
+          Song(id: 'song:$id', title: '可选择歌曲 $id', hashes: const AudioHashes()),
+      ]);
+      await tester.pumpAndSettle();
+      final selectAll = find.text('全选 30 首');
+      await tester.ensureVisible(selectAll);
+      await tester.pumpAndSettle();
+      await tester.tap(selectAll.hitTestable());
+      await tester.pumpAndSettle();
+      final submit = find.text('下载 30 首');
+      expect(submit.hitTestable(), findsOneWidget);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(manager.submittedSongIds, hasLength(30));
+      expect(manager.queued?.preferred, AudioQuality.high);
+      expect(library.requests, 2);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets(
     'queue checkpoints update one row and completion updates its batch',
     (tester) async {
