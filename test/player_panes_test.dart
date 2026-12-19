@@ -362,6 +362,8 @@ void main() {
         find.descendant(of: player, matching: finder);
     Finder control(String tooltip) => inside(find.byTooltip(tooltip));
     final lyrics = inside(find.byType(LyricsPanel));
+    final heading = inside(find.byType(PlayerTrackHeading));
+    final grabber = inside(find.byKey(const ValueKey('player-grabber')));
     final queue = inside(find.byType(PlayerQueuePanel));
     final lyricsButton = control('歌词');
     final qualityButton = control('切换播放音质');
@@ -374,7 +376,7 @@ void main() {
       (const Size(844, 390), FakeViewPadding.zero, 1.0, true),
       (
         const Size(844, 390),
-        const FakeViewPadding(left: 44, right: 44, bottom: 21),
+        const FakeViewPadding(left: 34, top: 24, bottom: 21),
         1.0,
         true,
       ),
@@ -387,6 +389,20 @@ void main() {
       tester.view.viewPadding = inset;
       await tester.pumpWidget(harness.app(textScale: scale));
       await tester.pumpAndSettle();
+      // In a compact view an existing scroll offset can hide the heading;
+      // the clipping viewport, not the offscreen child, starts below the bar.
+      final content = split
+          ? heading
+          : find.ancestor(
+              of: heading,
+              matching: find.byType(SingleChildScrollView),
+            );
+      expect(
+        tester.getTopLeft(content).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(grabber).dy),
+        reason: 'Content must start below the full close target at $size.',
+      );
+      expect(grabber.hitTestable(), findsOneWidget);
       if (!split) {
         await tester.ensureVisible(queueButton);
         await tester.pumpAndSettle();

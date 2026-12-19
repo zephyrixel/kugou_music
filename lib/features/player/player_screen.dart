@@ -170,7 +170,9 @@ class _PlayerContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final safe = MediaQuery.viewPaddingOf(context);
+    // Scaffold reports the full app-bar reservation as body padding even
+    // when the artwork extends behind it. viewPadding is not that boundary.
+    final headerPadding = MediaQuery.paddingOf(context).top;
     final item = this.item;
     final issue = this.issue;
     final index = handler.currentIndex;
@@ -184,7 +186,6 @@ class _PlayerContent extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final roomy = constraints.maxHeight >= 680 && !textLarge;
-          final headerPadding = safe.top + 44;
           const bottomPadding = 10.0;
           final availableHeight =
               constraints.maxHeight - headerPadding - bottomPadding;
@@ -296,17 +297,19 @@ class _PlayerContent extends StatelessWidget {
             );
           }
           if (!immersive) {
-            return SingleChildScrollView(
+            return Padding(
               padding: EdgeInsets.only(top: headerPadding),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(26, 3, 26, 10),
-                    child: title,
-                  ),
-                  SizedBox(height: 260, child: contents),
-                  controls,
-                ],
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(26, 3, 26, 10),
+                      child: title,
+                    ),
+                    SizedBox(height: 260, child: contents),
+                    controls,
+                  ],
+                ),
               ),
             );
           }
