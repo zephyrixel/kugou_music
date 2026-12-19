@@ -16,6 +16,9 @@ void main() {
   testWidgets('capsule optics stay continuous at fractional pixel positions', (
     tester,
   ) async {
+    final previousShadows = debugDisableShadows;
+    debugDisableShadows = false;
+    addTearDown(() => debugDisableShadows = previousShadows);
     expect(ui.ImageFilter.isShaderFilterSupported, isTrue);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
@@ -53,7 +56,11 @@ void main() {
                       height: _lensSize.height,
                       child: KgTabLens(
                         lift: 1,
-                        fill: const Color(0xff30343d),
+                        fill:
+                            scene == _BackdropKind.neutral ||
+                                scene == _BackdropKind.colored
+                            ? const Color(0x12000000)
+                            : const Color(0xff30343d),
                         optics: true,
                         solid: false,
                         labels: scene == _BackdropKind.flat
@@ -143,6 +150,22 @@ void main() {
         }
       }
 
+      // The tray changes while the same elevated lens stays over it. A
+      // contact shadow belongs outside the lens, never in this readback.
+      final neutral = await frame(111.1, _BackdropKind.neutral);
+      final colored = await frame(111.1, _BackdropKind.colored);
+      final center = pixel(151 * dpr, 64 * dpr);
+      expect(
+        neutral[center],
+        inInclusiveRange(227, 235),
+        reason: '${dpr}x center was darkened',
+      );
+      expect(
+        colored[center + 1] - colored[center],
+        greaterThan(135),
+        reason: '${dpr}x moving background color was dampened',
+      );
+
       final edge = await frame(111.1, _BackdropKind.stripe);
       final red = [
         for (var y = 39 * dpr; y < 46 * dpr; y++) edge[pixel(153 * dpr, y)],
@@ -181,7 +204,7 @@ Future<ui.Image> _labels({required bool hasInk}) async {
   }
 }
 
-enum _BackdropKind { flat, pattern, stripe }
+enum _BackdropKind { flat, pattern, stripe, neutral, colored }
 
 class _Backdrop extends CustomPainter {
   const _Backdrop(this.kind);
@@ -189,7 +212,11 @@ class _Backdrop extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawColor(const Color(0xff384048), BlendMode.src);
+    canvas.drawColor(switch (kind) {
+      _BackdropKind.neutral => const Color(0xffebebeb),
+      _BackdropKind.colored => const Color(0xff2bc181),
+      _ => const Color(0xff384048),
+    }, BlendMode.src);
     final highlight = Paint()..color = const Color(0xffdde3e4);
     if (kind == _BackdropKind.stripe) {
       canvas.drawRect(const Rect.fromLTWH(128, 43, 46, 1), highlight);

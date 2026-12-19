@@ -151,16 +151,29 @@ class _KgTabLensState extends State<KgTabLens> {
         ],
       );
     }
+    // Transparent glass must not pick up its own contact shadow. Paint the
+    // outer-only blur after refraction; keep the solid accessibility surface
+    // and its original elevation unchanged.
+    final outerShadow =
+        widget.optics &&
+        !widget.solid &&
+        ui.ImageFilter.isShaderFilterSupported;
     return DecoratedBox(
+      position: outerShadow
+          ? DecorationPosition.foreground
+          : DecorationPosition.background,
       decoration: BoxDecoration(
         borderRadius: radius,
         boxShadow: lift == 0
             ? null
             : [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.23 * lift),
+                  color: Colors.black.withValues(
+                    alpha: (outerShadow ? 0.15 : 0.23) * lift,
+                  ),
                   blurRadius: 8 * lift,
-                  offset: Offset(0, 2 * lift),
+                  offset: outerShadow ? Offset.zero : Offset(0, 2 * lift),
+                  blurStyle: outerShadow ? BlurStyle.outer : BlurStyle.normal,
                 ),
               ],
       ),
