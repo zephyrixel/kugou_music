@@ -178,7 +178,7 @@ class PlayerTrackHeading extends ConsumerWidget {
     required this.handler,
     required this.item,
     required this.song,
-    required this.compact,
+    required this.compactness,
     this.leading,
     this.issue,
   });
@@ -186,7 +186,7 @@ class PlayerTrackHeading extends ConsumerWidget {
   final MusicAudioHandler handler;
   final MediaItem? item;
   final Song? song;
-  final bool compact;
+  final double compactness;
   final Widget? leading;
   final PlaybackIssue? issue;
 
@@ -202,10 +202,7 @@ class PlayerTrackHeading extends ConsumerWidget {
     final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
     return Row(
       children: [
-        if (leading case final artwork?) ...[
-          artwork,
-          const SizedBox(width: 12),
-        ],
+        ?leading,
         Expanded(
           child: IgnorePointer(
             ignoring: item == null,
@@ -225,7 +222,7 @@ class PlayerTrackHeading extends ConsumerWidget {
                         maxLines: largeText ? 3 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: compact ? 18 : 24,
+                          fontSize: 24 - 6 * compactness,
                           height: 1.15,
                           color: colors.textPrimary,
                           fontWeight: FontWeight.w700,
@@ -240,7 +237,7 @@ class PlayerTrackHeading extends ConsumerWidget {
                         maxLines: largeText ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: compact ? 14 : 19,
+                          fontSize: 19 - 5 * compactness,
                           color: colors.textMuted,
                         ),
                       ),

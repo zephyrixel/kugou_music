@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -86,6 +87,13 @@ void main() {
         of: player,
         matching: find.byType(PlayerTrackHeading),
       );
+      final smallCover = find.descendant(
+        of: title,
+        matching: find.byKey(const ValueKey('player-heading-cover')),
+      );
+      final play = find.descendant(of: player, matching: find.byTooltip('播放'));
+      expect(smallCover, findsNothing);
+      final controlBounds = tester.getRect(play);
       final artBounds = tester.getRect(art);
       final titleElement = tester.element(title);
       final titleStart = tester.getTopLeft(title).dy;
@@ -99,7 +107,15 @@ void main() {
       expect(tester.getTopLeft(title).dy, lessThan(titleStart));
       await tester.pumpAndSettle();
       expect(art, findsNothing);
+      expect(smallCover, findsOneWidget);
+      expect(tester.getSize(smallCover), const Size(64, 64));
+      expect(tester.getRect(play), controlBounds);
       expect(tester.element(title), same(titleElement));
+      await tester.tap(find.byTooltip('播放队列'));
+      await tester.pumpAndSettle();
+      expect(art, findsOneWidget);
+      expect(smallCover, findsNothing);
+      expect(tester.getRect(play), controlBounds);
       expect(tester.takeException(), isNull);
     },
   );
@@ -262,6 +278,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PlayerCoverFlight), findsOneWidget);
     expect(find.byType(PlayerQueuePanel), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('queue keeps compact rows, swipe actions and the playback deck', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final handler = _EditableQueue();
+    addTearDown(handler.close);
+    await tester.pumpWidget(
+      playerUiApp(
+        handler: handler,
+        home: const PlayerScreen(),
+        reduceMotion: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final play = find.byTooltip('播放');
+    final transport = tester.getRect(play);
+    await tester.tap(find.byTooltip('播放队列'));
+    await tester.pumpAndSettle();
+
+    Finder inQueue(Finder finder) =>
+        find.descendant(of: find.byType(PlayerQueuePanel), matching: finder);
+    final first = inQueue(find.text('下一首'));
+    final second = inQueue(find.text('再下一首'));
+    expect(tester.getRect(play), transport);
+    expect(first.hitTestable(), findsOneWidget);
+    expect(second.hitTestable(), findsOneWidget);
+    expect(inQueue(find.text('歌手乙')), findsOneWidget);
+    expect(inQueue(find.textContaining('专辑乙')), findsNothing);
+    expect(inQueue(find.byTooltip('待播歌曲操作')), findsNothing);
+    expect(inQueue(find.byTooltip('拖动排序')), findsNWidgets(2));
+    expect(
+      tester.getTopLeft(second).dy - tester.getTopLeft(first).dy,
+      lessThan(64),
+    );
+    expect(inQueue(find.text('添加歌曲')).hitTestable(), findsOneWidget);
+
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    expect(handler.jumpedTo, [1]);
+
+    await tester.longPress(second);
+    await tester.pumpAndSettle();
+    expect(find.text('向上移').hitTestable(), findsOneWidget);
+    expect(find.text('从队列移除').hitTestable(), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('向上移'), findsNothing);
+
+    await tester.drag(first, const Offset(-280, 0));
+    await tester.pumpAndSettle();
+    // Opening the drawer must not remove the song until the button is tapped.
+    expect(handler.removed, isEmpty);
+    final remove = inQueue(find.byIcon(CupertinoIcons.minus_circle_fill));
+    expect(remove.hitTestable(), findsOneWidget);
+    await tester.tap(remove.hitTestable());
+    await tester.pumpAndSettle();
+    expect(handler.removed, [1]);
+    expect(tester.getRect(play), transport);
     expect(tester.takeException(), isNull);
   });
 
@@ -554,4 +632,38 @@ void main() {
       expect(harness.handler.playCalls, 1);
     },
   );
+}
+
+class _EditableQueue extends PlayerUiHandler {
+  _EditableQueue()
+    : super(
+        songs: const [
+          Song(
+            id: 'playing',
+            title: '当前歌曲',
+            hashes: AudioHashes(standard: '1'),
+          ),
+          Song(
+            id: 'next',
+            title: '下一首',
+            artist: '歌手乙',
+            album: '专辑乙',
+            hashes: AudioHashes(standard: '2'),
+          ),
+          Song(
+            id: 'last',
+            title: '再下一首',
+            hashes: AudioHashes(standard: '3'),
+          ),
+        ],
+      );
+
+  final jumpedTo = <int>[];
+  final removed = <int>[];
+
+  @override
+  Future<void> skipToQueueItem(int index) async => jumpedTo.add(index);
+
+  @override
+  Future<void> removeQueueItemAt(int index) async => removed.add(index);
 }

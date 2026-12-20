@@ -6,10 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:kgmusic/core/design_system/kg_theme.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:kgmusic/core/design_system/kg_tokens.dart';
 import 'package:kgmusic/core/player/music_audio_handler.dart';
 import 'package:kgmusic/features/player/player_command.dart';
+import 'package:kgmusic/features/player/player_scrubber.dart';
 import 'package:kgmusic/core/widgets/kg_status.dart';
 import 'package:kgmusic/core/widgets/kg_glass_action.dart';
 import 'package:kgmusic/features/player/player_transport_state.dart';
@@ -308,27 +308,22 @@ class PlayerVolumeSlider extends StatelessWidget {
       children: [
         Icon(CupertinoIcons.speaker_fill, color: colors.textMuted, size: 16),
         Expanded(
-          child: Semantics(
-            label: '播放器音量',
-            child: StreamBuilder<double>(
-              stream: handler.volumeStream.distinct(),
-              initialData: handler.volume,
-              builder: (context, snapshot) => glass.GlassSlider(
-                key: const ValueKey('player-volume'),
-                label: '播放器音量',
-                activeColor: colors.textMuted,
-                inactiveColor: colors.textMuted.withValues(alpha: 0.28),
-                thumbColor: colors.textPrimary,
-                trackHeight: 5,
-                thumbRadius: 12,
-                value: (snapshot.data ?? 1).clamp(0, 1),
-                semanticFormatterCallback: (value) =>
-                    '${(100 * value).round()}%',
-                onChanged: (value) => unawaited(
-                  handler.setVolume(value).catchError((Object _) {
-                    if (context.mounted) showAppError(context, '未能调整播放器音量');
-                  }),
-                ),
+          child: StreamBuilder<double>(
+            stream: handler.volumeStream.distinct(),
+            initialData: handler.volume,
+            builder: (context, snapshot) => PlayerScrubber(
+              key: const ValueKey('player-volume'),
+              label: '播放器音量',
+              activeColor: colors.textMuted,
+              inactiveColor: colors.textMuted.withValues(alpha: 0.28),
+              thumbColor: colors.textPrimary,
+              trackHeight: 5,
+              value: (snapshot.data ?? 1).clamp(0, 1),
+              semanticFormatterCallback: (value) => '${(100 * value).round()}%',
+              onChanged: (value) => unawaited(
+                handler.setVolume(value).catchError((Object _) {
+                  if (context.mounted) showAppError(context, '未能调整播放器音量');
+                }),
               ),
             ),
           ),

@@ -14,7 +14,12 @@ class PlayerPaneViewport extends StatefulWidget {
 
   final PlayerPane pane;
   final Widget Function(BuildContext, PlayerPane) builder;
-  final Widget Function(BuildContext, double artworkVisibility)? overlay;
+  final Widget Function(
+    BuildContext context,
+    double artworkVisibility,
+    double queueVisibility,
+  )?
+  overlay;
 
   @override
   State<PlayerPaneViewport> createState() => _PlayerPaneViewportState();
@@ -71,7 +76,11 @@ class _PlayerPaneViewportState extends State<PlayerPaneViewport>
             if (pane == widget.pane || visibility(pane) > 0)
               _layer(pane, visibility(pane), views[pane]!),
           if (widget.overlay case final overlay?)
-            overlay(context, visibility(PlayerPane.artwork)),
+            overlay(
+              context,
+              visibility(PlayerPane.artwork),
+              visibility(PlayerPane.queue),
+            ),
         ],
       ),
     );

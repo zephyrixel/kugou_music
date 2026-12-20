@@ -65,7 +65,7 @@ void main() {
     await tester.pumpAndSettle();
     final add = find.descendant(
       of: find.byType(PlayerQueuePanel),
-      matching: find.byTooltip('添加歌曲'),
+      matching: find.text('添加歌曲'),
     );
     await tester.ensureVisible(add);
     await tester.tap(add);

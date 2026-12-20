@@ -207,24 +207,26 @@ class _PlayerContent extends StatelessWidget {
               constraints.maxWidth >= KgBreakpoints.mediumWidth;
           final immersive =
               roomy && constraints.maxHeight >= constraints.maxWidth;
-          final leading = !split && !immersive && item != null
-              ? SongArtwork(
-                  url: item.artUri?.toString(),
-                  cacheId: 'song:${item.id}',
-                  size: 52,
-                  radius: 9,
-                )
-              : null;
-          final title = PlayerDockFade(
-            child: PlayerTrackHeading(
-              handler: handler,
-              item: item,
-              song: song,
-              compact: split || !roomy,
-              leading: leading,
-              issue: issue,
-            ),
-          );
+          Widget heading({double queueVisibility = 0}) {
+            final cover = !split && item != null
+                ? _PlayerHeadingArtwork(
+                    item: item,
+                    size: immersive ? 64 : 52,
+                    visibility: immersive ? queueVisibility : 1,
+                  )
+                : null;
+            return PlayerDockFade(
+              child: PlayerTrackHeading(
+                handler: handler,
+                item: item,
+                song: song,
+                compactness: split || !roomy ? 1 : queueVisibility,
+                leading: cover,
+                issue: issue,
+              ),
+            );
+          }
+
           Widget visual(PlayerPane target) {
             final visual = PlayerVisual(
               handler: handler,
@@ -284,7 +286,7 @@ class _PlayerContent extends StatelessWidget {
                 roomy: roomy,
                 artwork: visual(PlayerPane.artwork),
                 controls: controls,
-                heading: title,
+                heading: heading(),
                 pane: contents,
               ),
             );
@@ -297,7 +299,7 @@ class _PlayerContent extends StatelessWidget {
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(26, 3, 26, 10),
-                      child: title,
+                      child: heading(),
                     ),
                     SizedBox(height: 260, child: contents),
                     controls,
@@ -322,20 +324,60 @@ class _PlayerContent extends StatelessWidget {
                           ),
                           child: visual(target),
                         ),
-                  overlay: (context, artworkVisibility) => Padding(
-                    key: const ValueKey('player-persistent-heading'),
-                    padding: EdgeInsets.fromLTRB(26, headerPadding, 26, 0),
-                    child: Align(
-                      alignment: Alignment(0, 2 * artworkVisibility - 1),
-                      child: title,
-                    ),
-                  ),
+                  overlay: (context, artworkVisibility, queueVisibility) =>
+                      Padding(
+                        key: const ValueKey('player-persistent-heading'),
+                        padding: EdgeInsets.fromLTRB(26, headerPadding, 26, 0),
+                        child: Align(
+                          alignment: Alignment(0, 2 * artworkVisibility - 1),
+                          child: heading(queueVisibility: queueVisibility),
+                        ),
+                      ),
                 ),
               ),
               controls,
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Scale the layout slot, not the resolved image: all pane transition frames
+/// request the same small texture, and the large cover stays in its own pane.
+class _PlayerHeadingArtwork extends StatelessWidget {
+  const _PlayerHeadingArtwork({
+    required this.item,
+    required this.size,
+    required this.visibility,
+  });
+
+  final MediaItem item;
+  final double size;
+  final double visibility;
+
+  @override
+  Widget build(BuildContext context) {
+    if (visibility == 0) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsetsDirectional.only(end: 12 * visibility),
+      child: ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: size * visibility,
+          child: Opacity(
+            opacity: visibility,
+            child: FittedBox(
+              child: SongArtwork(
+                key: const ValueKey('player-heading-cover'),
+                url: item.artUri?.toString(),
+                cacheId: 'song:${item.id}',
+                size: size,
+                radius: 9,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
